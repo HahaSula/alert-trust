@@ -277,6 +277,34 @@ refs:
     kind: experiment
     title: "PostgreSQL 本體監控實驗：主從、slot、archive、連線額滿、crash、promote、WAL 寫滿（PostgreSQL 16.15／17.11）"
     url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/postgres/target/results/summary.txt"
+    hypotheses:
+      - id: wal-full-panics
+        claim: pg_wal 寫滿時 PostgreSQL PANIC 並停機，exporter 的 collector 全部消失
+        versions: [PostgreSQL 17.11]
+        method: target/run.sh O：p17 的 pg_wal 在 160MB tmpfs，建 slot 擋住回收
+        expect:
+          appear: [pg_up=0（up=1）]
+          disappear: [所有 collector 的 metric]
+        result: pass
+        limits: 建 slot 後約 2 秒 PANIC，容器退出（target summary.txt L23–27）；只做 17.11，沒在 16.15 重做；事前預警靠 pg_wal_size_bytes 與磁碟空間
+      - id: inactive-slot-retains-wal
+        claim: 複本停機後有 slot 的 WAL 持續保留，pg_wal_lsn_diff 與 pg_wal_size_bytes 上升
+        versions: [PostgreSQL 16.15]
+        method: target/run.sh D：停 s16a（slot standby_a），產生約 100MB WAL，沒有 max_slot_wal_keep_size
+        expect:
+          appear: [pg_replication_slots_pg_wal_lsn_diff 33MB → 100MB, pg_wal_size_bytes 151MB → 201MB, wal_status=reserved]
+          disappear: [safe_wal_size_bytes（NULL 所以沒有 series）]
+        result: pass
+        limits: target summary.txt L83–85；s16a 重啟後追上，沒有測複本永遠不回來
+      - id: slot-lost-series-vanish
+        claim: slot 超過 max_slot_wal_keep_size 後 wal_status 變 lost，保留量的 series 消失
+        versions: [PostgreSQL 16.15]
+        method: target/run2.sh D2：停 s16a，max_slot_wal_keep_size=64MB，另建從未使用的 orphan slot，再產生 90MB 並 CHECKPOINT
+        expect:
+          appear: [wal_status=lost（兩個 slot）]
+          disappear: [pg_wal_lsn_diff, safe_wal_size_bytes]
+        result: pass
+        limits: lost 之前 orphan 的 wal_status=unreserved、pg_wal_lsn_diff=117MB、safe_wal_size=-33MB；lost 後 pg_wal_size_bytes=235MB；s16a 重啟後 log 重複 FATAL（target summary.txt L95–103）；這個 lab 沒有測 PostgreSQL 17
   pg-exp-target-raw:
     kind: experiment
     title: "PostgreSQL 本體監控實驗：原始輸出（run、run2、run3）"

@@ -1308,6 +1308,212 @@ not_applicable_aspects:
     refs: [pg-asp-src17-doc-nofailover, pg-asp-src16-doc-nofailover, pg-asp-src17-promote, pg-asp-src16-promote, pg-asp-src17-doc-quorum, pg-asp-src17-syncrep-wait, pg-asp-src17-syncrep-method, pg-asp-src16-syncrep-quorum-def]
 
 # 寫得不好的 SQL：每一種壞用法對應到哪些 misuse 訊號、看得到什麼、exporter 看不到什麼。
+# 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
+mechanisms:
+  - id: vacuum-xmin
+    name: MVCC 與 vacuum（xmin horizon）
+    resource: dead tuple 能被回收的範圍、autovacuum worker 的 cost 額度
+    text: 更新與刪除留下舊版 tuple，vacuum 只能清掉沒有任何交易還看得到的部分；有交易擋住最舊的 xmin 時，autovacuum 照跑但 dead tuple 清不掉（實驗 S8）。autovacuum 的速度受 cost limit／delay 限制，16 起每次 cost delay 都會重讀設定（讀碼）
+    evidence: tested
+    refs: [pg-perf-exp, pg16-autovac-reload-in-delay, pg15-autovac-reload-between-tables]
+    tested_by: [pg-perf-exp#s8-idle-tx-blocks-vacuum]
+  - id: xid-wraparound
+    name: XID 與 multixact wraparound
+    resource: 32 位元 transaction id 的剩餘空間（凍結進度）
+    text: 每張表與每個資料庫要在 XID 用完前被 vacuum 凍結；age 接近上限時伺服器先警告、最後拒絕新交易。
+    evidence: code
+    refs: [pg-src-xid-warn, pg-src-xid-stop]
+  - id: wal-checkpoint
+    name: WAL 與 checkpoint
+    resource: pg_wal 磁碟空間、checkpoint 寫出的 IO
+    text: 所有變更先寫 WAL；WAL 量到 max_wal_size 或時間到就觸發 checkpoint 寫出髒頁，之後舊 WAL 才能回收。 pg_wal 所在磁碟寫滿時，伺服器 PANIC 停機。
+    evidence: code
+    refs: [pg-perf-src-ckpt-frequent, pg-src-checkpointer-view]
+  - id: replication
+    name: 複寫（slot 保留 WAL、standby 套用）
+    resource: slot 保留的 WAL、standby startup 行程的套用進度
+    text: replication slot 讓主庫保留複本還沒收的 WAL，沒有 max_slot_wal_keep_size 就沒有上限；standby 的 startup 行程依序套用 WAL，遇到查詢持有的衝突資源時要等或取消查詢。
+    evidence: code
+    refs: [pg-src-wal-avail, ver-pg17-slot-invalidation]
+  - id: locks
+    name: 鎖與等待佇列
+    resource: 表鎖與列鎖的等待佇列
+    text: 語句對表持有鎖到交易結束；要求排他鎖的 DDL 在佇列中等待時，之後到的語句（包括只要共享鎖的）排在它後面。 等超過 deadlock_timeout 會記 log，lock_timeout 到期則取消語句。
+    evidence: code
+    refs: [pg-perf-src-lock-waitmask, pg-perf-src-lock-wait-log, pg-perf-src-lock-timeout]
+  - id: connections
+    name: 連線名額
+    resource: max_connections 扣掉保留給 superuser 與 pg_use_reserved_connections 的名額
+    text: 每條連線佔一個 backend 與一個名額；一般角色可用名額 = max_connections 減保留數，用完後新連線被拒，沒有保留位子的 exporter 也連不上。
+    evidence: code
+    refs: [pg-src-reserved, ver-pg16-reserved]
+  - id: backend-memory
+    name: work_mem 與 backend 記憶體
+    resource: 每個 backend 的記憶體、暫存檔空間
+    text: '`work_mem` 是每個排序與 hash 各自的額度，不是每個查詢或連線的上限；超過就寫暫存檔。cgroup 或系統的記憶體用完時 OOM killer 殺掉 backend，postmaster 隨後重新初始化所有 backend（實驗 S10）'
+    evidence: code
+    refs: [pg17-work-mem-each-sort-hash, pg17-temp-file-limit-guc, pg-perf-src-child-signal]
+
+failure_modes:
+  - id: idle-in-transaction-blocks-vacuum
+    mechanism: vacuum-xmin
+    trigger: 拿到 XID 的交易閒置不結束（idle in transaction）
+    effect: autovacuum 照跑但 dead tuple 不能回收（實驗 log「564 are dead but not yet removable」），n_dead_tup 478 → 17899，資料表大小 2 倍，放開後不會縮回
+    detected_by:
+      signals: [xmin-horizon, autovacuum]
+      blind_spots: [vacuum-blocker]
+    distinguishes: false
+    evidence: tested
+    tested_by: [pg-perf-exp#s8-idle-tx-blocks-vacuum]
+    refs: [pg-perf-exp, pg-c-longtx-query]
+  - id: autovacuum-cost-not-applied-before-16
+    mechanism: vacuum-xmin
+    trigger: PostgreSQL 15 以前 reload 調高 autovacuum cost limit，而某個 autovacuum 已經在大表上跑
+    effect: 程式碼顯示 15 只在處理下一張表之間重讀設定、16 起每次 cost delay 都處理；所以 15 以前跑到一半的 autovacuum 仍用舊設定。 「因此變快多少」程式碼沒有顯示，不寫
+    detected_by:
+      signals: [autovacuum]
+    distinguishes: false
+    evidence: code
+    refs: [pg15-autovac-reload-between-tables, pg16-autovac-reload-in-delay]
+    sources: [BUG（2021–2023）autovacuum cost_limit]
+  - id: pg-authid-freeze-stalls-autovacuum
+    mechanism: xid-wraparound
+    trigger: 共用 catalog pg_authid 的 relfrozenxid 超過 autovacuum_freeze_max_age，資料庫數量很多（issue 約 100 個）
+    effect: 各資料庫的 autovacuum 數天沒有進展（成因 issue 串內未確認）
+    detected_by:
+      signals: [wraparound, autovacuum-workers-full]
+    distinguishes: partial
+    evidence: inferred
+    sources: ['BUG #19430']
+  - id: checkpoints-forced-by-small-max-wal-size
+    mechanism: wal-checkpoint
+    trigger: max_wal_size 相對寫入量太小（實驗 reload 成 32MB）
+    effect: checkpoints_req 3 → 9（約 60 秒內 6 次），buffers_checkpoint 速率 50–80 → 120–190/s，log「checkpoints are occurring too frequently」
+    detected_by:
+      signals: [checkpoint-pressure, resource-pressure]
+    distinguishes: true
+    evidence: tested
+    tested_by: [pg-perf-exp#s7-small-max-wal-size]
+    refs: [pg-perf-exp, pg-perf-src-ckpt-frequent]
+  - id: wal-disk-full-halts-server
+    mechanism: wal-checkpoint
+    trigger: pg_wal 在小磁碟（實驗 160MB tmpfs）上，slot 擋住 WAL 回收
+    effect: '建 slot 後約 2 秒 PANIC「could not write to file pg_wal/xlogtemp: No space left」，自動復原同樣失敗後整個資料庫停機'
+    detected_by:
+      signals: [wal-disk, replication-slots]
+      blind_spots: [disk-free-space]
+    distinguishes: true
+    evidence: tested
+    tested_by: [pg-exp-target#wal-full-panics]
+    refs: [pg-exp-target, pg-c-wal-query]
+  - id: inactive-slot-retains-wal
+    mechanism: replication
+    trigger: slot 的複本停機、primary 沒設 max_slot_wal_keep_size（-1）
+    effect: slot 的 pg_wal_lsn_diff 33MB → 100MB、wal_status=reserved、pg_wal_size_bytes 151MB → 201MB；safe_wal_size_bytes 因為 NULL 而不存在
+    detected_by:
+      signals: [replication-slots, wal-disk]
+    distinguishes: true
+    evidence: tested
+    tested_by: [pg-exp-target#inactive-slot-retains-wal]
+    refs: [pg-exp-target, pg-src-wal-avail]
+  - id: slot-lost-hides-retention
+    mechanism: replication
+    trigger: 設了 max_slot_wal_keep_size（實驗 64MB）而複本停機，WAL 產生量超過上限
+    effect: wal_status 經 unreserved 變 lost，pg_wal_lsn_diff 與 safe_wal_size_bytes 的 series 消失（restart_lsn 變 NULL），只看保留量的規則回傳空
+    detected_by:
+      signals: [replication-slots, replication-lag]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [pg-exp-target#slot-lost-series-vanish]
+    refs: [pg-exp-target, ver-pg17-slot-invalidation]
+  - id: standby-startup-stuck-on-bufferpin
+    mechanism: replication
+    trigger: hot standby 上 session 持有 buffer pin（例如開著的 cursor），max_standby_streaming_delay 已過期
+    effect: startup 行程 wait_event=BufferPin，replay LSN 不動，延遲可到數小時（issue 回報 5 小時 41 分）；沒有人被取消，所以 standby-conflicts 不會增加（pilot 的推論，沒有實驗）
+    detected_by:
+      signals: [replication-lag]
+    distinguishes: partial
+    evidence: inferred
+    sources: ['BUG #18961（修正截至抓取日未 commit）']
+  - id: logical-slot-spill-fills-disk
+    mechanism: replication
+    trigger: 大交易的 logical decoding 超過 logical_decoding_work_mem 而寫 spill 檔
+    effect: slot 目錄長大（issue 回報各 35 GB）；佔磁碟的不是 WAL，所以 slot 與 WAL 的規則看不到（issue 串的說法，程式碼只顯示路徑與判斷分支）
+    detected_by:
+      blind_spots: [disk-free-space]
+    distinguishes: false
+    evidence: inferred
+    sources: ['BUG #19029']
+  - id: ddl-queues-behind-long-transaction
+    mechanism: locks
+    trigger: 長交易讀著表，DDL（沒設 lock_timeout）要 ACCESS EXCLUSIVE，之後的寫入與 exporter 查詢都排在 DDL 後面
+    effect: DDL 等 43.1 秒、pgbench 約 35 秒 0 tps；沒設 lock_timeout 的 exporter up 1 → 0 共 40 秒，設了 1s 的 up=1、只有 stat_user_tables success=0
+    detected_by:
+      signals: [lock-queue, lock-blocks-exporter]
+      blind_spots: [lock-blocker]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [pg-perf-exp#s3-ddl-queues-behind-long-tx]
+    refs: [pg-perf-exp, pg-perf-src-lock-timeout]
+  - id: row-lock-held-by-open-transaction
+    mechanism: locks
+    trigger: 一個交易更新列後不 commit，其他 session 更新同一列
+    effect: pg_stat_activity_count{wait_event_type="Lock"} 0 → 8（第一個 scrape 即到）；exporter 看到的 TPS 217 → 7.7；pg_locks_count 沒有 transactionid 的 sharelock，看不出誰擋誰
+    detected_by:
+      signals: [lock-queue, sessions-and-locks]
+      blind_spots: [lock-blocker]
+    distinguishes: false
+    evidence: tested
+    tested_by: [pg-perf-exp#s2-row-lock-by-open-tx]
+    refs: [pg-perf-exp, pg-perf-c-locks-nogranted]
+  - id: subtrans-slru-contention
+    mechanism: locks
+    trigger: 一個交易內重複進出 EXCEPTION 區塊（issue：5,000 次）而同時有大量 session
+    effect: 約 200 個 session 全卡在 SubtransSLRU（LWLock 類的等待，不是 Lock 類）
+    detected_by: {accepted: 卡片的鎖訊號只看 wait_event_type=Lock；這類等待沒有訊號也沒有 blind spot，pilot 建議另列 pg_stat_slru，尚未決定}
+    evidence: inferred
+    sources: [pgsql-performance 2024-02「SubtransSLRU」]
+  - id: connection-slots-exhausted
+    mechanism: connections
+    trigger: 連線把一般名額用完（實驗 36 條 pg_sleep 加 8 條 pgbench），exporter 帳號沒有保留名額
+    effect: 已連上的負載不受影響，新連線 FATAL「too many clients」；兩個 exporter 的 up=1、pg_up=1，但 collector 結果在 t+25 到 t+60 全部消失，連線數規則在最嚴重時沒有資料
+    detected_by:
+      signals: [collectors-present, connection-headroom]
+    distinguishes: true
+    evidence: tested
+    tested_by: [pg-perf-exp#s9-connection-exhaustion-hides-metrics]
+    refs: [pg-perf-exp, pg-src-reserved]
+  - id: exporter-leaks-connections-0-14
+    mechanism: connections
+    trigger: postgres_exporter 0.14.0 被多個 scraper 同時抓取
+    effect: 每輪多留 2 條連線，逐步吃光 max_connections（issue 的說法）
+    detected_by:
+      signals: [connection-headroom, connection-trend]
+    distinguishes: false
+    evidence: inferred
+    sources: ['postgres_exporter #921']
+  - id: work-mem-too-small-spills-temp-files
+    mechanism: backend-memory
+    trigger: work_mem 相對排序與 hash 的資料量太小（實驗 DISTINCT 10 萬列，64kB 對 64MB）
+    effect: 64kB 時 temp_bytes 約 2–7.5 MB/s、temp_files 1.2–5.2/s，平均延遲 42 → 50 ms；64MB 時 temp_bytes rate 為 0。資料在 OS cache，差距小
+    detected_by:
+      signals: [cache-and-temp, resource-pressure]
+    distinguishes: true
+    evidence: tested
+    tested_by: [pg-perf-exp#s5-small-work-mem-temp-files]
+    refs: [pg-perf-exp, pg-perf-c-db-tempbytes, pg17-work-mem-each-sort-hash]
+  - id: backend-oom-killed
+    mechanism: backend-memory
+    trigger: 單一 backend 的查詢吃光容器記憶體（實驗 cgroup 400MB，array_agg 1.5 億個整數）
+    effect: backend 被 signal 9 殺掉，postmaster 重新初始化所有 backend（redo 1.61 秒）；8 個 pgbench client 全部 abort，pg_up 只掉 1 個 scrape，up 不變、postmaster 啟動時間不變，xact_commit 10856 → 31
+    detected_by:
+      signals: [oom-crash, restart-and-crash]
+      blind_spots: [oom-cause, process-resources]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [pg-perf-exp#s10-backend-oom-kill]
+    refs: [pg-perf-exp, pg-perf-src-child-signal]
+
 bad_queries:
   - case: 全表掃描、缺索引
     signals: [slow-sql, cache-and-temp, resource-pressure, throughput-drop]
@@ -1396,7 +1602,8 @@ blind_spots:
       metrics: [pgq_replication_write_lag_seconds, pgq_replication_flush_lag_seconds, pgq_replication_replay_lag_seconds]
       rules: [PostgresReplicationReplayLagHigh]
       refs: [pg-q-exp, pg-q-pg16-walsnd-lagnull, pg-trace-pg17-walsnd-lagnull, pg-q-qe-null-zero]
-  - what: 誰擋住 vacuum（`backend_xid` 的 age、slot 的 `xmin`、prepared xacts）
+  - id: vacuum-blocker
+    what: 誰擋住 vacuum（`backend_xid` 的 age、slot 的 `xmin`、prepared xacts）
     category: exporter
     why: exporter 沒有輸出
     workaround: 自訂查詢 `max(age(backend_xid))`、`max(age(xmin))`
@@ -1468,7 +1675,8 @@ blind_spots:
     workaround: Patroni 的 `/metrics`（`patroni-cluster` 規則組）
     options: "建議：用 Patroni 時看它的 /metrics（patroni-cluster 規則組）"
     section: targets/postgres.md#cluster
-  - what: 磁碟剩餘空間、檔案系統唯讀
+  - id: disk-free-space
+    what: 磁碟剩餘空間、檔案系統唯讀
     category: other
     why: 不在資料庫裡；WAL 寫滿就停機，唯讀時寫入失敗但空間看起來正常
     workaround: node_exporter 的 `node_filesystem_avail_bytes`、`node_filesystem_readonly`；本卡的 PostgresDataDiskFullSoon 指定資料目錄的 mountpoint。主機層規則只讀碼，host lab 之後排程
@@ -1480,7 +1688,8 @@ blind_spots:
       metrics: [node_filesystem_avail_bytes, node_filesystem_size_bytes, node_filesystem_files_free, node_filesystem_readonly]
       rules: [HostFilesystemAlmostFull, HostFilesystemFillingUp, HostInodesAlmostFull, HostFilesystemReadOnly, PostgresDataDiskFullSoon, PostgresDataDiskNotMonitored]
       refs: [res-nm-fs-filling, res-nm-fs-almost, res-nm-files, res-ne-fs-readonly, res-nm-fs-readonly, pg-asp-ne-avail, pg-asp-ne-size]
-  - what: 行程 CPU、記憶體與 swap、OOM kill、fsync／磁碟延遲
+  - id: process-resources
+    what: 行程 CPU、記憶體與 swap、OOM kill、fsync／磁碟延遲
     category: other
     why: postgres_exporter 沒有行程 CPU，也沒有 fsync 延遲（PG 17 起連 buffers_backend_fsync 都沒有）；OOM kill 在資料庫裡只看得到 postmaster 重啟所有 backend
     workaround: node_exporter 的 PSI、MemAvailable、vmstat 與磁碟時間；容器用 cAdvisor 的節流、working set 與 OOM 事件。主機層規則只讀碼，host lab 之後排程
@@ -1492,7 +1701,8 @@ blind_spots:
       metrics: [node_pressure_cpu_waiting_seconds_total, container_cpu_cfs_throttled_periods_total, container_cpu_cfs_periods_total, node_memory_MemAvailable_bytes, node_pressure_memory_stalled_seconds_total, node_vmstat_pswpin, node_vmstat_oom_kill, node_disk_write_time_seconds_total, node_disk_writes_completed_total]
       rules: [HostCPUPressure, ContainerCPUThrottled, HostMemoryLow, HostMemoryPressure, HostSwapping, ContainerMemoryNearLimit, HostOOMKill, ContainerOOMEvent, ContainerOOMKilled, HostDiskWriteLatencyHigh, HostDiskReadLatencyHigh, HostIOPressure]
       refs: [res-ne-psi-cpu, res-cadv-throttled, res-cadv-periods, res-km-throttling, res-ne-mem-avail, res-ne-psi-mem, res-ne-vmstat-fields, res-cadv-wss, res-cadv-wss-calc, res-cadv-memlimit, res-ne-vmstat-fields, res-cadv-oom, res-ksm-terminated, res-ksm-restarts, res-ne-disk-writetime, res-ne-disk-writes, res-ne-disk-readtime, res-ne-disk-reads, res-ne-psi-io]
-  - what: OOM kill 的原因（哪一條連線的 work_mem、哪個查詢）
+  - id: oom-cause
+    what: OOM kill 的原因（哪一條連線的 work_mem、哪個查詢）
     category: database
     why: 主機層只知道「被 kill 了」；每條連線的 work_mem、hash 與 sort 用量沒有加總上限，被 kill 的 PID 與當時的查詢只在 server log，metric 沒有
     workaround: log 管線抓 postmaster 的 "terminated by signal 9" 那一行與後面的查詢文字；cgroup 上限要留給 shared_buffers 以外的記憶體
@@ -1505,7 +1715,8 @@ blind_spots:
     options: "建議：pgbackrest_exporter（PostgresBackupTooOld）；WAL-G、Barman 用 textfile 寫最後成功時間"
     section: targets/postgres.md#protection
   # 寫得不好的 SQL：exporter 只看得到彙總，下面這些痕跡看不到（對照 bad_queries）
-  - what: 慢 SQL 的執行計畫、參數值與鎖的阻擋者（誰擋住誰）
+  - id: lock-blocker
+    what: 慢 SQL 的執行計畫、參數值與鎖的阻擋者（誰擋住誰）
     category: exporter
     why: >-
       stat_statements collector 只有每個 queryid 的總和（前 100 名），文字截在 120 字元、常數正規化成 $1；不跑 EXPLAIN、不讀 log；

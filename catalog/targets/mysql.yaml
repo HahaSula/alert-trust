@@ -1356,6 +1356,203 @@ signals:
 
 # 不正確使用：應用送出寫得不好的 SQL 時，哪些訊號看得到（section: misuse）、哪些看不到（blind_spots）。
 # 依據是 lab/targets/mysql/perf 與 ha 的實驗與原始碼；沒有依據的項目寫在 not_visible。
+# 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
+mechanisms:
+  - id: purge
+    name: Undo purge
+    resource: undo log（history list）
+    text: 每個寫入交易留下 undo 紀錄，purge 清掉沒有任何 read view 還需要的部分；清不掉的長度在 MySQL 沒有 status 變數，要從 innodb_metrics 的 trx_rseg_history_len 讀
+    evidence: code
+    refs: [my-trace-my-histlen-val]
+  - {id: redo-checkpoint, name: Redo log 與 checkpoint, resource: redo log 空間、頁面寫出的 IO, text: 'redo 空間用完前 checkpoint 要往前推，髒頁要先寫出去；這段說明來自 Bug #112608 與 8.4 手冊對 redo 容量的描述，沒有另外讀碼', evidence: inferred}
+  - id: row-lock
+    name: InnoDB row lock
+    resource: 列鎖（等待佇列、deadlock 偵測）
+    text: 交易持有的列鎖到 commit 或 rollback 才放；等待者計入 Innodb_row_lock_current_waits，等太久回 1205，形成環時選一個 victim rollback
+    evidence: code
+    refs: [my-trace-my-rowlock-var, my-trace-my-rowlock-inc, my-trace-my-deadlock-inc]
+  - id: metadata-lock
+    name: Metadata lock（MDL）
+    resource: 每張表的 MDL 等待佇列
+    text: 語句對表持有共享 MDL 到交易結束；DDL 要排他 MDL，等待期間後到的語句排在它後面，state 是 Waiting for table metadata lock
+    evidence: code
+    refs: [my-perf-my-mdl-state, my-perf-my-lock-wait-timeout]
+  - id: replication-apply
+    name: 複寫套用（SQL thread 與平行 applier）
+    resource: relay log 的套用進度、worker 之間的鎖衝突
+    text: applier 依序（或平行）套用 relay log；遇到錯誤就停下並記在 Last_SQL_Errno，套用比 source 寫入慢就是延遲
+    evidence: code
+    refs: [my-trace-my-last-sql-errno, mysql-sbs-null]
+  - id: connections
+    name: 連線與 thread
+    resource: max_connections 名額、每帳號連線上限
+    text: 每條連線佔一個 max_connections 名額，滿了新連線被拒並計入 Connection_errors_max_connections；MySQL 只留一條 CONNECTION_ADMIN 的保留連線
+    evidence: code
+    refs: [my-trace-my-connerr-var, my-trace-my-connerr-inc, mysql-conn-reserved]
+  - id: temp-tables
+    name: 暫存表（TempTable 引擎）
+    resource: temptable_max_ram、磁碟上的內部暫存表
+    text: 查詢的內部暫存表先放 TempTable 的記憶體，超過 temptable_max_ram 後溢出（8.4.7 預設轉成磁碟上的 InnoDB 暫存表，不用 mmap 檔），並計入 Created_tmp_disk_tables
+    evidence: code
+    refs: [my-asp-my-tmp-disk, my84-temptable-use-mmap-default]
+
+failure_modes:
+  - id: purge-blocked-by-read-view
+    mechanism: purge
+    trigger: 交易開著不結束（含 consistent snapshot），read view 一直留著
+    effect: purge 過不了這個 read view，history list 變長（實驗 50 秒內 13,474，交易結束後 40 秒內降到 156）
+    detected_by:
+      signals: [undo-history, long-transactions]
+    distinguishes: true
+    evidence: tested
+    tested_by: [exp-mysql-perf#s4-snapshot-blocks-purge]
+    refs: [exp-mysql-perf, my-trace-my-histlen-val]
+  - id: old-read-view-slows-secondary-index-read
+    mechanism: purge
+    trigger: 有舊 read view 時，同一列被更新很多次，之後走 secondary index 讀這一列
+    effect: 每次讀都要沿著 undo 找可見版本，成本隨版本數成長（issue 說 O(N²)）；purge 被擋住時不只是 history 變長，也讓查詢變慢
+    detected_by:
+      signals: [long-transactions, undo-history, slow-queries]
+    distinguishes: partial
+    evidence: inferred
+    sources: ['Bug #84958']
+  - id: redo-capacity-default-too-small
+    mechanism: redo-checkpoint
+    trigger: 寫入量大，而 innodb_redo_log_capacity 還是預設固定的 100 MiB（沒設、也沒有 innodb_dedicated_server）
+    effect: checkpoint 要逼著刷頁，吞吐週期性下跌。lab 的 perf s8 把 redo 縮到 8M 沒有重現（innodb_log_waits 一直 0、吞吐不變），所以這條只是機制推論
+    detected_by:
+      signals: [throughput-drop, innodb-pressure]
+    distinguishes: false
+    evidence: inferred
+    refs: [my84-redo-log-capacity-default, my-perf-my-log-waits]
+  - id: redo-consumer-blocks-new-connections
+    mechanism: redo-checkpoint
+    trigger: 備份工具註冊 redo log consumer，之後 redo 空間被它卡住用完（8.0 系列；issue 的修正在 8.4.0）
+    effect: 寫入等 redo，changelog 寫這也擋住新連線；exporter 的連線同樣進不來，mysql_up 掉下來但看不出原因
+    detected_by:
+      signals: [db-up, throughput-drop]
+    distinguishes: false
+    evidence: inferred
+    sources: ['Bug #112608']
+  - id: row-lock-held-by-open-transaction
+    mechanism: row-lock
+    trigger: 一個交易 UPDATE 後不 commit，其他 session 更新同一批列
+    effect: 等待者排隊；實驗 current_waits 是 8（等於連線數）、1205 錯誤 16 次、commit 速率降到 1.1/s
+    detected_by:
+      signals: [lock-waits, active-sessions, statement-errors]
+      blind_spots: [row-lock-blocker]
+    evidence: tested
+    tested_by: [exp-mysql-perf#s2-row-lock-queue]
+    refs: [exp-mysql-perf, my-trace-my-rowlock-var]
+  - id: deadlock-by-lock-order
+    mechanism: row-lock
+    trigger: 兩個交易以相反順序更新同兩列
+    effect: 其中一個收到 1213 並 rollback，innodb_metrics 的 lock_deadlocks_total 增加。lab 的 deadlock 情境只在 MariaDB 證明過，MySQL 沒有對應的假設
+    detected_by:
+      signals: [deadlocks, statement-errors]
+    evidence: code
+    refs: [my-trace-my-deadlock-inc, my-trace-my-deadlock-mon]
+  - id: deadlock-by-batch-upsert
+    mechanism: row-lock
+    trigger: 升到 5.7.26 以後，多個 session 並行批次 INSERT … ON DUPLICATE KEY UPDATE 或 REPLACE
+    effect: deadlock 比舊版多，開發者說屬預期的鎖行為；跨版本比較 deadlock 率時要注意
+    detected_by:
+      signals: [deadlocks, statement-errors]
+    distinguishes: false
+    evidence: inferred
+    sources: ['Bug #98324']
+  - id: ddl-behind-open-transaction
+    mechanism: metadata-lock
+    trigger: 一個交易讀過某張表後不 commit，3 秒後對同一張表下 ALTER TABLE
+    effect: ALTER 等 MDL，後到的語句全部排在後面（實驗 9 個 session 在等、commit 速率 10–15 秒為 0、最長停頓 42 秒）；row lock 等待是 0
+    detected_by:
+      signals: [metadata-locks, long-transactions, throughput-drop]
+      blind_spots: [mdl-holder]
+    evidence: tested
+    tested_by: [exp-mysql-perf#s3-ddl-behind-open-transaction]
+    refs: [exp-mysql-perf, my-perf-my-mdl-state]
+  - id: fk-alter-blocks-parent-reads
+    mechanism: metadata-lock
+    trigger: 對子表加 FK 的 ALTER，要父表的排他 MDL，而父表上有閒置的交易
+    effect: 父表的 SELECT 全部排在 ALTER 後面；持有者與受害者都不是 ALTER 的那張表
+    detected_by:
+      signals: [metadata-locks, long-transactions]
+      blind_spots: [mdl-holder]
+    distinguishes: partial
+    evidence: inferred
+    sources: ['Bug #103575']
+  - id: sql-thread-stopped-by-error
+    mechanism: replication-apply
+    trigger: replica 先寫了一筆，source 再寫同一個主鍵（1062）
+    effect: SQL thread 停下，last_sql_errno=1062、sql_running=0；沒有測它會不會自己恢復
+    detected_by:
+      signals: [replication-error, replication-running]
+      blind_spots: [replica-error-text]
+    evidence: tested
+    tested_by: [exp-mysql-ha#s5b-conflict-stops-sql-thread]
+    refs: [exp-mysql-ha, my-trace-my-last-sql-errno]
+  - id: parallel-applier-retries-without-key
+    mechanism: replication-apply
+    trigger: replica 上的表沒有主鍵或 unique key，開多執行緒 applier
+    effect: 平行 applier 因鎖衝突回滾重試，延遲比單執行緒大（開發者的說明；頁面沒有量測）
+    detected_by:
+      signals: [replication-lag, lock-waits]
+    distinguishes: false
+    evidence: inferred
+    sources: ['Bug #109133']
+  - id: connections-exhausted
+    mechanism: connections
+    trigger: 連線數到 max_connections
+    effect: 新連線被拒，exporter 也連不進去（Error 1040），mysql_up=0、threads_connected 消失； 計數要等連線降下來才抓得到（MySQL +10）；max_used_connections 是 max_connections + 1
+    detected_by:
+      signals: [connections, connection-headroom, aborted-connects]
+      blind_spots: [connections-at-saturation]
+    evidence: tested
+    tested_by: [exp-mysql-ha#s7a-max-connections]
+    refs: [exp-mysql-ha, my-trace-my-connerr-var]
+  - id: connection-storm
+    mechanism: connections
+    trigger: 150 條連線反覆「連線 → 全表掃描 → 斷線」30 秒（max_connections=100）
+    effect: 事後 connection_errors_total{error="max_connections"} +4,040、aborted_connects +298；吞吐 108 tx/s
+    detected_by:
+      signals: [connections, aborted-connects, throughput-drop]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [exp-mysql-perf#s9-connection-storm]
+    refs: [exp-mysql-perf, my-trace-my-connerr-inc]
+  - id: tmp-table-spill-to-disk
+    mechanism: temp-tables
+    trigger: 兩個 client 用 tmp_table_size=64K 反覆 GROUP BY
+    effect: created_tmp_disk_tables 9.5/s（84% 的暫存表落到磁碟）；MySQL 的 TempTable 溢出也計入；吞吐不變
+    detected_by:
+      signals: [tmp-tables]
+    distinguishes: true
+    evidence: tested
+    tested_by: [exp-mysql-perf#s7-tmp-table-spill]
+    refs: [exp-mysql-perf, my-asp-my-tmp-disk]
+  - id: temptable-aggregate-1114-before-8-0-27
+    mechanism: temp-tables
+    trigger: GROUP BY 的聚合暫存表更新既有群組列時，記憶體超過 temptable_max_ram（issue 回報 8.0.16–8.0.26）
+    effect: 回 1114 table is full，而磁碟與記憶體都還有空間（issue）；8.4.7 的 sql/iterators/composite_iterators.cc 有「搬到磁碟再重試」的處理，issue 說修正在 8.0.27（沒有另外核對 8.0.26 的原始碼）
+    detected_by:
+      signals: [statement-errors]
+      blind_spots: [statement-error-code]
+    distinguishes: false
+    evidence: code
+    refs: [my84-temptable-agg-file-full, my84-temptable-agg-move-to-disk]
+    sources: ['Bug #99100']
+  - id: temptable-mmap-spill-slow
+    mechanism: temp-tables
+    trigger: temptable_use_mmap 開著且超過 temptable_max_ram（8.0.19 頁面驗證；8.4.7 預設關）
+    effect: 溢出寫到 mmap 檔，同一句查詢從 0.25 秒變 4 分鐘（issue）；8.4.7 預設不走這條，升級前後的 tmp-tables 讀法不同
+    detected_by:
+      signals: [tmp-tables, slow-queries]
+      blind_spots: [slow-query-plan]
+    distinguishes: false
+    evidence: inferred
+    refs: [my84-temptable-use-mmap-default, my84-temptable-mmap-threshold]
+    sources: ['Bug #98739']
+
 bad_queries:
   - case: 全表掃描、缺索引
     signals: [slow-queries, slow-sql-visibility, buffer-pool-misses, throughput-drop]
@@ -1403,7 +1600,8 @@ bad_queries:
 
 # 目前無法監控的範圍。category：exporter（資料庫有、exporter 沒輸出）、database（資料庫本身沒提供）、other（要靠其他元件）。
 blind_spots:
-  - what: 連線打滿當下的連線數
+  - id: connections-at-saturation
+    what: 連線打滿當下的連線數
     category: exporter
     why: exporter 也被擋在外面，整組 metric 消失
     workaround: >-
@@ -1430,7 +1628,8 @@ blind_spots:
       metrics: [mysql_q_gtid_executed_transactions, mysql_q_read_only]
       rules: [MySQLErrantGtid]
       refs: [my-q-exp, my-q-my-gtid-executed, my-q-qe-row-map]
-  - what: Metadata lock 的細節（誰擋住誰）
+  - id: mdl-holder
+    what: Metadata lock 的細節（誰擋住誰）
     category: exporter
     why: 沒有 collector 讀 `performance_schema.metadata_locks`
     workaround: >-
@@ -1444,7 +1643,8 @@ blind_spots:
       metrics: [mysql_q_mdl_waiting_sessions, mysql_q_mdl_oldest_wait_seconds, mysql_q_mdl_blocking_sessions, mysql_q_mdl_idle_blocking_sessions, mysql_q_mdl_blocker_age_seconds]
       rules: [MySQLMetadataLockBlocker]
       refs: [my-q-exp, my-q-my-mdl-status, my-q-qe-null-zero]
-  - what: Replica 的錯誤訊息
+  - id: replica-error-text
+    what: Replica 的錯誤訊息
     category: exporter
     why: "`Last_SQL_Error` 是字串（自由文字，不能當 label）"
     workaround: >-
@@ -1514,19 +1714,22 @@ blind_spots:
     options: "建議：備份 job 成功後寫 textfile 時間戳（MySQLBackupStale、MySQLBackupMetricMissing）"
     section: targets/mysql.md#protection
   # 寫得不好的 SQL：exporter 只看得到彙總，下面這些痕跡看不到（對照 bad_queries）
-  - what: 慢查詢的執行計畫、參數值與 slow log 原文
+  - id: slow-query-plan
+    what: 慢查詢的執行計畫、參數值與 slow log 原文
     category: exporter
     why: eventsstatements 只有 digest 彙總（digest_text 截在 120 字、只取總耗時前 250 個），exporter 不讀 slow log、不跑 EXPLAIN
     workaround: 告警後查 `sys.statement_analysis`、`sys.statements_with_full_table_scans` 與 `EXPLAIN`；slow log 交給 log 管線
     options: "建議：告警帶出 digest，再查 sys.statement_analysis 與 EXPLAIN；slow log 交給 log 管線"
     section: targets/mysql.md#perf-slow-sql
-  - what: Row lock 的阻擋者（誰擋住誰）
+  - id: row-lock-blocker
+    what: Row lock 的阻擋者（誰擋住誰）
     category: exporter
     why: 沒有 collector 讀 `performance_schema.data_lock_waits`；等 row lock 的 session 在 processlist 的 state 是 updating
     workaround: 告警後查 `sys.innodb_lock_waits`（這個查詢未實測）與 `INNODB_TRX`
     options: "建議：告警後查 sys.innodb_lock_waits 與 INNODB_TRX（未實測）"
     section: targets/mysql.md#perf-row-lock
-  - what: 語句錯誤是哪一個錯誤碼
+  - id: statement-error-code
+    what: 語句錯誤是哪一個錯誤碼
     category: exporter
     why: eventsstatementssum 只有錯誤總數；`events_errors_summary_global_by_error` 沒有 collector
     workaround: 查 `performance_schema.events_errors_summary_global_by_error`

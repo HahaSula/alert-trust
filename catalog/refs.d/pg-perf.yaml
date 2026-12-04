@@ -145,6 +145,69 @@ refs:
     kind: experiment
     title: "PostgreSQL 效能與故障情境實驗：慢 SQL、列鎖、DDL 鎖佇列、CPU 限制、work_mem、shared_buffers、checkpoint、idle in transaction、連線風暴、OOM（PostgreSQL 16.15）"
     url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/postgres/perf/results/summary.txt"
+    hypotheses:
+      - id: s8-idle-tx-blocks-vacuum
+        claim: 拿到 XID 後閒置的交易擋住 vacuum，dead tuple 累積而 autovacuum 回收不了
+        versions: [PostgreSQL 16.15]
+        method: perf/run.sh S8：拿到 XID 後閒置 100 秒，autovacuum_naptime 5s，pgbench -R 200
+        expect:
+          appear: [n_dead_tup 上升, 'pg_stat_activity_max_tx_duration{state="idle in transaction"} 有值']
+          disappear: [放開後 dead_tup 回到 0]
+        result: pass
+        limits: n_dead_tup（branches、tellers）478 → 17899，table_size_bytes 352256 → 720896，log 564 are dead but not yet removable（perf summary.txt L66–69）；只做 idle in transaction，沒有試 slot 或 prepared xact 擋住；exporter 看不到 backend_xid（t+60 直接查 age=12047）
+      - id: s7-small-max-wal-size
+        claim: max_wal_size 調小後 requested checkpoint 變多
+        versions: [PostgreSQL 16.15]
+        method: perf/run.sh S7：reload max_wal_size 32MB，pgbench -R 200
+        expect:
+          appear: [checkpoints_req 上升, buffers_checkpoint 速率上升]
+        result: pass
+        limits: checkpoints_req 3 → 9、max_wal_size 1.07e9 → 3.36e7（perf summary.txt L61–64）；-R 200 太輕，TPS 沒有變化，看不出 full page write 的成本
+      - id: s3-ddl-queues-behind-long-tx
+        claim: 長交易之後的 DDL 讓之後的寫入與沒設 lock_timeout 的 exporter 都排在後面
+        versions: [PostgreSQL 16.15]
+        method: perf/run.sh S3：A 讀 accounts 不結束 45 秒，B ALTER TABLE 沒設 lock_timeout；e-plain 與 e-lt（lock_timeout=1s）兩個 exporter
+        expect:
+          appear: [Lock 等待上升, 'pg_locks_count{mode="accessexclusivelock"}=1（e-lt）']
+          disappear: [e-plain 的 up 1 → 0 共 40 秒]
+        result: pass
+        limits: DDL 等 43.1 秒、e-plain scrape 4.0 秒到 timeout、e-lt scrape 1.05 秒（perf summary.txt L32–40）；S3b 先設 lock_timeout=2s 時 DDL 2 秒被取消、tps 沒掉，不在這個假設內
+      - id: s2-row-lock-by-open-tx
+        claim: 一個不 commit 的列鎖讓更新同一列的 session 全部排隊，Lock 等待立即出現，但 pg_locks_count 看不出誰擋誰
+        versions: [PostgreSQL 16.15]
+        method: perf/run.sh S2：一個交易 UPDATE branches bid=1 不 commit 30 秒，pgbench 8 client
+        expect:
+          appear: ['pg_stat_activity_count{wait_event_type="Lock"} 0 → 8']
+          disappear: [exporter 的 TPS 217 → 7.7]
+        result: pass
+        limits: perf summary.txt L23–31；誰擋誰只有直接查 pg_blocking_pids 才看到（354←370、350←354）
+      - id: s9-connection-exhaustion-hides-metrics
+        claim: 連線名額用完時 exporter 仍 up=1、pg_up=1，但 collector 的 metric 全部消失
+        versions: [PostgreSQL 16.15]
+        method: perf/run.sh S9：已連 8 條 pgbench，另開 36 條 pg_sleep(40)，再跑 pgbench -C
+        expect:
+          appear: [PostgresCollectorsMissing（for 2m）]
+          disappear: [numbackends, pg_stat_activity_count, TPS（t+25 到 t+60）]
+        result: pass
+        limits: 消失前最後一筆 numbackends=32、active=36；PostgresConnectionsNearLimit 在最嚴重時沒有資料（perf summary.txt L71–75）；exporter 帳號沒有 pg_use_reserved_connections（17 的 K 段見 target summary.txt L56–61，版本不同，不併進這裡）
+      - id: s5-small-work-mem-temp-files
+        claim: work_mem 太小時排序溢出到暫存檔，temp_bytes 與 temp_files 速率上升
+        versions: [PostgreSQL 16.15]
+        method: perf/run.sh S5：DISTINCT 10 萬列，work_mem 64MB 對 64kB 各 30 秒
+        expect:
+          appear: [pg_stat_database temp_bytes rate 約 2–7.5 MB/s, temp_files 1.2–5.2/s]
+          disappear: [64MB 時 temp_bytes rate 為 0]
+        result: pass
+        limits: 平均延遲 42 → 50 ms（+19%），資料在 OS cache 裡差距小（perf summary.txt L52–54）
+      - id: s10-backend-oom-kill
+        claim: backend 被 OOM kill 時 postmaster 重新初始化，只有 xact_commit 歸零與 pg_up 掉一個 scrape 看得出來
+        versions: [PostgreSQL 16.15]
+        method: perf/run-s10.sh：cgroup 記憶體 400MB，一個 backend 跑 array_agg 1.5 億個整數
+        expect:
+          appear: ['resets(pg_stat_database_xact_commit[1m])=1', pg_up 1 → 0 一個 scrape]
+          disappear: [pgbench 8 個 client（abort）]
+        result: pass
+        limits: OOMKilled=true、RestartCount=0；up 一直是 1、pg_postmaster_start_time_seconds 不變；xact_commit 10856 → 31（perf summary.txt L77–83）；只做一次、單一 backend
   pg-perf-exp-raw:
     kind: experiment
     title: "PostgreSQL 效能與故障情境實驗：原始輸出（run、pgbench 進度、PostgreSQL log）"

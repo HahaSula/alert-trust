@@ -225,3 +225,28 @@ refs:
           appear: ["mysql_info_schema_processlist_threads{state=\"waiting_for_table_metadata_lock\"} = 9", "commit 速率到 0"]
         result: pass
         limits: "innodb_row_lock_current_waits 是 0；MariaDB 查不到持有者（MySQL 的 metadata_locks 查得到）"
+      - id: s4-snapshot-blocks-purge
+        claim: consistent snapshot 的交易開著時 purge 被擋住，history list 變長；交易結束後降回
+        versions: [MySQL 8.4.7]
+        method: perf s4：START TRANSACTION WITH CONSISTENT SNAPSHOT 開著約 60 秒（README 第 25 行）
+        expect:
+          appear: [innodb_metrics 的 trx_rseg_history_len 上升（MySQL 沒有 Innodb_history_list_length status）]
+          disappear: [交易結束後 history list 降回]
+        result: pass
+        limits: 數字是 README 第 65 行 MySQL 欄：history list 50 秒 13,474，40 秒內回到 156；吞吐不變。ha run-20261108.md 第 149 行的 s2 另記 MySQL 434，交易結束後仍是 500，兩輪不一致，這個假設只用 perf 的
+      - id: s9-connection-storm
+        claim: 短連線反覆連線、斷線超過 max_connections 時，拒絕數與 aborted_connects 增加
+        versions: [MySQL 8.4.7]
+        method: perf s9：150 條連線反覆「連線 → 全表掃描 → 斷線」30 秒，max_connections=100（README 第 30 行）
+        expect:
+          appear: ['connection_errors_total{error="max_connections"} +4,040', aborted_connects +298]
+        result: pass
+        limits: README 第 70 行 MySQL 欄；吞吐 108 tx/s。mysql_up 0（10 秒）在表上 MariaDB 與 MySQL 沒分開寫，這裡不引用
+      - id: s7-tmp-table-spill
+        claim: tmp_table_size 太小時，GROUP BY 的內部暫存表落到磁碟，created_tmp_disk_tables 上升；MySQL 的 TempTable 溢出也計入
+        versions: [MySQL 8.4.7]
+        method: perf s7：兩個 client 用 tmp_table_size=64K 反覆 GROUP BY（README 第 28 行）
+        expect:
+          appear: [created_tmp_disk_tables 9.5/s（84%）]
+        result: pass
+        limits: README 第 68 行 MySQL 欄；吞吐不變，沒有量測對查詢延遲的影響
