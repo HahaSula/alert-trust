@@ -1040,6 +1040,10 @@ cards:
     - query-maxtimems
     - currentop-metrics
     - ftdc-persistent
+    - transaction-lifetime-limit
+    - cache-pressure-aborts-oldest-8-2
+    - wt-cache-via-config-string-unchecked
+    - balancer-active-window
     observe:
     - exporter-up
     - collectors-present
@@ -1517,6 +1521,12 @@ cards:
     - maxclients-headroom
     - stop-writes-on-bgsave-error
     - persistence-and-autorestart
+    - maxmemory-below-used
+    - dual-channel-needs-diskless
+    - replica-output-buffer-vs-backlog
+    - failover-command-pauses-writes
+    - repl-timeout-above-ping-period
+    - save-points-default
     observe:
     - exporter-up
     - collectors-present

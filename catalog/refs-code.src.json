@@ -1056,5 +1056,173 @@
   "mysql-8.4.7",
   "sql/iterators/composite_iterators.cc",
   "if (move_table_to_disk(error, /*insert_operation=*/false)) {"
+ ],
+ "vk91-maxmemory-below-used-warning": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/config.c",
+  "is smaller than the current memory"
+ ],
+ "vk91-maxmemory-policy-config": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/config.c",
+  "createEnumConfig(\"maxmemory-policy\""
+ ],
+ "vk91-denyoom-rejected": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "out_of_memory && is_denyoom_command"
+ ],
+ "vk91-dual-channel-capa": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "\"dual-channel\") && server.dual_channel_replication"
+ ],
+ "vk91-dual-channel-ignored-no-diskless": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "Dual channel capability ignored: repl-diskless-sync disabled"
+ ],
+ "vk91-conf-dual-channel-requires": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "valkey.conf",
+  "dual-channel-replication-enabled set to yes. Additionally, the primary is required"
+ ],
+ "vk91-replica-soft-limit-backlog": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/networking.c",
+  "soft_limit_bytes < server.repl_backlog_size"
+ ],
+ "vk81-replica-hard-limit-backlog": [
+  "valkey-io/valkey",
+  "8.1.9",
+  "src/networking.c",
+  "hard_limit_bytes < server.repl_backlog_size"
+ ],
+ "rd72-replica-hard-limit-backlog": [
+  "redis/redis",
+  "7.2.9",
+  "src/networking.c",
+  "hard_limit_bytes < server.repl_backlog_size"
+ ],
+ "vk91-failover-wait-for-sync": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "server.failover_state = FAILOVER_WAIT_FOR_SYNC;"
+ ],
+ "vk91-failover-pause-actions": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "pauseActions(PAUSE_DURING_FAILOVER, LLONG_MAX"
+ ],
+ "vk91-repl-timeout-config": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/config.c",
+  "createIntConfig(\"repl-timeout\""
+ ],
+ "vk91-repl-timeout-transfer": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "server.repl_transfer_lastio) > server.repl_timeout"
+ ],
+ "vk91-conf-repl-timeout-gt-ping": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "valkey.conf",
+  "specified for repl-ping-replica-period otherwise a timeout will be detected"
+ ],
+ "vk91-save-default-60-10000": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "appendServerSaveParams(60, 10000);"
+ ],
+ "vk91-conf-save-60-10000": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "valkey.conf",
+  "#   * After 60 seconds if at least 10000 changes were performed"
+ ],
+ "vk91-conf-save-empty": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "valkey.conf",
+  "# save \"\""
+ ],
+ "mg80-txn-lifetime-param": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/transaction/transaction_participant.idl",
+  "transactionLifetimeLimitSeconds:"
+ ],
+ "mg80-txn-lifetime-default": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/transaction/transaction_participant.idl",
+  "default: 60"
+ ],
+ "mg82-cache-pressure-abort-param": [
+  "mongodb/mongo",
+  "r8.2.12",
+  "src/mongo/db/transaction/transaction_participant.idl",
+  "cachePressureQueryPeriodMilliseconds:"
+ ],
+ "mg82-cache-pressure-abort-desc": [
+  "mongodb/mongo",
+  "r8.2.12",
+  "src/mongo/db/transaction/transaction_participant.idl",
+  "Period in which to run aborts on oldest transactions under cache pressure."
+ ],
+ "mg82-cache-pressure-abort-metric": [
+  "mongodb/mongo",
+  "r8.2.12",
+  "src/mongo/db/periodic_runner_cache_pressure_rollback.cpp",
+  "*MetricBuilder<Counter64>(\"abortOldestTransactions.successfulKills\");"
+ ],
+ "mg80-balancer-active-window": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/s/balancer_configuration.cpp",
+  "const char kActiveWindow[] = \"activeWindow\";"
+ ],
+ "mg80-balancer-mode-full": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/s/balancer_configuration.cpp",
+  "if (_balancerSettings.getMode() != BalancerSettingsType::kFull) {"
+ ],
+ "mg80-balancer-in-window": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/s/balancer_configuration.cpp",
+  "return _balancerSettings.isTimeInBalancingWindow(boost::posix_time::second_clock::local_time());"
+ ],
+ "mg80-wt-cache-size-gb-option": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_global_options.idl",
+  "\"storage.wiredTiger.engineConfig.cacheSizeGB\":"
+ ],
+ "mg80-wt-cache-size-gb-min": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_global_options.idl",
+  "gte: 0.25"
+ ],
+ "mg80-wt-config-string-banned-keys": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_util.cpp",
+  "Status WiredTigerUtil::checkConfigStringBannedKeys(StringData config) {"
  ]
 }

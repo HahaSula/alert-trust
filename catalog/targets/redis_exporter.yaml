@@ -143,6 +143,39 @@ usage:
     evidence: doc
     refs: [vdoc-admin-persistence]
 
+  # 從 issue 試點來的用法；只寫原始碼或隨附的 valkey.conf（Valkey 9.1.3，另註明的除外）能證明的部分
+  - id: maxmemory-below-used
+    text: >-
+      `CONFIG SET maxmemory` 設得比目前用量低時照樣接受，只記一行警告；`maxmemory-policy` 預設 noeviction，
+      超過上限後會佔記憶體的指令直接被拒，不會自動淘汰
+    evidence: code
+    refs: [vk91-maxmemory-below-used-warning, vk91-maxmemory-policy-config, vk91-denyoom-rejected]
+  - id: dual-channel-needs-diskless
+    text: >-
+      `dual-channel-replication-enabled yes` 要 primary 同時開 `repl-diskless-sync` 才有作用；沒開時 primary 忽略這個能力，走一般的 full sync
+    evidence: code
+    refs: [vk91-dual-channel-capa, vk91-dual-channel-ignored-no-diskless, vk91-conf-dual-channel-requires]
+  - id: replica-output-buffer-vs-backlog
+    text: >-
+      replica 的 output buffer 上限低於 `repl-backlog-size` 時會被抬到和 backlog 一樣大：9.1.3 的 hard、soft 兩個上限都抬，
+      Valkey 8.1.9 與 Redis 7.2.9 只抬 hard。9.1 以前要自己把 soft 上限設成不小於 backlog，否則 replica 會先被 soft 上限斷線
+    evidence: code
+    refs: [vk91-replica-soft-limit-backlog, vk81-replica-hard-limit-backlog, rd72-replica-hard-limit-backlog]
+  - id: failover-command-pauses-writes
+    text: "`FAILOVER` 指令被接受後，primary 會暫停 client 的寫入、等 replica 追上再切換；切換期間寫入會被擋住"
+    evidence: code
+    refs: [vk91-failover-wait-for-sync, vk91-failover-pause-actions]
+  - id: repl-timeout-above-ping-period
+    text: >-
+      `repl-timeout` 也管複寫傳輸階段多久沒有資料算逾時；它要大於 `repl-ping-replica-period`，否則流量低時會被誤判成逾時
+    evidence: code
+    refs: [vk91-repl-timeout-config, vk91-repl-timeout-transfer, vk91-conf-repl-timeout-gt-ping]
+  - id: save-points-default
+    text: >-
+      沒有設定 `save` 時，預設的 RDB 存檔點是 3600 秒 1 次變更、300 秒 100 次、60 秒 10000 次；要關掉 RDB 快照得明寫 `save ""`
+    evidence: code
+    refs: [vk91-save-default-60-10000, vk91-conf-save-60-10000, vk91-conf-save-empty]
+
 contracts: [exporter-deadline]
 
 signals:
@@ -773,6 +806,221 @@ not_applicable_aspects:
     refs: [vk-sen-sdown, vk-sen-quorum, vk-cl-minority, vk-info-role]
 
 # 不正確的請求：客戶端送了寫法不好的指令時，看得到什麼、看不到什麼。
+# 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
+mechanisms:
+  - id: command-loop
+    name: 單執行緒指令迴圈
+    resource: 主執行緒的時間（一次只執行一個指令，其他 client 與 exporter 排隊）
+    text: 指令（含 Lua script、DEBUG SLEEP、掃描 keyspace 的 EVALSHA）在主執行緒上一個接一個執行；一個長指令佔住時，後面的 INFO 與 client 都等。
+    evidence: tested
+    tested_by: [vk-exp#e-sleep-blocks-exporter]
+    refs: [vk-exp]
+  - id: memory-limit
+    name: maxmemory 與淘汰
+    resource: maxmemory 之下的可用記憶體
+    text: 用量碰到 maxmemory 時依 maxmemory-policy 處理：noeviction 拒絕帶 denyoom 的寫入，volatile-* 只淘汰有 TTL 的 key，allkeys-* 淘汰任何 key。
+    evidence: tested
+    tested_by: [vk-exp#d-noeviction-and-volatile-reject, vk-exp#d-allkeys-lru-evicts]
+    refs: [vk-exp]
+  - id: rdb-aof-fork
+    name: RDB／AOF 持久化與 fork
+    resource: 磁碟寫入權限與空間、fork 時的 copy-on-write 記憶體
+    text: BGSAVE 靠 fork 出子行程寫檔；失敗後 stop-writes-on-bgsave-error（預設 yes）讓寫入被拒。AOF 與頻繁的 save 另有磁碟與 fork 成本，這部分沒有實驗（README 第 53 行：AOF 沒做）。
+    evidence: tested
+    tested_by: [vk-exp#h-bgsave-failure-misconf]
+    refs: [vk-exp]
+  - id: replication-backlog
+    name: 複寫與 backlog
+    resource: repl-backlog-size 大小的緩衝（斷線期間的寫入要放得下才能 partial resync）
+    text: 複本斷線後重連，要主節點的 backlog 還留著斷線期間的寫入才能 partial resync；放不下就 full sync（主節點要再 fork 做 RDB）。
+    evidence: tested
+    tested_by: [vk-exp#g-backlog-too-small-full-resync]
+    refs: [vk-exp]
+  - id: client-connections
+    name: client 連線與 maxclients
+    resource: maxclients 名額（含 exporter 自己的連線）
+    text: 每條連線佔一個名額，額滿時新連線被拒；Valkey 沒有保留給監控的連線，exporter 也被拒。
+    evidence: tested
+    tested_by: [vk-exp#f-maxclients-blinds-exporter]
+    refs: [vk-exp]
+  - id: output-buffers
+    name: client output buffer 上限
+    resource: 每個 client（含複本）的 output buffer 的 hard／soft limit
+    text: 回應或複寫串流寫不出去而堆積時，超過 client-output-buffer-limit 就被斷線；複本的上限會被抬到至少 repl-backlog-size。
+    evidence: code
+    refs: [res-vk-cobl-stat, res-vk-cobl-incr, res-vk-cfg-cobl]
+  - id: sentinel-judgement
+    name: Sentinel 的狀態判斷與 TILT
+    resource: Sentinel 自己的時間感（TILT 時暫停判斷）
+    text: Sentinel 週期性檢查主節點，進入 TILT 時照常收資料但不判斷 sdown。lab 只測到 TILT 期間 status 不變；sdown、odown、failover 沒有發生過（README 第 50 行），只讀碼。
+    evidence: tested
+    tested_by: [vk-exp2#r5-tilt-keeps-master-status-ok]
+    refs: [vk-exp2]
+
+failure_modes:
+  - id: slow-command-blinds-exporter
+    mechanism: command-loop
+    trigger: 一個長指令（lab 用 DEBUG SLEEP 7）佔住主執行緒，exporter 用預設 --connection-timeout 15s
+    effect: Prometheus 先放棄，up=0、redis_up 消失；用 2s 逾時的 exporter 則 up=1、redis_up=0。伺服器忙與伺服器掛了在 redis_up 上長得不一樣但都不響 RedisDown
+    detected_by:
+      signals: [exporter-query-timeout, scrape-budget, db-up]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [vk-exp#e-sleep-blocks-exporter]
+    refs: [vk-exp, rx-flag-timeout]
+  - id: exporter-key-group-scan-fills-slowlog
+    mechanism: command-loop
+    trigger: --check-key-groups 對 40 萬個 key 每次 scrape 都掃整個 keyspace
+    effect: 每批 1000 個 key 是一個 1.2～2ms 的 EVALSHA，slowlog 128 筆全被 exporter 佔滿，應用的慢指令被擠出去
+    detected_by:
+      signals: [key-scan-cost, slow-commands]
+      blind_spots: [slowlog-sender]
+    distinguishes: false
+    evidence: tested
+    tested_by: [vk-exp#l-key-group-scan-fills-slowlog]
+    refs: [vk-exp, rx-kg-scan]
+  - id: sscan-srem-fork-srandmember-hang
+    mechanism: rdb-aof-fork
+    trigger: 用 SSCAN 加 SREM 清空一個大 set 後，fork（BGSAVE）期間對它執行 SRANDMEMBER <count>
+    effect: 指令卡住不返回，主執行緒被佔住（issue 敘述；沒有在 lab 重現）
+    detected_by:
+      signals: [slow-commands, bad-commands, fork-latency]
+    distinguishes: false
+    evidence: inferred
+    sources: [redis#12200]
+  - id: noeviction-rejects-writes
+    mechanism: memory-limit
+    trigger: 用量超過 maxmemory，maxmemory-policy 是 noeviction
+    effect: SET、INCR 回 OOM，GET 正常；errors_total{err="OOM"} 2、evicted_keys 0、redis_up 1
+    detected_by:
+      signals: [writes-rejected, maxmemory-eviction]
+    distinguishes: true
+    evidence: tested
+    tested_by: [vk-exp#d-noeviction-and-volatile-reject]
+    refs: [vk-exp, vk-oom-reject]
+  - id: volatile-policy-without-ttl-rejects-writes
+    mechanism: memory-limit
+    trigger: maxmemory-policy 是 volatile-lru，但 key 都沒有 TTL
+    effect: 沒有可淘汰的 key，寫入照樣回 OOM（errors_total{err="OOM"} 3），evicted_keys 0，看起來像「有設淘汰政策」卻沒有淘汰
+    detected_by:
+      signals: [writes-rejected, maxmemory-eviction]
+      blind_spots: [keys-without-ttl]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [vk-exp#d-noeviction-and-volatile-reject]
+    refs: [vk-exp, vk-evict-nothing]
+  - id: allkeys-lru-evicts-live-data
+    mechanism: memory-limit
+    trigger: maxmemory-policy 是 allkeys-lru，用量超過 maxmemory
+    effect: SET 成功但開始淘汰任何 key（evicted_keys 32,487，eviction_exceeded_time 20,322 ms）；cache 以外的用法會直接丟資料
+    detected_by:
+      signals: [maxmemory-eviction, keyspace-hit-ratio]
+    distinguishes: true
+    evidence: tested
+    tested_by: [vk-exp#d-allkeys-lru-evicts]
+    refs: [vk-exp, vk-evict-count]
+  - id: maxmemory-set-below-used
+    mechanism: memory-limit
+    trigger: CONFIG SET maxmemory 調得比目前用量低，policy 是 noeviction
+    effect: 設定被接受、只記一行警告；之後帶 denyoom 旗標的寫入在超限時被拒（讀碼）
+    detected_by:
+      signals: [writes-rejected, maxmemory-eviction]
+    distinguishes: true
+    evidence: code
+    sources: [valkey#1330]
+    refs: [vk91-maxmemory-below-used-warning, vk91-denyoom-rejected]
+  - id: writable-replica-ignores-maxmemory
+    mechanism: memory-limit
+    trigger: 可寫的複本（replica-read-only no）接受寫入，複本不套用 maxmemory
+    effect: 複本 RSS 持續長大到被 OOM kill（issue 敘述）；主節點的用量看起來正常
+    detected_by:
+      signals: [memory-growth, fragmentation]
+      blind_spots: [rss-swap-oom-kill]
+    distinguishes: false
+    evidence: inferred
+    sources: [redis#11902]
+  - id: bgsave-failure-misconf
+    mechanism: rdb-aof-fork
+    trigger: RDB 目錄不可寫（lab 把 /data 改成 555）後 BGSAVE，stop-writes-on-bgsave-error 預設 yes
+    effect: rdb_last_bgsave_status=err，SET 與 PING 回 MISCONF（errors_total{err="MISCONF"} 29），redis_up 仍是 1，Sentinel 30 秒內 status 一直 ok
+    detected_by:
+      signals: [rdb-persistence, writes-rejected]
+      blind_spots: [persistence-disk-space]
+    distinguishes: true
+    evidence: tested
+    tested_by: [vk-exp#h-bgsave-failure-misconf]
+    refs: [vk-exp, vk-misconf-ping]
+  - id: frequent-save-slows-aof-fsync
+    mechanism: rdb-aof-fork
+    trigger: save 規則太頻繁，同時開 AOF；BGSAVE 的子行程佔磁碟 IO
+    effect: AOF fsync 變慢（issue 敘述；沒有量測，也沒有 AOF 實驗）
+    detected_by:
+      signals: [aof-persistence, fork-latency]
+      blind_spots: [persistence-disk-space]
+    distinguishes: false
+    evidence: inferred
+    sources: [redis#13099]
+  - id: backlog-too-small-full-resync
+    mechanism: replication-backlog
+    trigger: 複本斷線 25 秒，期間主節點寫 3MB，repl-backlog-size 是 1mb
+    effect: 重連後 partial resync 失敗（log「for lack of backlog」），sync_full 1→2、sync_partial_err 0→1
+    detected_by:
+      signals: [full-resync, replication-link]
+    distinguishes: true
+    evidence: tested
+    tested_by: [vk-exp#g-backlog-too-small-full-resync]
+    refs: [vk-exp, vk-repl-no-backlog]
+  - id: replica-link-down-hides-lag
+    mechanism: replication-backlog
+    trigger: 複本與主節點斷線（lab 把 vk2 從 default 網路拔掉）
+    effect: 複本 master_link_up 0、master_last_io_seconds_ago 變 -1（不是大數字）；主節點 connected_slaves 0、slave lag 與 offset 整條消失；Sentinel ok_slaves 仍 1，「延遲 > N」規則回傳空
+    detected_by:
+      signals: [replication-link, replication-lag]
+      blind_spots: [replica-link-down-seconds]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [vk-exp#g-link-down-signals]
+    refs: [vk-exp, vk-info-last-io]
+  - id: maxclients-blinds-exporter
+    mechanism: client-connections
+    trigger: 連線數到 maxclients（lab：maxclients 40、從主機開 45 條連線 15 秒）
+    effect: exporter 也被拒，up=1、redis_up=0；redis_connected_clients 與 redis_rejected_connections_total 額滿期間沒有資料，結束後 rejected 才跳到 21
+    detected_by:
+      signals: [connections, db-up, exporter-query-timeout]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [vk-exp#f-maxclients-blinds-exporter]
+    refs: [vk-exp, vk-maxclients-reject]
+  - id: replica-soft-limit-below-backlog
+    mechanism: output-buffers
+    trigger: 把 repl-backlog-size 調大，複本 output buffer 的 soft limit 沒跟著調（issue 的版本是 Redis；9.1 前的 Valkey 是否同樣沒抬 soft limit 見 open_questions）
+    effect: 慢複本被 output buffer 上限週期性斷線、重連（issue 敘述）
+    detected_by:
+      signals: [output-buffer-disconnects, full-resync]
+    distinguishes: partial
+    evidence: inferred
+    sources: [redis#16097]
+  - id: tilt-keeps-master-status-ok
+    mechanism: sentinel-judgement
+    trigger: Sentinel 進入 TILT（lab 機器容器時鐘跳動，每 25～30 秒一次），同時主節點被 docker pause 45 秒
+    effect: redis_sentinel_master_status 一直是 1（ok）、config-epoch 0、flags=master、沒有 failover；這只證明 TILT 期間 status 不變，不證明 TILT 以外 failover 會不會發生
+    detected_by:
+      signals: [sentinel-observed, sentinel-quorum]
+      blind_spots: [sentinel-tilt-count]
+    distinguishes: false
+    evidence: tested
+    tested_by: [vk-exp2#r5-tilt-keeps-master-status-ok]
+    refs: [vk-exp2, vk-sen-tilt]
+  - id: sentinel-failover-causes-full-resync
+    mechanism: sentinel-judgement
+    trigger: 高寫入量下 Sentinel failover（issue 的情境）
+    effect: 新主節點與複本之間做 full sync 而不是 partial（issue 敘述；沒有讀 sentinel.c、lab 也沒有 failover）
+    detected_by:
+      signals: [full-resync, role-detection, sentinel-observed]
+    distinguishes: false
+    evidence: inferred
+    sources: [redis#12113]
+
 bad_queries:
   - case: KEYS、大集合的 HGETALL／SMEMBERS／LRANGE 這類 O(N) 指令
     signals: [bad-commands, slow-commands, main-thread, exporter-query-timeout]
@@ -808,7 +1056,8 @@ bad_queries:
     refs: [vk-exp, vk-info-blocked, rx-map-blocked]
 
 blind_spots:
-  - what: 複本斷線多久（`master_link_down_since_seconds`）、`min_slaves_good_slaves`、`total_forks`
+  - id: replica-link-down-seconds
+    what: 複本斷線多久（`master_link_down_since_seconds`）、`min_slaves_good_slaves`、`total_forks`
     category: exporter
     why: INFO 有，exporter 的對照表沒有這幾個欄位
     workaround: "`--script` 讀 INFO replication／stats"
@@ -850,7 +1099,8 @@ blind_spots:
     workaround: "`redis_up == 1 unless redis_config_maxclients`（ValkeyConfigMetricsMissing）"
     options: "已補：ValkeyConfigMetricsMissing（redis_up == 1 unless redis_config_maxclients）"
     section: targets/valkey.md#exporter
-  - what: Sentinel 的 TILT 次數與持續時間、每台複本在 Sentinel 眼中的狀態
+  - id: sentinel-tilt-count
+    what: Sentinel 的 TILT 次數與持續時間、每台複本在 Sentinel 眼中的狀態
     category: exporter
     why: INFO sentinel 有 sentinel_total_tilt、sentinel_tilt_since_seconds，exporter 只輸出 sentinel_tilt；Sentinel 不能跑 Lua，`--script` 補不了
     workaround: Sentinel log 的 +tilt、+sdown 事件（log 管線計數）
@@ -874,7 +1124,8 @@ blind_spots:
     workaround: 盤點時檢查；`--include-config-metrics` 會輸出 redis_config_key_value（含所有設定，基數高）
     options: "建議：盤點 save／appendonly 與自動重啟設定；--include-config-metrics 基數高"
     section: targets/valkey.md#protection
-  - what: swap、RSS 接近主機或 cgroup 上限、OOM kill
+  - id: rss-swap-oom-kill
+    what: swap、RSS 接近主機或 cgroup 上限、OOM kill
     category: other
     why: 不在 INFO 裡；maxmemory 只限制資料，RSS 還有 fragmentation、client buffer 與 fork 的 copy-on-write
     workaround: node_exporter（`node_memory_*`、`node_vmstat_*`）與 cAdvisor 的容器記憶體。主機層規則只讀碼，host lab 之後排程
@@ -892,7 +1143,8 @@ blind_spots:
     workaround: 盤點時檢查 /proc/sys/vm/overcommit_memory 與 /sys/kernel/mm/transparent_hugepage/enabled；事後對照 redis_mem_clients_normal、redis_mem_clients_slaves 與 fork-latency 訊號
     options: "建議：盤點 overcommit_memory 與 THP；事後對照 client buffer 與 fork 訊號"
     section: targets/valkey.md#saturation
-  - what: RDB／AOF 所在磁碟的剩餘空間、檔案系統唯讀
+  - id: persistence-disk-space
+    what: RDB／AOF 所在磁碟的剩餘空間、檔案系統唯讀
     category: other
     why: 不在 INFO 裡；寫滿時 BGSAVE 失敗、寫入被拒
     workaround: node_exporter 的 `node_filesystem_avail_bytes`、`node_filesystem_readonly`；mountpoint 要改成資料目錄。主機層規則只讀碼，host lab 之後排程
@@ -910,7 +1162,8 @@ blind_spots:
     workaround: 備份工具自己的 metric 或 textfile
     options: "建議：備份工具自己的 metric 或 textfile"
     section: targets/valkey.md#protection
-  - what: 慢指令或大請求是誰送的（slowlog／commandlog 條目裡的指令、參數與 client）
+  - id: slowlog-sender
+    what: 慢指令或大請求是誰送的（slowlog／commandlog 條目裡的指令、參數與 client）
     category: exporter
     why: exporter 只送 SLOWLOG LEN 與 SLOWLOG GET 1（只取 id 與耗時），COMMANDLOG 只讀各類長度（讀碼 exporter/slowlog.go、commandlog.go）；條目內容不輸出
     workaround: 定期執行 SLOWLOG GET／COMMANDLOG GET 送進 log 管線（未實測）
@@ -922,7 +1175,8 @@ blind_spots:
     workaround: 用 exporter-query-timeout 與 main-thread 訊號間接判斷；事後看 slowlog
     options: "建議：看 exporter-query-timeout 與 main-thread 訊號；事後查 slowlog"
     section: targets/valkey.md#workload
-  - what: 哪些 key 沒有 TTL
+  - id: keys-without-ttl
+    what: 哪些 key 沒有 TTL
     category: database
     why: INFO keyspace 只有每個 db 的 keys 與 expires 總數（redis_db_keys、redis_db_keys_expiring），沒有逐 key 資訊
     workaround: 離峰時 SCAN 加 TTL 抽樣，或離線分析 RDB

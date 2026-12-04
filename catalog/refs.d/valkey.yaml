@@ -1225,10 +1225,90 @@ refs:
     kind: experiment
     title: Valkey 9.1.3 主從＋3 Sentinel、Redis 7.2.17／8.10.3、redis_exporter v1.97.0：slowlog、blocked、maxmemory、exporter 逾時、連線額滿、full resync、BGSAVE 失敗、failover、quorum、script 失敗、key group 成本
     url: https://github.com/HahaSula/alert-trust/blob/main/lab/targets/valkey/results/run-20261109.txt
+    hypotheses:
+      - id: e-sleep-blocks-exporter
+        claim: 主執行緒被長指令佔住時，預設逾時的 exporter 被 Prometheus 先放棄（up 0），短逾時的 exporter 回 up 1、redis_up 0
+        versions: [Valkey 9.1.3]
+        method: E：vk1 DEBUG SLEEP 7（README 第 33 行）；預設 exporter、--connection-timeout=2s 的 e-short、multi-target 三種
+        expect:
+          appear: [預設 exporter：Prometheus up 0、scrape_duration 4.0, e-short：up 1、redis_up 0、err「use of closed network connection」]
+          disappear: [預設 exporter 的 redis_up]
+        result: pass
+        limits: 數字取自 summary.md 第 11 行（run-20261109.txt 第 462～490 行）；7 秒是容器時鐘，主機牆鐘量到 9.5 秒（README 第 51 行）。只在 Valkey 跑，Redis 7.2.17／8.10.3 沒做 E
+      - id: l-key-group-scan-fills-slowlog
+        claim: --check-key-groups 的掃描在大 keyspace 下讓 scrape 變慢，並把 slowlog 填滿 exporter 自己的 EVALSHA
+        versions: [Valkey 9.1.3]
+        method: L：kg 放 40 萬個 key、slowlog 門檻 1ms，--check-key-groups 與 --count-keys（README 第 40 行）
+        expect:
+          appear: [scrape 0.012 → 1.095 秒, slowlog 128 筆全是 exporter 的 EVALSHA（每筆 1.2～2ms）]
+        result: pass
+        limits: summary.md 第 18 行（run-20261109.txt 第 740～784 行）；單機 kg、40 萬個 key 一個規模，沒有量對應用查詢延遲的影響。Redis 沒做 L
+      - id: d-noeviction-and-volatile-reject
+        claim: maxmemory 用量被超過時，noeviction 與沒有 TTL key 的 volatile-lru 都拒絕寫入、不淘汰，redis_up 仍是 1
+        versions: [Valkey 9.1.3]
+        method: D：DEBUG POPULATE 後把 maxmemory 設成比用量少 2MB，依序 noeviction、volatile-lru（沒有 TTL）（README 第 32 行）
+        expect:
+          appear: ['noeviction：SET、INCR 回 OOM，GET 正常，errors_total{err="OOM"} 2', volatile-lru：OOM 3]
+          disappear: [evicted_keys 增加（兩者都是 0）]
+        result: pass
+        limits: summary.md 第 10 行（run-20261109.txt 第 265～319 行）；填充資料不會複寫到 vk2（README 第 52 行）。只在 Valkey 9.1.3 的 vk1 跑，Redis 沒做 D
+      - id: d-allkeys-lru-evicts
+        claim: maxmemory-policy 改 allkeys-lru 後 SET 成功並開始淘汰，evicted_keys 與 eviction_exceeded_time 增加
+        versions: [Valkey 9.1.3]
+        method: D 的第三段：allkeys-lru（README 第 32 行）
+        expect:
+          appear: [evicted 32487, eviction_exceeded_time 20322ms]
+        result: pass
+        limits: summary.md 第 10 行（run-20261109.txt 第 342～352、456～457 行）；沒有量被淘汰的 key 對命中率的影響。只在 Valkey 9.1.3 跑
+      - id: h-bgsave-failure-misconf
+        claim: BGSAVE 失敗後（預設 stop-writes-on-bgsave-error yes）寫入與 PING 回 MISCONF，redis_up 仍是 1，Sentinel status 不變
+        versions: [Valkey 9.1.3]
+        method: H：vk1 的 /data 改成 555 後 BGSAVE（README 第 36 行）
+        expect:
+          appear: [rdb_last_bgsave_status err（metric 0）, 'errors_total{err="MISCONF"} 29']
+          disappear: [寫入成功]
+        result: pass
+        limits: summary.md 第 14 行（run-20261109.txt 第 585～648 行）；Sentinel 部分 status 一直 ok 是在 TILT 間隔內的觀察，不能推論 TILT 以外 Sentinel 會怎麼判斷（README 第 50 行）。Redis 7.2／8.10 的 MISCONF 對照（卡片 r72-misconf-ping、r8-misconf-ping）不在 summary.md，不併進這個假設
+      - id: g-backlog-too-small-full-resync
+        claim: 斷線期間寫入量超過 repl-backlog-size 時，重連後 partial resync 失敗並改做 full sync
+        versions: [Valkey 9.1.3]
+        method: G：vk2 從網路拔掉 25 秒，期間 vk1 寫 3MB，backlog 1MB（README 第 35 行）
+        expect:
+          appear: [主節點 log「Unable to partial resync … for lack of backlog」, sync_full 1→2, sync_partial_err 0→1]
+        result: pass
+        limits: summary.md 第 13 行（run-20261109.txt 第 515～578 行）；只量到計數與 log，沒有量 full sync 對主節點延遲的影響。Redis 沒做 G
+      - id: g-link-down-signals
+        claim: 複本斷線時 master_last_io_seconds_ago 是 -1、主節點端 slave lag 與 offset 消失，Sentinel ok_slaves 仍是 1
+        versions: [Valkey 9.1.3]
+        method: G：vk2 從 default 網路拔掉 25 秒（README 第 35 行）
+        expect:
+          appear: [複本 master_link_up 0、master_last_io_seconds_ago -1, script 的 master_link_down_since_seconds 14（INFO 18）]
+          disappear: [主節點的 slave lag 與 offset]
+        result: pass
+        limits: summary.md 第 13 行（run-20261109.txt 第 515～584 行）；heartbeat 延遲 25.1 秒的數字在第二輪（summary.md 第 20 行），另一個實驗，不併進來
+      - id: f-maxclients-blinds-exporter
+        claim: maxclients 額滿時 exporter 也被拒，redis_up 0 且連線數與 rejected 沒有資料，結束後 rejected 一次補上
+        versions: [Valkey 9.1.3]
+        method: F：maxclients 40，從主機開 45 條連線 15 秒（README 第 34 行）
+        expect:
+          appear: [e-vk1 up 1、redis_up 0, 結束後 redis_rejected_connections_total 21]
+          disappear: [額滿期間的 redis_connected_clients 與 redis_rejected_connections_total]
+        result: pass
+        limits: summary.md 第 12 行（run-20261109.txt 第 491～513 行）；只量到 exporter 看不到，沒有量應用端被拒的比例。Redis 沒做 F
   vk-exp2:
     kind: experiment
     title: Valkey 第二輪：Sentinel TILT、heartbeat key 的複寫延遲、ACL 拒絕 CONFIG、BGSAVE 失敗時的 Sentinel、pause 主節點、複本重啟
     url: https://github.com/HahaSula/alert-trust/blob/main/lab/targets/valkey/results/run2-20261109.txt
+    hypotheses:
+      - id: r5-tilt-keeps-master-status-ok
+        claim: Sentinel 在 TILT 期間，主節點被 pause 45 秒，redis_sentinel_master_status 仍是 1、config-epoch 不變、沒有 failover
+        versions: [Valkey 9.1.3]
+        method: R5：docker pause 主節點 45 秒，每 5 秒讀 SENTINEL MASTER（README 第 45 行）
+        expect:
+          appear: ['每次讀到 sentinel_tilt:1', s1 log 5 次 +tilt]
+          disappear: [sdown、odown、failover（沒有發生）]
+        result: pass
+        limits: summary.md 第 23 行（run2-20261109.txt 第 74～113 行）；結果是機器時鐘跳動造成的 TILT 下的觀察，不是「Sentinel 能不能偵測 pause」的證明，failover 本身沒有測（README 第 50 行）。Sentinel 3 台都是 Valkey 9.1.3
   vk-exp-summary:
     kind: experiment
     title: Valkey／Redis 監控實驗摘要

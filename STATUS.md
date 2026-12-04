@@ -91,6 +91,8 @@ PostgreSQL 與 MySQL 卡的 usage（2026-11-16）：兩張卡第一批試點裡�
 
 MySQL 與 PostgreSQL 卡的機制與失效模式（2026-11-16）：照 MariaDB 的做法各加 7 個機制、16 個失效模式。MySQL：實測 7、讀碼 2、推論 7；`exp-mysql-perf` 新增 3 個假設（MySQL 8.4.7 的數字）。PostgreSQL：實測 10、讀碼 1、推論 5；`pg-perf-exp` 新增 8 個假設（PostgreSQL 16.15）、`pg-exp-target` 新增 2 個（16.15 與 17.11 各依實際跑的那一組）。實測的每一條都用 `tested_by` 指到假設，數字對過 lab 的結果摘要。兩張卡的 blind spot 補了被引用到的 `id`。基準檔已更新（這兩張卡第一次有 G1／G2）。還沒做：推論的失效模式要釘 commit 或做小 lab；PostgreSQL 有兩條推論只讀了試點的整理、沒有重讀原始討論串；MySQL 試點其餘 11 則仍沒有對過原文；沒有 LWLock 類等待的訊號或 blind spot（SubtransSLRU 那條寫成接受不偵測）。
 
+MongoDB 與 Valkey 卡（2026-12-05）：同樣兩步。usage：Valkey 6 筆（17 個參考，Valkey 9.1.3，版本差異另對 Valkey 8.1.9、Redis 7.2.9；含隨原始碼附的 valkey.conf）、MongoDB 4 筆（11 個參考，MongoDB 8.0.34，一筆對 8.2.12；7 筆候選裡 3 筆是內部參數或只有文件，沒放）。機制與失效模式：兩張卡各 7 個機制、16 個失效模式。MongoDB：實測 8、讀碼 4、推論 4，`mg-exp` 新增 8 個假設（MongoDB 8.0.34）。Valkey：實測 10、讀碼 1、推論 5，`vk-exp` 新增 8 個、`vk-exp2` 新增 1 個假設（都是 Valkey 9.1.3；Redis 沒跑過的情境不算進去）。注意：兩個 lab 都受這台機器容器時鐘的影響，假設的 `limits` 寫明秒數只當量級；Sentinel 只測到 TILT 期間狀態不變，failover 本身沒有測，相關失效模式是推論。MongoDB 沒有連線額滿的機制（lab 沒重現）。基準檔已更新。
+
 Review 找到、還沒解決的問題：
 
 - E1 很鬆：實測項目只靠少數實驗 ref，單一 ref 最多背 72 項。P2 的 `tested_by` 已能指到假設，但目前只有 MariaDB 卡的 11 項（G7 = 574 是剩下的量）。

@@ -1286,6 +1286,75 @@ refs:
     kind: experiment
     title: MongoDB 8.0.34 三 member replica set＋mongodb_exporter v0.54.0：預設輸出、沒有 clusterMonitor、上游規則的 metric、oplog window、fsyncLock 延遲、majority 停住、伺服器忙、停 primary、pause secondary、停兩個 secondary
     url: https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mongodb/results/run-20261110.txt
+    hypotheses:
+      - id: e-majority-commit-stalls
+        claim: 兩個 secondary 同時卡住、primary 以 w:1 寫入時，majority commit point 停住、flow control 啟動，但寫入不失敗，secondary 的 mongodb_up 仍是 1
+        versions: [MongoDB 8.0.34]
+        method: 情境 E：m2、m3 都 fsyncLock 70 秒，primary 每 50ms 寫一筆 5KB（w:1）（README L32；run-20261110.txt L211 起）
+        expect:
+          appear: [lastApplied 減 lastCommitted 約 70 秒（70.232）, flowControl_isLagged 1、targetRateLimit 100]
+          disappear: [解鎖 20 秒後 applied 與 committed 的差回到 0]
+        result: pass
+        limits: 數字來自 README L47 與 run-20261110.txt E 節（寫入 1251 筆、errors 0）；容器單調時鐘比牆鐘慢約 30%（README L57），秒數只當量級；沒有量測對讀取延遲的影響
+      - id: e-implicit-majority-write-hangs
+        claim: 沒有 arbiter 時預設 write concern 是 {w:majority, wtimeout:0}；多數 secondary 卡住時不指定 write concern 的 insert 不回應，getLastError.wtimeouts 只數有設 wtimeout 的寫入
+        versions: [MongoDB 8.0.34]
+        method: 情境 E：同上，另送 w:majority＋wtimeout 5000 的 insert，與不指定 write concern 的 insert（主機 timeout 8 秒中斷）
+        expect:
+          appear: [getLastError.wtimeouts 1, 預設 write concern 為 majority、wtimeout 0, 不指定 write concern 的 insert 8 秒沒回（rc=124）, 指定 wtimeout 的 insert 回 WriteConcernFailed]
+        result: pass
+        limits: run-20261110.txt E 節（L211 起）；README L47「不指定 WC 的 insert 8 秒沒回」。只量到 8 秒就由主機中斷，沒有量它最多會等多久
+      - id: e-oplog-exceeds-max
+        claim: majority commit point 停住時 oplog 超過 --oplogSize 設定而不截斷
+        versions: [MongoDB 8.0.34]
+        method: 情境 E（oplogSize 2MB，README L10）：fsyncLock 約 50 秒時與解鎖後各查 oplog_stats size
+        expect:
+          appear: ['oplog size 5,422,816（m1），解鎖後 6,679,147（三台）', 'maxSize 2,097,152（run-20261110.txt L130 附近）']
+        result: pass
+        limits: README L47「oplog 5.4MB → 6.7MB（上限 2MB）」；沒有量測 commit point 恢復後多久才截斷
+      - id: c-oplog-window-small
+        claim: 2MB oplog 在寫入約 10MB 後，oplog window（head−tail）為 95 秒，150 秒內沒有截斷
+        versions: [MongoDB 8.0.34]
+        method: 情境 C：--oplogSize 2，寫入 2000 筆 5KB（README L30；run-20261110.txt L129 起）
+        expect:
+          appear: [oplog_head − oplog_tail = 95 秒, 'oplog size 10,641,215 起，150 秒內只增不減']
+        result: pass
+        limits: README L45 與 run-20261110.txt L129–L160；每 15 秒取樣，最多 150 秒；截斷要等 stable checkpoint（預設 60 秒），沒有觀察到截斷發生
+      - id: d-secondary-lag
+        claim: 一個 secondary 卡住時，各 exporter 報的它的複寫延遲逐步上升，三個 exporter 各自的值不同；flow control 不啟動
+        versions: [MongoDB 8.0.34]
+        method: 情境 D：m3 db.fsyncLock() 40 秒，primary 每 100ms 寫一筆（README L31；run-20261110.txt L161 起）
+        expect:
+          appear: [lock 後約 35 秒 m3 的 compat lag：m2 看 35、m3 看 26、m1 看 31]
+          disappear: [fsyncUnlock 10 秒後三個 exporter 的值都是 0]
+        result: pass
+        limits: README L46 寫「26～35」；run-20261110.txt D 節（寫入 413 筆、errors 0）；容器單調時鐘較慢（README L57）。三個值為什麼不同沒有在這個實驗中解釋
+      - id: g-kill-primary-election
+        claim: primary 被 kill 後存活的 member 選出新 primary，被 kill 的那台 mongodb_up 變 0、延遲 series 消失，角色數回到 1
+        versions: [MongoDB 8.0.34]
+        method: 情境 G：docker compose kill primary（README L34；run-20261110.txt L307 起）
+        expect:
+          appear: [新 primary 約 9.5 秒後出現（survivor 的 hello）, 被 kill 的那台 mongodb_up 0]
+          disappear: [被 kill 那台的延遲 series]
+        result: pass
+        limits: README L49；秒數受容器單調時鐘影響（README L57），只當量級。awesome 的 PrimaryChanged 不響屬於卡片另一條 silent failure，這個假設不證明它
+      - id: h-lose-majority-stepdown
+        claim: 三台停兩個 secondary 後，primary 因看不到多數而降級，寫入回 NotWritablePrimary，存活 member 的 mongodb_up 仍是 1
+        versions: [MongoDB 8.0.34]
+        method: 情境 H：停掉兩個 secondary，primary 還活著（README L36；run-20261110.txt L431 起）
+        expect:
+          appear: ['約 12.3 秒後 primary 降級（log「Can''t see a majority of the set, relinquishing primary」）', 寫入回 NotWritablePrimary, 存活 member mongodb_up 1，被停的兩台 mongodb_up 0]
+        result: pass
+        limits: README L51；秒數受單調時鐘影響（README L57）。README 寫延遲 series「-a 0 條」，但 run-20261110.txt H 節查到 2 條，兩者不一致，這個假設不引用延遲 series
+      - id: f-global-lock-drops-mongodb-up
+        claim: primary 持有 global 寫鎖時，exporter 在查詢期限內只回 44 個 sample，沒有 mongodb_up，up 仍是 1
+        versions: [MongoDB 8.0.34]
+        method: 情境 F：primary 上 db.adminCommand({sleep:1, secs:12, lock:"w"})（README L33；run-20261110.txt L265 起）
+        expect:
+          appear: [44 個 sample、scrape_duration 約 3.0 秒、up 1]
+          disappear: [mongodb_up（該 member）]
+        result: pass
+        limits: README L48；sleep 指令要 enableTestCommands（README L10），真實環境的鎖來源不同；sleep 結束後該 exporter 回到約 6117 個 sample。其他 member 的 exporter 不受影響
   mg-exp-a:
     kind: experiment
     title: MongoDB lab 的前一次執行（被 kill 的 member 沒有重新啟動）；只引用兩個 member 同時連不上時 /scrapeall 整個逾時

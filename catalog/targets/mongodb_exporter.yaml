@@ -147,6 +147,32 @@ usage:
     evidence: code
     refs: [mg-ftdc-dir-size]
 
+  # 從 SERVER Jira 試點來的用法；只寫原始碼（8.0.34，另註明的除外）能證明的部分
+  - id: transaction-lifetime-limit
+    text: >-
+      多文件交易的存活上限 `transactionLifetimeLimitSeconds` 預設 60 秒（最小 1，可在執行期調整）：超過就會被中止，
+      交易要設計成在這個時間內做完，不要靠調大它來容納長交易
+    evidence: code
+    refs: [mg80-txn-lifetime-param, mg80-txn-lifetime-default]
+  - id: cache-pressure-aborts-oldest-8-2
+    text: >-
+      8.2 起 cache 有壓力時 server 會週期性中止最舊的交易（`cachePressureQueryPeriodMilliseconds`，並有
+      abortOldestTransactions.successfulKills 計數）；8.0.34 沒有這個機制，只有存活上限
+    evidence: code
+    refs: [mg82-cache-pressure-abort-param, mg82-cache-pressure-abort-desc, mg82-cache-pressure-abort-metric, mg80-txn-lifetime-param]
+  - id: wt-cache-via-config-string-unchecked
+    text: >-
+      WiredTiger cache 大小用 `storage.wiredTiger.engineConfig.cacheSizeGB` 設（有 0.25 到 10000 的範圍檢查）；
+      改用 `configString` 塞 cache_size 不會經過這個範圍檢查（`configString` 只檢查被禁用的幾個 key）
+    evidence: code
+    refs: [mg80-wt-cache-size-gb-option, mg80-wt-cache-size-gb-min, mg80-wt-config-string-banned-keys]
+  - id: balancer-active-window
+    text: >-
+      sharded cluster 的 balancer 只在 mode 是 full、而且現在時間落在 `activeWindow` 內時才搬 chunk；設了 `activeWindow` 之後，
+      視窗外不平衡是預期的，視窗用的是 server 的本地時間
+    evidence: code
+    refs: [mg80-balancer-active-window, mg80-balancer-mode-full, mg80-balancer-in-window]
+
 contracts: [exporter-deadline]
 
 signals:
@@ -669,6 +695,211 @@ signals:
     rules: [rules/targets/mongodb.yml#MongoDBDiskSpaceLow]
 
 # 不正確的請求：客戶端送了寫法不好的查詢時，看得到什麼、看不到什麼。
+# 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
+mechanisms:
+  - id: election-majority
+    name: Replica set 選舉與多數
+    resource: 能互相看到的投票成員數（需要多數才能有 primary）
+    text: 看不到多數的 primary 會自己降級成 secondary；primary 消失後存活的多數經 election timeout 選出新 primary，term 加一
+    evidence: code
+    refs: [mg-stepdown-majority, mg-term-increment, mg-election-reason]
+  - id: oplog-replication
+    name: Oplog 與複寫
+    resource: oplog 容量（--oplogSize）、secondary 套用進度
+    text: 寫入記進固定大小的 oplog，secondary 依序拉取套用；oplog 要等 majority commit point 往前才能截斷，window 是第一筆到最後一筆的時間差
+    evidence: code
+    refs: [mg-oplog-capacity, mg-oplog-user-size, mg-rs-optimedate]
+  - id: write-concern-flow-control
+    name: Write concern 與 flow control
+    resource: majority commit point、primary 的 flow control ticket
+    text: 沒有 arbiter 時預設 write concern 是 majority、wtimeout 0；majority 前進不了時，flow control 把 primary 的寫入壓到下限（每秒 100 個 ticket）但不讓寫入失敗
+    evidence: tested
+    tested_by: [mg-exp#e-majority-commit-stalls]
+    refs: [mg-exp, mg-wc-implicit, mg-fc-min-tickets]
+  - id: wt-cache
+    name: WiredTiger cache 與 eviction
+    resource: cache 位元組（--wiredTigerCacheSizeGB）、eviction 執行緒
+    text: 髒資料與讀入的頁都佔 cache；背景 eviction 跟不上時，應用執行緒被拉去自己做 eviction
+    evidence: code
+    refs: [wt-eviction-defaults, wt-stat-app-evict, mg-wt-cache-default]
+  - id: concurrency-tickets
+    name: 並行控制（ticket 與 write conflict）
+    resource: read／write ticket、同一文件的 write conflict 重試
+    text: 8.0 預設 throughputProbing 動態調整 ticket 數，從 CPU 核心數開始；拿不到 ticket 的操作排隊
+    evidence: code
+    refs: [mg-ticket-algo, mg-tp-initial]
+  - id: transactions
+    name: 多文件交易
+    resource: 交易存活時間、交易持有的快照與 cache
+    text: 交易存活上限預設 60 秒（transactionLifetimeLimitSeconds），超過被中止；8.2 起 cache 有壓力時另會週期性中止最舊的交易
+    evidence: code
+    refs: [mg80-txn-lifetime-param, mg80-txn-lifetime-default, mg82-cache-pressure-abort-param]
+  - id: exporter-collection
+    name: Exporter 的收集路徑
+    resource: 每次 scrape 的連線與查詢期限、mongod 的 global 鎖
+    text: 每次 scrape 新建連線並依序送指令，期限內沒完成的 collector 直接跳過（up=1、sample 變少）；mongod 持有 global 鎖時這些指令被擋
+    evidence: tested
+    tested_by: [mg-exp#f-global-lock-drops-mongodb-up]
+    refs: [mg-exp, mx-new-client, mx-describe-ctx, mg-sleep-global]
+
+failure_modes:
+  - id: majority-commit-stalls
+    mechanism: write-concern-flow-control
+    trigger: 三台 replica set 的兩個 secondary 同時卡住（lab 用 fsyncLock 70 秒），primary 仍以 w:1 持續寫入
+    effect: majority commit point 停住，primary 的 applied 與 committed 差 70.232 秒；flow control isLagged=1、targetRateLimit=100；寫入沒有失敗（1251 筆、errors 0），secondary 的 up 與 mongodb_up 都是 1
+    detected_by:
+      signals: [majority-commit-lag, majority-writes, replication-lag]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [mg-exp#e-majority-commit-stalls]
+    refs: [mg-exp, mg-fc-min-tickets, mg-fc-ss-islagged]
+  - id: implicit-majority-write-hangs
+    mechanism: write-concern-flow-control
+    trigger: 沒有 arbiter、client 不指定 write concern，多數 secondary 卡住
+    effect: 預設 {w:majority, wtimeout:0}，insert 8 秒（主機時鐘）沒有回應（rc=124）；改指定 w:majority＋wtimeout 5000 則回 WriteConcernFailed；getLastError.wtimeouts 只數到有設 wtimeout 的那一次（1）
+    detected_by:
+      signals: [majority-writes, op-latency]
+      blind_spots: [long-running-ops]
+    distinguishes: false
+    evidence: tested
+    tested_by: [mg-exp#e-implicit-majority-write-hangs]
+    refs: [mg-exp, mg-wc-implicit, mg-wc-notimeout]
+  - id: oplog-exceeds-max-while-commit-stalled
+    mechanism: oplog-replication
+    trigger: majority commit point 停住期間 primary 持續寫入（oplogSize 2MB）
+    effect: oplog 超過設定上限，不被截斷：5,422,816 bytes，解鎖後 6,679,147 bytes（maxSize 2,097,152）
+    detected_by:
+      signals: [oplog-growth, oplog-window]
+    distinguishes: true
+    evidence: tested
+    tested_by: [mg-exp#e-oplog-exceeds-max]
+    refs: [mg-exp, mg-oplog-capacity]
+  - id: oplog-window-short-small-oplog
+    mechanism: oplog-replication
+    trigger: --oplogSize 2（2MB）下 primary 寫入 2000 筆 5KB（約 10MB）
+    effect: oplog window（head−tail）只有 95 秒，secondary 離線超過這個時間就追不回來；150 秒內沒有截斷（oplog size 約 10.64MB）
+    detected_by:
+      signals: [oplog-window, oplog-growth]
+    distinguishes: true
+    evidence: tested
+    tested_by: [mg-exp#c-oplog-window-small]
+    refs: [mg-exp, mg-oplog-user-size]
+  - id: secondary-lag-when-stuck
+    mechanism: oplog-replication
+    trigger: 一個 secondary 卡住（lab 用 fsyncLock 40 秒），primary 每 100ms 寫一筆
+    effect: 複寫延遲逐步上升，lock 後約 35 秒時三個 exporter 各報 m3 為 26、31、35 秒（各自的看法）；flow control 不動，寫入不受影響（413 筆、errors 0）
+    detected_by:
+      signals: [replication-lag, replication-semantics]
+    distinguishes: partial
+    evidence: tested
+    tested_by: [mg-exp#d-secondary-lag]
+    refs: [mg-exp, mx-compat-lag, mg-rs-optimedate]
+  - id: election-after-primary-loss
+    mechanism: election-majority
+    trigger: primary 行程被 kill（lab 用 docker kill）
+    effect: 約 9.5 秒（容器單調時鐘較慢，秒數只當量級）後出現新 primary；被 kill 的那台 mongodb_up=0、其延遲 series 消失；角色數回到 1，awesome 的 PrimaryChanged 因 rs_state 換 label 不響
+    detected_by:
+      signals: [role-detection, elections, db-up]
+    distinguishes: true
+    evidence: tested
+    tested_by: [mg-exp#g-kill-primary-election]
+    refs: [mg-exp, mg-term-increment, mg-election-reason]
+  - id: primary-steps-down-without-majority
+    mechanism: election-majority
+    trigger: 三台中兩個 secondary 同時停掉，primary 還活著
+    effect: 約 12.3 秒後 primary 看不到多數而降級成 secondary，寫入回 NotWritablePrimary；存活的 member up=1、mongodb_up=1，MongoDBDown 只對被停的兩台響
+    detected_by:
+      signals: [role-detection, member-health, db-up]
+    distinguishes: true
+    evidence: tested
+    tested_by: [mg-exp#h-lose-majority-stepdown]
+    refs: [mg-exp, mg-stepdown-majority, mg-writable-primary]
+  - id: global-lock-hides-mongodb-up
+    mechanism: exporter-collection
+    trigger: primary 持有 global 寫鎖（lab 用 sleep lock:w 12 秒）
+    effect: exporter 在查詢期限內只回 44 個 sample（平常約 6100），沒有 mongodb_up；scrape_duration 3.0 秒；up=1，只看 mongodb_up==0 的規則不響
+    detected_by:
+      signals: [exporter-query-timeout, collectors-present, scrape-budget]
+    distinguishes: true
+    evidence: tested
+    tested_by: [mg-exp#f-global-lock-drops-mongodb-up]
+    refs: [mg-exp, mg-sleep-global, mx-describe-ctx]
+  - id: oplog-hole-slow-insert-batch
+    mechanism: oplog-replication
+    trigger: binary 8.0、FCV 7.0 期間 insert 批次上限 500，慢的批次開著 oplog hole（issue 說明；8.0.34 的程式碼路徑看不出 FCV 相依，見 open_questions）
+    effect: 複寫延遲與 majority commit 延遲上升
+    detected_by:
+      signals: [replication-lag, majority-commit-lag]
+    distinguishes: false
+    evidence: inferred
+    sources: [SERVER-103697]
+  - id: commit-point-not-propagated-after-restart
+    mechanism: oplog-replication
+    trigger: 重啟後 majority commit point 可能永遠傳不到某個 secondary
+    effect: 那個 secondary 的 committed 欄位停住，majority 相關讀取與清理被拖住
+    detected_by:
+      signals: [majority-commit-lag, restart]
+    distinguishes: partial
+    evidence: inferred
+    sources: [SERVER-78813]
+  - id: upsert-write-conflict-ignores-maxtimems
+    mechanism: concurrency-tickets
+    trigger: 並行 upsert 撞到 write conflict，操作設了 maxTimeMS
+    effect: server 內重試迴圈不理會 maxTimeMS，操作殺不掉也不計入 killedDueToMaxTimeMSExpired；佔著 ticket 與鎖多久沒有量測
+    detected_by:
+      signals: [bad-queries, tickets]
+      blind_spots: [long-running-ops]
+    distinguishes: false
+    evidence: inferred
+    sources: [SERVER-103347]
+  - id: txn-aborted-after-lifetime-limit
+    mechanism: transactions
+    trigger: 多文件交易存活超過 transactionLifetimeLimitSeconds（預設 60 秒）
+    effect: 交易被中止，client 要重試；卡片沒有指到哪個 metric 計這件事
+    detected_by: {accepted: 卡片沒有交易中止的 signal；這個上限是設計行為，client 看到錯誤，不是 server 的失效}
+    evidence: code
+    refs: [mg80-txn-lifetime-param, mg80-txn-lifetime-default]
+  - id: cache-pressure-aborts-oldest-txn
+    mechanism: transactions
+    trigger: 8.2 起 cache 有壓力，閒置的舊交易還開著
+    effect: server 週期性中止最舊的交易（abortOldestTransactions.successfulKills 計數）；8.0.34 沒有這個機制，升級到 8.2 後長交易的行為不同
+    detected_by:
+      signals: [wt-cache]
+    distinguishes: partial
+    evidence: code
+    refs: [mg82-cache-pressure-abort-param, mg82-cache-pressure-abort-desc, mg82-cache-pressure-abort-metric]
+    sources: [SERVER-100367]
+  - id: large-txn-rolled-back-as-write-conflict
+    mechanism: wt-cache
+    trigger: 大交易的快照撐爆 cache
+    effect: 回的是 WriteConflict 而不是 TransactionTooLargeForCache，上層一直重試而且每次都失敗（issue；未修）
+    detected_by:
+      signals: [wt-cache, asserts]
+      blind_spots: [host-resources]
+    distinguishes: false
+    evidence: inferred
+    sources: [SERVER-84007]
+  - id: app-thread-eviction-small-cache
+    mechanism: wt-cache
+    trigger: cache 設太小（或容器內預設依主機 RAM 算錯），髒資料比例超過 eviction 的門檻
+    effect: 應用執行緒被拉去做 eviction（讀碼）；lab 寫入量小（每秒 10～20 筆），沒有重現，對延遲的影響沒有量
+    detected_by:
+      signals: [wt-cache, op-latency]
+    distinguishes: partial
+    evidence: code
+    refs: [wt-eviction-defaults, wt-stat-app-evict, mg-wt-cache-default]
+  - id: cache-size-config-string-bypass
+    mechanism: wt-cache
+    trigger: 用 configString 塞 cache_size 而不是 cacheSizeGB
+    effect: 不經過 cacheSizeGB 的範圍檢查（0.25 到 10000）；configString 只檢查被禁用的幾個 key
+    detected_by:
+      signals: [wt-cache]
+      blind_spots: [host-resources]
+    distinguishes: false
+    evidence: code
+    refs: [mg80-wt-cache-size-gb-option, mg80-wt-cache-size-gb-min, mg80-wt-config-string-banned-keys]
+    sources: [SERVER-90974]
+
 bad_queries:
   - case: collection scan、缺 index
     signals: [bad-queries, op-latency, wt-cache, tickets]
@@ -701,7 +932,8 @@ bad_queries:
     refs: [mx-flag-collectall, mg-exp]
 
 blind_spots:
-  - what: 每個查詢的慢查詢、執行計畫、collection scan
+  - id: slow-query-plan
+    what: 每個查詢的慢查詢、執行計畫、collection scan
     category: database
     why: serverStatus 只有總數（opLatencies、queryExecutor.scanned）；逐查詢資料在 profiler（system.profile）與 slow query log，profiler 預設關
     workaround: "`--collector.profile`（只算 system.profile 的筆數）、slow query log 進 log 管線，或 PMM Query Analytics"
@@ -731,7 +963,8 @@ blind_spots:
     workaround: "`--collector.pbm`（PMM 的 PBM 範本）或備份工具的 textfile"
     options: "建議：--collector.pbm 或備份工具的 textfile metric"
     section: targets/mongodb.md#protection
-  - what: 主機記憶體、swap、磁碟延遲、CPU、OOM kill
+  - id: host-resources
+    what: 主機記憶體、swap、磁碟延遲、CPU、OOM kill
     category: other
     why: 不在 serverStatus 裡（`systemMetrics` 只在 Linux 的 FTDC 有一部分）；Atlas 的 IOPS、swap、steal 建議都是主機層
     workaround: node_exporter 與 cAdvisor。主機層規則只讀碼，host lab 之後排程
@@ -755,7 +988,8 @@ blind_spots:
     workaround: blackbox 的 TLS 探測；版本另外盤點
     options: "建議：blackbox 的 TLS 探測；版本另外盤點"
     section: targets/mongodb.md#protection
-  - what: 哪個 namespace、哪種查詢形狀造成 collection scan 或 scanned／returned 偏高
+  - id: scan-namespace
+    what: 哪個 namespace、哪種查詢形狀造成 collection scan 或 scanned／returned 偏高
     category: database
     why: queryExecutor、document、scanAndOrder 都是全實例的計數器（bad-queries 訊號），沒有 namespace 或 query shape；逐查詢的 docsExamined、planSummary 只在 profiler 與 slow query log
     workaround: slow query log 進 log 管線；或 --collector.profile 只看 system.profile 的筆數
@@ -767,7 +1001,8 @@ blind_spots:
     workaround: slow query log 的回應大小；或應用端在寫入前檢查大小
     options: "建議：slow query log 的回應大小；應用端在寫入前檢查文件大小"
     section: targets/mongodb.md#workload
-  - what: 執行中的長操作（currentopmetrics 沒開時）
+  - id: long-running-ops
+    what: 執行中的長操作（currentopmetrics 沒開時）
     category: exporter
     why: 計數器在操作結束時才加；--collector.currentopmetrics 預設關，開了也只列超過 slow-time（預設 5m）的操作
     workaround: 開 --collector.currentopmetrics 並調短 slow-time；或定期 db.currentOp() 進 log 管線
