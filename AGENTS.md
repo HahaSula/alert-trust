@@ -25,9 +25,9 @@ alert-trust 回答兩個問題：
 | `catalog/refs-code.yaml` | 釘在版本與行號的原始碼參考 | **產生**：`tools/gen_code_refs.py` 讀 `refs-code.src.json` |
 | `catalog/refs.yaml`、`refs.d/*.yaml` | 實驗參考，也可放手動核對過的原始碼參考 | 手寫 |
 | `rules/<component>/*.yml`、`rules/targets/*.yml` | 規則範本；每條都有 `labels.tier` 與 `annotations.runbook_url` | 手寫 |
-| `tools/` | `validate.py`、`build_pages.py`、`check_coverage.py`、`review.py`（一鍵入口）、`inventory.py`、`check_metric_sources.py`、`fit_contracts.py`、`proposal_check.py`（提案檔的佔位值與新 rule 測試）、`rules_to_snapshot.py`、`collect.py`、`check_metrics.py`、`gen_code_refs.py`、`catalog.py`（loader） | 手寫 |
+| `tools/` | `validate.py`、`build_pages.py`、`check_coverage.py`、`review.py`（一鍵入口）、`inventory.py`、`check_metric_sources.py`、`fit_contracts.py`、`proposal_check.py`（提案檔的佔位值與新 rule 測試）、`rules_to_snapshot.py`、`collect.py`、`check_metrics.py`、`gen_code_refs.py`、`check_docs_links.py`（網站的連結與註腳）、`catalog.py`（loader） | 手寫 |
 | `hooks/refs.py` | MkDocs hook：`[^key]` 變註腳、反引號名稱連到名詞表、`<!-- figure: name -->` 內嵌 SVG | 手寫 |
-| `docs/` | 網站；`docs/components/*.md`、`docs/reference/*.md` 由 `build_pages.py` 產生，不 commit | 混合 |
+| `docs/` | 網站；`docs/components/*.md`、`docs/reference/*.md` 由 `build_pages.py` 產生，不 commit；`docs/guide/*.md` 是路線頁，只帶路、不放新的事實 | 混合 |
 | `docs/assets/figures/*.svg` | 圖；顏色用 class，由 `docs/assets/extra.css` 對應主題 | 手寫 |
 | `.claude-plugin/marketplace.json` | Marketplace：列出 `plugins/` 下的 11 個 plugin；`renames` 把舊的 `alert-trust` 對到 `alert-trust-core` | 手寫 |
 | `plugins/core/` | `alert-trust-core`：上層與監控鏈 skill（`skills/{selfcheck,env-profile,rule-review,prometheus,victoriametrics,alertmanager,policy-lint}/`）、共用說明 `references/`（`five-sections.md`、`evidence.md`、`snapshot.md`） | 手寫 |
@@ -41,6 +41,7 @@ alert-trust 回答兩個問題：
 ```bash
 python3 tools/validate.py              # 0 個錯誤；--refs 列出還沒有參考的項目
 python3 tools/build_pages.py
+python3 tools/check_docs_links.py         # nav、相對連結、錨點、[^key]；要先跑 build_pages.py
 python3 -m unittest discover -s tests
 python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G6 缺口計數與清單，不會失敗（G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目）
 # 缺口只能減少：tests/test_trace.py 比對 catalog/trace-baseline.json，任何一項增加就失敗。

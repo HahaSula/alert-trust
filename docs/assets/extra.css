@@ -108,3 +108,38 @@
 .at-fig .ok-mark { fill: var(--at-ok); }
 .at-fig .bad-mark { fill: var(--at-crit); }
 .at-chip.at-ver { background: var(--at-warn-bg); color: var(--at-warn); }
+
+/* 首頁的任務卡：桌面 3 欄、中等寬度 2 欄、手機 1 欄 */
+.md-typeset .at-tasks > ul { list-style: none; margin: 1rem 0; padding: 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.md-typeset .at-tasks > ul > li { margin: 0; padding: .7rem .9rem; border: 1px solid var(--md-default-fg-color--lightest);
+  border-left: 3px solid var(--at-accent); border-radius: 6px; background: var(--md-default-bg-color); }
+.md-typeset .at-tasks > ul > li > p { margin: 0 0 .3rem; }
+.md-typeset .at-tasks > ul > li > p:first-child { font-weight: 700; font-size: .9rem; }
+.md-typeset .at-tasks > ul > li > p:not(:first-child) { color: var(--md-default-fg-color--light); font-size: .75rem; }
+@media (max-width: 76.25em) { .md-typeset .at-tasks > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 44.9375em) { .md-typeset .at-tasks > ul { grid-template-columns: 1fr; } }
+
+/* 路線頁開頭的方框 */
+.md-typeset .at-brief { margin: 1rem 0 1.4rem; padding: .5rem 1rem; border-radius: 6px;
+  background: var(--at-accent-bg); border-left: 3px solid var(--at-accent); }
+.md-typeset .at-brief ul { margin: .3rem 0; }
+.md-typeset .at-brief li { margin: .25rem 0; }
+
+/* 既有頁面標題下的回連 */
+.md-typeset p.at-crumb { margin-top: -.4rem; font-size: .72rem; color: var(--md-default-fg-color--light); }
+/* 首頁第六格之後是次要的連結卡 */
+.md-typeset .at-tasks > ul > li:nth-child(n+6) { border-left-color: var(--md-default-fg-color--lighter); background: transparent; border-style: dashed; border-left-style: solid; }
+.md-typeset .at-tasks > ul > li:nth-child(n+6) > p:first-child { color: var(--md-default-fg-color--light); }
+
+/* 路線頁的步驟列：每一步是一個可以點的標籤，窄螢幕自動換行 */
+.md-typeset .at-route > ol { list-style: none; margin: .6rem 0 1rem; padding: 0; display: flex; flex-wrap: wrap;
+  gap: .45rem 0; counter-reset: at-route; }
+.md-typeset .at-route > ol > li { margin: 0; display: flex; align-items: center; counter-increment: at-route; font-size: .75rem; }
+.md-typeset .at-route > ol > li + li::before { content: "→"; margin: 0 .4rem; color: var(--md-default-fg-color--light); }
+.md-typeset .at-route > ol > li > a, .md-typeset .at-route > ol > li > span { display: inline-block; padding: .2rem .7rem;
+  border: 1px solid var(--at-accent); border-radius: 999px; background: var(--at-accent-bg); color: var(--at-accent);
+  font-weight: 500; text-decoration: none; }
+.md-typeset .at-route > ol > li > a::before, .md-typeset .at-route > ol > li > span::before { content: counter(at-route) "　"; font-weight: 700; }
+.md-typeset .at-route > ol > li > a:hover { border-width: 2px; padding: calc(.2rem - 1px) calc(.7rem - 1px); }
+.md-typeset .at-route > ol > li > span { border-style: dashed; }

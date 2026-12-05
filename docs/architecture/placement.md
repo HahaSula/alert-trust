@@ -1,5 +1,8 @@
 # 監控與監控 monitor：規則放在哪一台
 
+這頁是[〈了解你的監控架構〉第 2 步](../guide/understand.md#step-2)的細節。
+{: .at-crumb }
+
 monitor of monitor 至少要有兩台互不依賴的 ruler：一台做**實際監控**（業務、資料庫、主機），一台做**觀察者**（監控前一台和它的 Alertmanager）。兩台的規則不一樣，放錯台就等於沒有：例如把 `PrometheusDown` 放在受測的 Prometheus 上，它停了這條規則也跟著停。
 
 <!-- figure: mom-placement -->

@@ -1,5 +1,8 @@
 # 從觸發到通知：alert 怎麼送到 Alertmanager
 
+這頁是[〈了解你的監控架構〉第 3 步](../guide/understand.md#step-3)的細節。
+{: .at-crumb }
+
 條件成立到有人收到通知，中間有兩段等待：ruler（Prometheus、vmalert）的偵測，和 Alertmanager 的分組。**偵測的時間由 `scrape_interval`、`evaluation_interval`、`for` 決定；通知的時間由 alert 落在新 group 還是已在響的 group 決定**：新 group 等 `group_wait`，已在響的 group 等下一個 `group_interval` tick。`repeat_interval` 只在這些 tick 上比對，所以實際重送間隔是 `group_interval` 的整數倍。
 
 以 Prometheus v3.13.5、vmalert v1.155.0、Alertmanager v0.28.1 原始碼為準（0.29.0 的計時邏輯相同，0.32.0 有差異的地方另外註明）；lab 用 Prometheus 3.13.5 與 Alertmanager 0.29.0。<span class="at-chip at-ev-code">讀碼</span> <span class="at-chip at-ev-tested">實測</span>

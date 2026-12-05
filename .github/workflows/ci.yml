@@ -22,6 +22,10 @@ jobs:
         run: python3 tools/check_trace.py --summary >> "$GITHUB_STEP_SUMMARY"
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
+      - name: Site links, anchors and footnote keys
+        run: |
+          python3 tools/build_pages.py
+          python3 tools/check_docs_links.py
       - name: promtool check rules (2.51.2 and 3.13.5)
         run: |
           for v in v2.51.2 v3.13.5; do

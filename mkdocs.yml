@@ -23,10 +23,13 @@ theme:
       toggle: { icon: material/weather-sunny, name: 切換成淺色 }
   features:
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
+    - navigation.footer
     - navigation.top
     - toc.follow
     - content.code.copy
+    - content.tabs.link
     - search.highlight
 
 extra_css:
@@ -44,6 +47,9 @@ markdown_extensions:
   - md_in_html
   - tables
   - admonition
+  - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
   - toc:
       permalink: true
   - pymdownx.superfences:
@@ -54,49 +60,64 @@ markdown_extensions:
 
 nav:
   - 首頁: index.md
-  - 開始使用:
-      - 從哪裡開始: tools/start.md
-      - 範圍與結構: map.md
-      - 共同模型與檢查流程: model.md
-      - 名詞：設定與 metric: reference/terms.md
-      - 來源: reference/sources.md
-      - 參與與擴充: contributing.md
-  - Monitor of monitor:
-      - 總覽: components/index.md
-      - 元件:
-          - Prometheus: components/prometheus.md
-          - Thanos: components/thanos.md
-          - vmagent: components/vmagent.md
-          - VictoriaMetrics: components/victoriametrics.md
-          - VictoriaLogs: components/victorialogs.md
-          - vmalert: components/vmalert.md
-          - Grafana Alerting: components/grafana_alerting.md
-          - Alertmanager: components/alertmanager.md
-          - 外部觀察者: components/observer.md
-      - 規則放在哪一台: architecture/placement.md
-      - 從觸發到通知: architecture/alert-delivery.md
-      - 信任契約:
-          - 契約: contracts.md
-          - scrape 與 evaluation 的基準值: tools/baseline.md
-          - 契約計算器: tools/calculator.md
+  - 架構:
+      - 了解:
+          - 了解你的監控架構: guide/understand.md
+          - 共同模型：六段、五層、八個原則: model.md
+          - 規則放在哪一台: architecture/placement.md
+          - 從觸發到通知: architecture/alert-delivery.md
+          - 各元件哪裡會卡住: architecture/index.md
+      - 調整:
+          - 調整架構: guide/change-architecture.md
+          - 調整通知路由: guide/change-routing.md
+          - 升級版本前: guide/upgrade.md
+  - Rule 與 scrape:
+      - 調整 rule 與 scrape: guide/change-rules.md
+      - 手上有什麼就從哪開始: tools/start.md
+      - scrape 與 evaluation 的基準值: tools/baseline.md
+      - 信任契約: contracts.md
+      - 契約計算器: tools/calculator.md
       - 檢查 rule 檔: tools/rule-review.md
-      - 內部架構:
-          - 總覽：單序點對照: architecture/index.md
-          - Prometheus: architecture/prometheus.md
-          - Thanos: architecture/thanos.md
-          - vmagent: architecture/vmagent.md
-          - VictoriaMetrics: architecture/victoriametrics.md
-          - VictoriaLogs: architecture/victorialogs.md
-          - vmalert: architecture/vmalert.md
-          - Grafana Alerting: architecture/grafana-alerting.md
-          - Alertmanager: architecture/alertmanager.md
-      - 實驗報告:
+  - 排查:
+      - 從症狀找原因: guide/debug.md
+      - 收到告警時: guide/on-alert.md
+      - 深入：實驗報告:
           - 總覽: reports/index.md
           - Prometheus Rule 信任邊際: reports/prometheus-trust.md
           - Alert Pending 抖動分析: reports/pending-jitter.md
           - VictoriaMetrics Rule 信任邊際: reports/victoriametrics-trust.md
           - Alertmanager 監控指南: reports/alertmanager.md
-  - 元件觀測:
+  - 持續改善:
+      - 讓 rule 越來越好: guide/improve.md
+  - 監控元件:
+      - 總覽: components/index.md
+      - Prometheus:
+          - 元件卡: components/prometheus.md
+          - 內部架構: architecture/prometheus.md
+      - Thanos:
+          - 元件卡: components/thanos.md
+          - 內部架構: architecture/thanos.md
+      - vmagent:
+          - 元件卡: components/vmagent.md
+          - 內部架構: architecture/vmagent.md
+      - VictoriaMetrics:
+          - 元件卡: components/victoriametrics.md
+          - 內部架構: architecture/victoriametrics.md
+      - VictoriaLogs:
+          - 元件卡: components/victorialogs.md
+          - 內部架構: architecture/victorialogs.md
+      - vmalert:
+          - 元件卡: components/vmalert.md
+          - 內部架構: architecture/vmalert.md
+      - Grafana Alerting:
+          - 元件卡: components/grafana_alerting.md
+          - 內部架構: architecture/grafana-alerting.md
+      - Alertmanager:
+          - 元件卡: components/alertmanager.md
+          - 內部架構: architecture/alertmanager.md
+      - 外部觀察者: components/observer.md
+  - 資料庫與主機:
+      - 監控一個資料庫或主機: guide/add-target.md
       - 總覽: targets/index.md
       - 監控模型: targets/models.md
       - 主機與容器: components/host.md
@@ -155,3 +176,9 @@ nav:
           - 分析型: architecture/db-olap.md
           - 文件型: architecture/db-doc.md
           - 資源：池、執行緒與主機: architecture/db-resources.md
+  - 參考:
+      - 工具與 skill：怎麼選、怎麼裝: guide/tools.md
+      - 範圍與結構（五段框架）: map.md
+      - 名詞：設定與 metric: reference/terms.md
+      - 來源: reference/sources.md
+      - 參與與擴充: contributing.md

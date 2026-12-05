@@ -1,5 +1,8 @@
 # scrape 與 evaluation 的基準值怎麼定
 
+這頁是[〈調整 rule 與 scrape〉第 2 步](../guide/change-rules.md#step-2)的細節。
+{: .at-crumb }
+
 時間契約要代入 `scrape_interval`（S）、`scrape_timeout`（τ）、尖峰 scrape 耗時（d）和 `evaluation_interval`（E）。這頁說明這些基準值怎麼決定：先看預設值與硬性限制，再看官方與社群的建議，最後是從自己的數據推導的步驟。
 
 ## 結論

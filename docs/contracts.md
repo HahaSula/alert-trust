@@ -1,5 +1,8 @@
 # 信任契約
 
+這頁是[〈調整 rule 與 scrape〉第 3 步](guide/change-rules.md#step-3)的細節。
+{: .at-crumb }
+
 Rule 能不能信，取決於一組時間不等式。不等式兩邊的比值就是**邊際**：大於 1 才成立；小於 1 時 rule 照常執行、不報錯，但結果不可信。
 
 可以用[契約計算器](tools/calculator.md)代入自己的數字。

@@ -1,6 +1,6 @@
 # 狀態
 
-最後更新：2026-11-15（v0.4.0）。
+最後更新：2026-12-05（v0.4.0 之後：資料庫卡的機制與失效模式、網站改版）。
 
 ## 現況
 
@@ -53,6 +53,31 @@
 - 五段框架遷移（架構 → 正確使用 → 正確觀測 → 不正確使用時的觀測 → 目前無法觀測的痕跡）：第 1 步卡片欄位與驗證完成；第 2 步 19 張卡都已標 `section`、補 `usage`、blind_spots 加 `options`（含所有卡的 `bad_queries`）；第 3 步 `catalog/map.yaml`、元件頁改成五段、`docs/map.md` 完成；第 4 步拆成 11 個 plugin（`plugins/`，共用資料以 symlink 連到 repo 根目錄，從 git marketplace 安裝實測時會變成實體檔）、skill 依元件分、上層讀 `map.yaml` 匯集，完成；第 5 步盲測重跑兩輪（45/48、43/48），第二輪的退步（刻意的短視窗沒問就改長）與漏問已修：短視窗必問、卡片 `must_ask`、回答寫回、偵測時間的假設與敏感度、vmalert 證據標示、Patroni job 判斷。第三輪（退步的兩題）回到 23/24，短視窗先問再處理；第四輪（etcd）11/12，再修：`must_ask` 的 `effects`／`default`、通知時限必問、延後的題目保留、記錄「不知道」、同意與 `keep_range` 分開、`tools/proposal_check.py`。下一步：4 題全部重跑後打 v0.4.0
 
 使用者同意的資料庫順序已全部完成；CockroachDB（專有授權）不做。資料庫架構頁依類型分頁：關聯式、記憶體 KV、共識（Raft）、分散式 SQL、分析型、文件型。
+
+## 網站改版（2026-12-05）
+
+導覽從「內容種類」改成「使用者要做的事」。既有頁面的路徑與錨點都沒有動（`runbook_url` 不受影響）。
+
+| 項目 | 內容 |
+|---|---|
+| 導覽 | 最上層 8 個分頁：首頁、架構（了解／調整）、Rule 與 scrape、排查、持續改善、監控元件（元件卡與內部架構配成一組）、資料庫與主機、參考 |
+| 首頁 | 五張任務卡加一張「其他常見情況」；首頁不顯示兩側欄，1280×800 第一個畫面看得到六張卡 |
+| 路線頁（`docs/guide/`） | `understand`、`change-architecture`、`change-rules`、`debug`、`improve` 對應使用者列的五件事；`add-target`、`change-routing`、`upgrade`、`on-alert`、`tools` 是依常見情況增補的。骨架固定：開頭方框 → 步驟列 → 每步「做什麼／怎麼做／怎麼知道做對了／細節在哪」→ 卡住時 → 檢核 → 下一步 |
+| 分頁 | `Prometheus`／`VictoriaMetrics` 與 `自己讀`／`CLI`／`Claude Code` 是全站連動的內容分頁（`content.tabs.link`） |
+| 既有頁面 | 九頁標題下加一行回連；`tools/rule-review.md` 五個長段落加小標與錨點（文字與註腳不變，已比對）；元件頁開頭多一行依任務跳轉 |
+| 新工具 | `tools/check_docs_links.py`：nav、相對連結、明確錨點、`[^key]`；CI 的 catalog job 會跑（`--strict` 建置不檢查註腳 key） |
+| 新的原始碼參考 | Alertmanager 7 筆（通知 metric 的 label、API 端點清單、route 的 `continue`、webhook payload 的結構），給 `guide/improve.md` 用 |
+| `.gitignore` | 加 `/report/`、`/snapshot/`、`/proposed/`（範例指令的輸出目錄原本沒有被忽略） |
+
+**設計與驗收紀錄**在 repo 外（協調者的草稿目錄）。實作由子 agent 做，協調者驗收：`--strict` 建置通過、連結檢查 0 個問題、約 40 個說法逐條對照來源頁與原始碼、淺色／深色／手機截圖。
+
+**限制與沒做的**：
+- 路線頁只帶路，事實都來自既有頁面；`guide/improve.md` 的「記錄用的 route 加 `continue: true`」只有讀碼，沒有實測；逐則通知紀錄只有 lab 的 webhook 接收端一種做法。
+- `guide/on-alert.md` 的「哪些其他告警不能信」有 8 列是「—」，因為卡片的「會安靜壞掉的方式」沒有寫。
+- 報告頁的小節、`model.md` 的八個原則、`tools/rule-review.md`「第 2 步」沒有明確錨點，路線頁只能連到整頁。
+- 中文全文搜尋沒有處理（Material 的搜尋要另外裝分詞才切得開中文，沒有驗證過現況）。
+- 連動分頁的選擇存在瀏覽器裡，沒有在真的瀏覽器上逐頁點過，只看了截圖。
+- `components/mysqld_exporter.md` 不在 nav 裡（改版前就是這樣）。
 
 ## Harness 計畫與 review（2026-11-15）
 

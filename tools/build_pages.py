@@ -167,6 +167,12 @@ def component_page(card: dict, sources: dict, contracts: dict) -> str:
            (title["blind"], "blind", len(card.get("blind_spots") or []))]
     out.append("本頁依五段排列（[範圍與結構](../map.md)）：" + " → ".join(
         f"[{i + 1} {t}](#{a})" + (f"（{n}）" if n is not None else "") for i, (t, a, n) in enumerate(nav)) + "\n")
+    # 依任務跳轉：只連到這一頁真的有的錨點（「會安靜壞掉的方式」只在卡片有 silent_failures 時產生）
+    debug = (["[會安靜壞掉的方式](#silent-failures)"] if card.get("silent_failures") else []) + \
+        [f"[{title['misuse']}](#misuse)"]
+    out.append("依任務跳轉：了解它怎麼運作 → [架構](#architecture)｜要設定或升級 → [正確使用](#usage)｜"
+               "該裝哪些告警 → [正確觀測](#observe)｜出事了在查 → " + "、".join(debug) +
+               "｜查不到 → [目前無法觀測的痕跡](#blind)\n")
 
     # 1 架構
     out.append(f"## 1 {title['architecture']} {{#architecture}}\n")

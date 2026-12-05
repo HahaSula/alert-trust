@@ -1,5 +1,8 @@
 # 契約計算器
 
+這頁是[〈調整 rule 與 scrape〉第 3 步](../guide/change-rules.md#step-3)的細節。
+{: .at-crumb }
+
 代入你的 interval 與尖峰耗時，看 rule 的[信任契約](../contracts.md)還剩多少邊際。可以直接貼上 rule 的表達式，計算器會抓出最短的 range 和 offset。
 
 **要用尖峰值，不要用設定值。**`d` 用 `max_over_time(scrape_duration_seconds[7d])`，`T` 用 `max_over_time(prometheus_rule_group_last_duration_seconds[7d])`。時間可以寫 `30`、`30s`、`2m`、`1h30m`。

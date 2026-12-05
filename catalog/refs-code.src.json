@@ -1224,5 +1224,47 @@
   "r8.0.34",
   "src/mongo/db/storage/wiredtiger/wiredtiger_util.cpp",
   "Status WiredTigerUtil::checkConfigStringBannedKeys(StringData config) {"
+ ],
+ "am-notify-metric-labels": [
+  "prometheus/alertmanager",
+  "v0.29.0",
+  "notify/notify.go",
+  "labels := []string{\"integration\"}"
+ ],
+ "am-notify-suppressed-labels": [
+  "prometheus/alertmanager",
+  "v0.29.0",
+  "notify/notify.go",
+  "}, []string{\"reason\"}),"
+ ],
+ "am034-api-paths": [
+  "prometheus/alertmanager",
+  "v0.34.2",
+  "api/v2/openapi.yaml",
+  "paths:"
+ ],
+ "am034-route-continue": [
+  "prometheus/alertmanager",
+  "v0.34.2",
+  "dispatch/route.go",
+  "if matches != nil && !cr.Continue {"
+ ],
+ "am034-webhook-message": [
+  "prometheus/alertmanager",
+  "v0.34.2",
+  "notify/webhook/webhook.go",
+  "type Message struct {"
+ ],
+ "am034-template-data": [
+  "prometheus/alertmanager",
+  "v0.34.2",
+  "template/template.go",
+  "type Data struct {"
+ ],
+ "am034-template-alert": [
+  "prometheus/alertmanager",
+  "v0.34.2",
+  "template/template.go",
+  "type Alert struct {"
  ]
 }
