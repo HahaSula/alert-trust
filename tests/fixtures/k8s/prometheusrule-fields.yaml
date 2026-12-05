@@ -1,0 +1,14 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: promfields, namespace: monitoring}
+spec:
+  groups:
+    - name: offset
+      interval: 1m
+      query_offset: 30s
+      limit: 10
+      rules:
+        - alert: QueueBacklog
+          expr: max_over_time(queue_depth{job="worker"}[5m]) > 100
+          for: 3m
+          keep_firing_for: 5m

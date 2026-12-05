@@ -923,6 +923,173 @@ failure_modes:
     refs: [mg80-wt-cache-size-gb-option, mg80-wt-cache-size-gb-min, mg80-wt-config-string-banned-keys]
     sources: [SERVER-90974]
 
+diagnostics:
+  - id: current-op
+    kind: builtin-live
+    tool: "`{currentOp: 1}`、`$currentOp`（aggregation stage）"
+    answers: "此刻每個進行中的操作一筆：secs_running、op、ns、planSummary（非空才有）、numYields、writeConflicts（大於 0 才有）；操作正在等 write concern 時有 waitForWriteConcernDurationMillis（已等多久）；另有 locks（持有的鎖）與 waitingForLock（是否正在等鎖）。lab：等 global 鎖的 insert 是 waitingForLock true、locks 是 {\"ReplicationStateTransition\":\"w\",\"Global\":\"w\"}，持鎖的 sleep 是 waitingForLock false、locks 的 Global 是 W；currentOp 指令加 waitingForLock: true 只列出等待者；兩者都有 secs_running（lab）。停掉兩個 secondary 後，等 majority 的 insert 是 active true、有 waitForWriteConcernDurationMillis（大於 0）、waitingForLock false（lab）。"
+    covers: [implicit-majority-write-hangs, global-lock-hides-mongodb-up, upsert-write-conflict-ignores-maxtimems]
+    bridge: collector
+    bridge_note: "`currentop` collector 對 admin 資料庫跑 currentOp；給了 slow-time 時只取 active 為 true、op 不是空字串、ns 不是空字串且不是 admin 或 local 開頭、microsecs_running 超過門檻的操作，輸出 `mongodb_currentop_query_uptime`，label 是 opid、op、desc、database、collection、ns；每筆操作只讀 opid、ns、op、desc、microsecs_running，沒有 waitingForLock、locks、planSummary、writeConflicts、waitForWriteConcernDurationMillis 這些欄位的輸出。"
+    limits: 只看當下，操作結束就消失。secs_running 是操作已經跑了多久，不是它佔著 ticket 或鎖多久。waitingForLock 本身只是 true／false；等待中的操作另有 lockStats 子文件，lockStats.Global 有 acquireWaitCount 與 timeAcquiringMicros（等待中就大於 0），沒有比對它和實際等待時間，只有一個等待者（lab）。planSummary、numYields、writeConflicts 在進行中的操作上沒有試（lab）。implicit-majority-write-hangs 缺的 write concern 內容，這幾個欄位沒有顯示，只有已等多久。global-lock-hides-mongodb-up 能看到持鎖與等鎖的操作；lab 的持鎖操作是 sleep 指令（enableTestCommands），其他持鎖情況沒有試。upsert-write-conflict-ignores-maxtimems 可以看到操作還在跑；writeConflicts 的次數沒有試。majority-commit-stalls 缺的 majority commit point，這些欄位沒有顯示，只顯示個別操作在等什麼。
+    evidence: tested
+    refs: [mg80-dg-curop-secs-running, mg80-dg-curop-plansummary, mg80-dg-curop-wc-wait, mg80-dg-locker-locks-wait, mgex054-dg-currentop-slowtime, mgex054-dg-currentop-opid-read, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d1-currentop-lock-fields", "exp-mongodb-diag#d11-majority-loss-stepdown-election"]
+  - id: current-op-idle-transactions
+    kind: builtin-live
+    tool: "`$currentOp`（aggregation stage）的閒置交易"
+    answers: "閒置（被暫存）的交易以 desc 為 inactive transaction、active 為 false 的一筆出現，帶 transaction 子文件；子文件由交易統計的 report 寫出，含 timeOpenMicros、timeActiveMicros、timeInactiveMicros，有設到期時間時另有 expiryTime。lab：insert 之後閒置的交易在預設參數的 $currentOp 裡是 desc inactive transaction、active false、type idleSession，transaction 子文件另有 parameters、readTimestamp、startWallClockTime；expiryTime − startWallClockTime 是 60 秒；idleSessions: false 或加 active: true 條件時這筆不出現（lab）。"
+    needs: "transactionLifetimeLimitSeconds 預設 60（lab：getParameter 回 60）；$currentOp 預設包含閒置交易（lab：idleSessions: false 時這筆不出現）。"
+    covers: [txn-aborted-after-lifetime-limit]
+    bridge: collector
+    bridge_note: "`currentop` collector 在給了 slow-time 時帶 `active: true` 條件，閒置交易的 active 是 false，所以它不輸出閒置交易。"
+    limits: 到期前可以用 timeOpenMicros 與 expiryTime 看出離到期還多久。txn-aborted-after-lifetime-limit 缺的「被中止」這件事，$currentOp 看不到：lab 看到到期後交易從 $currentOp 消失，log 寫一行 id 20707「Aborting transaction because it has been running for longer than 'transactionLifetimeLimitSeconds'」（attr 只有 sessionId 與 txnNumberAndRetryCounter，沒有交易做過的操作），client 之後的 commit 收到 NoSuchTransaction（code 251），交易寫入的文件不在 collection 裡（lab）。只有一個閒置交易，閒置交易的 top-level 沒有 command、secs_running、ns（lab）；改參數前已開始的交易用哪個期限沒有試（lab）。
+    evidence: tested
+    refs: [mg80-dg-txn-inactive, mg80-dg-txn-report-call, mg80-dg-txn-stats-time-open, mg80-dg-txn-lifetime-default, mgex054-dg-currentop-active-filter, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d4-idle-transaction-currentop", "exp-mongodb-diag#d4-lifetime-limit-abort", "exp-mongodb-diag#d0-mongodb-defaults"]
+  - id: lock-info
+    kind: builtin-live
+    tool: "`{lockInfo: 1}`"
+    answers: "每個資源一筆，列出該資源上已授予（granted）與等待中（pending）的鎖，各是一個文件陣列；help 字串是 show all lock info on the server。lab：sleep 指令帶 lock: \"w\" 拿著 global 寫鎖時，Global 資源 granted 裡有 mode X 的一筆，clientInfo 有 desc、connectionId、client、opid，opid 與 $currentOp 裡那個 sleep 操作相同；同一個資源的 pending 列出等待者（含使用者連線與 JournalFlusher、ftdc 等內部執行緒），每筆有 mode（lab）。"
+    needs: 呼叫者要有 cluster 資源上的 serverStatus action。
+    covers: [global-lock-hides-mongodb-up]
+    bridge: runbook
+    bridge_note: "`mongodb_exporter v0.54.0` 的 collector 清單裡沒有讀 `lockInfo` 指令的；輸出是每個資源一筆的 granted／pending 陣列。"
+    limits: granted／pending 陣列裡有哪些欄位，idl 只寫是 object；lab 看到 granted 每筆的 key 是 mode、enqueueAtFront、compatibleFirst、debugInfo、clientInfo（lab）。global-lock-hides-mongodb-up：能看到 Global 鎖的持有者與等待者，並用 opid 對 $currentOp；lab 只試 global 寫鎖（sleep 指令），沒有試 collection 或 database 層級的鎖；pending 的順序與數量會隨執行變動；needs 的權限沒有試。
+    evidence: tested
+    refs: [mg80-dg-lockinfo-granted, mg80-dg-lockinfo-array, mg80-dg-lockinfo-action, mgex054-dg-collectors-list, mgex054-dg-collectors-list-2, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d1-lockinfo-holder-and-pending"]
+  - id: repl-set-get-status
+    kind: builtin-live
+    tool: "`{replSetGetStatus: 1}`"
+    answers: members[] 每個成員有 lastHeartbeatMessage、syncSourceHost、infoMessage，其他成員有 optimeDurable、pingMs；回應最上層的 optimes 有 lastCommittedOpTime，另有 writeMajorityCount。lab：3 個 member 時 writeMajorityCount 是 2；secondary 的 member 有 optimeDurable、pingMs、syncSourceHost，primary 自己那一筆沒有 optimeDurable、pingMs，infoMessage 是 Could not find member to sync from；健康狀態下 lastHeartbeatMessage 是空字串（lab）。
+    needs: 呼叫者要有 replSetGetStatus action。
+    covers: [majority-commit-stalls, secondary-lag-when-stuck, commit-point-not-propagated-after-restart]
+    bridge: collector
+    bridge_note: "`replset_status` collector 跑 replSetGetStatus，整份轉成 metric，只在 `EnableReplicasetStatus` 為真且不是 mongos 時建立；metrics.go 的 asFloat64 對 string 型別回傳 nil，lastHeartbeatMessage、syncSourceHost、infoMessage 在回應裡是字串，沒有數值輸出。"
+    limits: lastCommittedOpTime 是回應這個節點的值，要對每個節點各執行一次才能比較誰沒收到 commit point；回應的欄位裡沒有 oplog hole 或 majority commit 停住的原因，只有 optime 與同步來源。majority-commit-stalls 看得到誰的 optimeDurable 落後，看不到為什麼。secondary-lag-when-stuck：可以比較各成員的 optimeDurable 看誰落後；卡住的原因回應的欄位裡沒有，落後的情況 lab 沒有試。只看當下。lab 只在健康狀態下查欄位，lastHeartbeatMessage 有內容的情況、majority commit point 停住、commit point 沒有傳到某個 member 都沒有試；needs 的權限沒有試（lab）。
+    evidence: tested
+    refs: [mg80-dg-rs-hb-message, mg80-dg-rs-committed-optime, mg80-dg-rs-action, mgex054-dg-rs-cmd, mgex054-dg-rs-string-skip, mgex054-dg-rs-registry-cond, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d9-replsetgetstatus-and-oplog"]
+  - id: oplog-window
+    kind: builtin-live
+    tool: serverStatus 的 `oplog` 區段、`$collStats` 的 storageStats
+    answers: oplog.latestOptime（本機最後 applied 的 optime）與 oplog.earliestOptime（oplog 最早一筆的時間戳），兩者的差是 oplog 視窗；local.oplog.rs 的 `$collStats` storageStats 有 capped、maxSize、size、max（lab）。
+    needs: "serverStatus() 預設沒有 oplog 區段，serverStatus({oplog: 1}) 才有 latestOptime 與 earliestOptime（lab）；FTDC 的 serverStatus 收集在不是關機中時帶 oplog: true，關機中改成 repl: false；lab：getDiagnosticData 的 data.serverStatus 有 oplog。"
+    covers: [oplog-window-short-small-oplog, oplog-exceeds-max-while-commit-stalled]
+    bridge: collector
+    bridge_note: "`diagnosticdata` collector 跑 getDiagnosticData，內容含 FTDC 收的 serverStatus（帶 oplog: true）；`oplogStatus` 函式對 local.oplog.rs 取頭尾，輸出 `mongodb_mongod_replset_oplog_head_timestamp`。"
+    limits: oplogStatus 在哪個模式被呼叫，參考裡沒有顯示；size 與 maxSize 要對 oplog 的 $collStats 取，serverStatus.oplog 只有頭尾時間戳；serverStatus.oplog 在 exporter 的 metric 名稱沒有驗證；取不到 oplog collection 時 earliestOptime 回空的 Timestamp()，視窗算不出來；只給頭尾時間戳，不給視窗內的寫入速度。oplog-window-short-small-oplog 與 oplog-exceeds-max-while-commit-stalled：oplog 視窗變短、oplog 超過上限的情況沒有試，oplog 大小用預設（依磁碟），數值沒有記（lab）；majority commit 停住要看 repl-set-get-status。
+    evidence: tested
+    refs: [mg80-dg-oplog-latest, mg80-dg-oplog-earliest, mg80-dg-oplog-ftdc-flag, mg80-dg-oplog-maxsize, mgex054-dg-oplog-head-metric, mgex054-dg-diag-get-diagnostic-data, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d9-replsetgetstatus-and-oplog", "exp-mongodb-diag#d5-ftdc-files-and-sections"]
+  - id: get-cmdline-opts
+    kind: builtin-live
+    tool: "`{getCmdLineOpts: 1}`"
+    answers: 回傳 argv 與 parsed（serverGlobalParams.parsedOpts）；storage.wiredTiger.engineConfig.configString 是啟動選項之一（hidden），cacheSizeGB 有範圍檢查（gte 0.25、lte 10000），idl 描述寫預設為實體記憶體的一半。lab：啟動時給 --wiredTigerCacheSizeGB 0.25 與 --wiredTigerEngineConfigString cache_size=200M 的 member，parsed 照原值列出 storage.wiredTiger.engineConfig 的 cacheSizeGB 0.25 與 configString cache_size=200M（argv 也有）；兩者都給時，serverStatus 的 wiredTiger.cache maximum bytes configured 是 209715200（configString 的值），只給 cacheSizeGB 0.25 的 member 是 268435456（lab）。
+    needs: 呼叫者要有 getCmdLineOpts action。
+    covers: [cache-size-config-string-bypass]
+    bridge: runbook
+    bridge_note: "`diagnosticdata` collector 呼叫 getCmdLineOpts 只取 `parsed.security`；`mongodb_exporter v0.54.0` 的 collector 清單裡沒有讀 `parsed.storage` 的。"
+    limits: 生效的 cache 上限不在這個指令的輸出裡，要看 serverStatus 的 wiredTiger.cache 的 maximum bytes configured（lab）。cache-size-config-string-bypass：能看到有沒有用 configString 以及給了什麼值；host-resources 的主機記憶體不在這個輸出。只試 cache_size 比 cacheSizeGB 小的組合；用設定檔給 configString 沒有試；needs 的權限沒有試（lab）。
+    evidence: tested
+    refs: [mg80-dg-cmdline-parsed, mg80-dg-wt-cachesize-opt, mg80-dg-wt-configstring-opt, mgex054-dg-cmdline-security-only, mgex054-dg-collectors-list, mgex054-dg-collectors-list-2, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d6-cmdline-config-string"]
+  - id: coll-stats
+    kind: builtin-live
+    tool: "`$collStats`（aggregation stage）"
+    answers: 每個 collection 一筆：queryExecStats.collectionScans 的 total 與 nonTailable 兩個計數、storageStats、latencyStats。lab：一次沒有 index 的範圍查詢後，queryExecStats 是 collectionScans total 1、nonTailable 1；重啟後 collectionScans 回到 0（lab）。
+    needs: latencyStats、storageStats、queryExecStats 各自要在 stage 規格裡寫明才輸出。
+    covers: [scan-namespace]
+    bridge: collector
+    bridge_note: "`collstats` collector 對 collection 跑 `$collStats`，只要 latencyStats（histograms: false）與 storageStats（scale: 1）；沒有要 queryExecStats，所以 collectionScans 沒有輸出；建立條件含 `CollStatsNamespaces` 有值或 `DiscoveringMode`、`EnableCollStats` 與 `limitsOk`。"
+    limits: collectionScans 是每個 collection 的計數，沒有查詢形狀；計數是每個 member 各自的，重啟後從 0 重新累計（lab）。latencyStats 與 storageStats 的內容沒有試（lab 只要了 queryExecStats）。
+    evidence: code
+    refs: [mg80-dg-collstats-queryexec, mg80-dg-collscan-counters, mg80-dg-collstats-storage, mgex054-dg-collstats-pipeline, mgex054-dg-collstats-registry-cond, exp-mongodb-diag]
+  - id: index-stats
+    kind: builtin-live
+    tool: "`$indexStats`（aggregation stage）"
+    answers: "每個 index 一筆：accesses.ops（被用了幾次）與 accesses.since（開始計數的時間）；建立中的 index 另有 building: true。lab：在 secondary 上用 k 查 3 次後，k_1 的 accesses.ops 是 3、_id_ 是 0，每筆有 name、key、host、accesses、spec；重啟後 k_1 的 ops 回到 0、accesses.since 比重啟前晚（lab）。"
+    bridge: collector
+    bridge_note: "`indexstats` collector 對 collection 跑 `$indexStats`，只留 accesses.ops 與 building（`sanitizeMetrics`），沒有輸出 accesses.since；建立條件含 `IndexStatsCollections` 有值或 `DiscoveringMode`、`EnableIndexStats` 與 `limitsOk`。"
+    limits: "計數是每個 member 各自的；只試正常重啟。ops 是否把只被 planner 考慮過的 index 算進去沒有試；explain 會不會增加 ops 沒有單獨試；building: true 沒有試（lab）。"
+    evidence: tested
+    refs: [mg80-dg-indexstats-accesses, mg80-dg-indexstats-building, mgex054-dg-indexstats-pipeline, mgex054-dg-indexstats-ops, mgex054-dg-indexstats-registry-cond, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d7-indexstats-collscan-restart"]
+  - id: slow-op-log
+    kind: builtin-history
+    tool: slow query log（mongod log 中 msg 為 `Slow query` 的行）
+    answers: 每筆慢操作一行，含 ns、command、planSummary、keysExamined、docsExamined、nreturned、writeConflicts、locks、flowControl、storage（每操作的儲存引擎統計；原始碼的欄位有 data.txnBytesDirty 與 timeWaitingMicros.cache）；有等 write concern 時有 waitForWriteConcernDurationMillis（lab：log 裡的 key 帶 Millis，沒有 waitForWriteConcernDuration 這個 key）。lab：slowms 0 時 COLLSCAN 的行是 keysExamined 0、docsExamined 5002（含前面 insert 的 2 筆）、nreturned 10；不指定 write concern 的 insert 的行有 writeConcern {"w":"majority","wtimeout":0,"provenance":"implicitDefault"} 與 waitForWriteConcernDurationMillis，w:1 的 insert 沒有 waitForWriteConcernDurationMillis；等過 global 鎖的 insert 的 locks.Global 有 acquireWaitCount 與 timeAcquiringMicros，同一行有 workingMillis 與 durationMillis；查詢行的 storage 是 {}，insert 行的 storage 是 {"data":{"txnBytesDirty":N}}，lab 的行裡沒有 timeWaitingMicros（lab）。
+    needs: 門檻 slowms 預設 100、取樣預設 1（lab：profile -1 的回應是 slowms 100、sampleRate 1；兩者不是 getParameter 查得到的參數）。預設 slowms 100 時，5000 筆的 collection scan 沒有寫 Slow query 行，sleep 150 毫秒的 $where 查詢有（lab）。
+    covers: [implicit-majority-write-hangs, upsert-write-conflict-ignores-maxtimems, app-thread-eviction-small-cache, large-txn-rolled-back-as-write-conflict, slow-query-plan, scan-namespace]
+    bridge: log
+    bridge_note: "`mongodb_exporter v0.54.0` 的 collector 清單裡沒有讀 mongod log 內容（`Slow query` 這類行）的。"
+    limits: storage 只在有統計物件時輸出；timeWaitingMicros.cache 來自 WiredTiger 的 session 統計 cache_time，原始碼沒有說它量的是 eviction 還是其他 cache 等待，lab 沒有 cache 壓力，沒有出現。implicit-majority-write-hangs：停掉兩個 secondary 後，不指定 write concern 與 wtimeout 4000 的兩筆 insert 的行都有 writeConcern 與 waitForWriteConcernDurationMillis，沒有 errName；還在等的期間有沒有這一行沒有試（lab）。upsert-write-conflict-ignores-maxtimems：writeConflicts 沒有試，locks 只給鎖的等待次數與時間。app-thread-eviction-small-cache：timeWaitingMicros.cache 沒有看到（lab）。large-txn-rolled-back-as-write-conflict：交易因 cache 太大被中止的那個操作有沒有被記錄沒有顯示。slow-query-plan 與 scan-namespace：只有超過 slowms 的操作有這一行，沒超過的 scan 沒有（lab）；只試 find 與 insert 的 command 形式（lab）。預設 slowms 下等鎖的 insert 有沒有 Slow query 行，多次執行結果不一致（lab）。
+    evidence: tested
+    refs: [mg80-dg-slowlog-wc-storage, mg80-dg-slowlog-write-conflicts, mg80-dg-slowlog-ns-command, mg80-dg-wt-stats-cache-wait, mgex054-dg-collectors-list, mgex054-dg-collectors-list-2, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d2-slowlog-fields-and-write-concern", "exp-mongodb-diag#d2-slowlog-storage-section", "exp-mongodb-diag#d1-slowlog-lock-wait-fields", "exp-mongodb-diag#d11-majority-loss-stepdown-election", "exp-mongodb-diag#d0-mongodb-defaults"]
+  - id: database-profiler
+    kind: builtin-history
+    tool: database profiler（`profile` 指令；`system.profile` collection）
+    answers: level 2 記錄全部操作，level 0 不記錄；level 1（slowms 100）時 collection scan 沒有寫進 system.profile，150 毫秒的 $where 查詢有（lab）。每筆 system.profile 文件含 op、ns、keysExamined、docsExamined、nreturned、writeConflicts、planSummary（非空才有）、waitForWriteConcernDuration、flowControl，storage 只在有統計物件時有。lab：level 2 的查詢文件有 op、ns、keysExamined、docsExamined、nreturned、planSummary、millis、execStats、ts；不指定 write concern 的 insert 文件有 writeConcern（implicitDefault）與 waitForWriteConcernDuration（profile 文件用這個 key，不帶 Millis）；只有 level 1 記到的那筆有 storage（{}），level 2 的文件沒有（lab）。
+    needs: 預設 level 0（lab：profile -1 的回應是 was 0）。
+    cost: 原文：『The profiler in this db has been automatically disabled due to server load. This tool is known to have a high overhead and can cause performance problems if turned up too high.』
+    covers: [implicit-majority-write-hangs, app-thread-eviction-small-cache, slow-query-plan, scan-namespace]
+    bridge: collector
+    bridge_note: "`profile` collector 對每個資料庫的 system.profile 做 CountDocuments（ts 在最近幾秒內），輸出 `profile_slow_query` 前綴的 count，沒有輸出文件內容的欄位。"
+    limits: "keysExamined、docsExamined 只在有值時才有。lab：system.profile 是 capped collection，size 1048576（1 MiB）；寫滿 1 MiB 後的覆蓋、filter 與 sampleRate 沒有試；_id 等值查詢的 planSummary 是 EXPRESS_IXSCAN { _id: 1 }，不是 IXSCAN（lab）。implicit-majority-write-hangs：文件在操作結束後才有，等待中的操作沒有試。app-thread-eviction-small-cache：lab 的 level 2 文件沒有 storage，timeWaitingMicros 沒有看到。slow-query-plan 與 scan-namespace：要先把 profiler 打開（預設 level 0），文件有 ns、planSummary 與 docsExamined。cost 的 server load 自動關閉沒有試（lab）。system.profile 由 profiler 自動建立，自己先建的情況沒有試（lab）。"
+    evidence: tested
+    refs: [mg80-dg-profile-level-2, mg80-dg-profile-build, mg80-dg-profile-docs-examined, mg80-dg-profile-fields, mg80-dg-profile-auto-disable, mgex054-dg-profile-count, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d3-profiler-level1-and-fields", "exp-mongodb-diag#d3-system-profile-capped", "exp-mongodb-diag#d0-mongodb-defaults"]
+  - id: get-log
+    kind: builtin-history
+    tool: mongod 的 log（`getLog` 指令取 global 這份）
+    answers: "help 字串是 `{ getLog : '*' } OR { getLog : 'global' }`；伺服器寫出 `Can't see a majority of the set, relinquishing primary`（primary 因看不到多數而 step down）與 `Election succeeded, assuming primary role`（選舉完成）。lab：這兩行都在 getLog global 裡（Election succeeded 是 c ELECTION、id 21450），停掉兩個 secondary 後 primary 退位，兩台啟動後 m1 再當選；getLog: \"*\" 的 names 是 global 與 startupWarnings（lab）。"
+    needs: 呼叫者要有 getLog action。
+    keeps: RamLog 上限是 kMaxLines＝1024 行、kMaxSizeBytes＝1 MiB。lab：寫過的行超過 1024 時 getLog 回傳 1023 筆；每行很長時回傳的筆數更少、字串總長度超過 1000000，初次選舉的 Election succeeded 那一行已不在裡面（lab）。
+    covers: [primary-steps-down-without-majority, election-after-primary-loss]
+    bridge: log
+    bridge_note: "`mongodb_exporter v0.54.0` 的 collector 清單裡沒有讀 `getLog` 指令或 mongod log 內容的。"
+    limits: 重啟後 global 的內容沒有比對（記憶體裡的，重啟的 member 只有重啟後的行）（lab）；needs 的權限沒有試。election-after-primary-loss：Election succeeded 只說明選舉完成，沒有顯示原本的 primary 為何不見。primary-steps-down-without-majority：lab 停掉兩個 secondary 後，退位那一行在 getLog global 裡。
+    evidence: tested
+    refs: [mg80-dg-getlog-help, mg80-dg-ramlog-max-lines, mg80-dg-log-cannot-see-majority, mg80-dg-log-election-succeeded, mgex054-dg-collectors-list, mgex054-dg-collectors-list-2, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d11-majority-loss-stepdown-election", "exp-mongodb-diag#d11-getlog-global-limits"]
+  - id: ftdc
+    kind: self-diagnosis
+    tool: "FTDC（`diagnostic.data`）與 `{getDiagnosticData: 1}`"
+    answers: 伺服器自己每個週期收一份：serverStatus（帶 oplog、lockContentionMetrics，排除 sharding、timing 等）、replSetGetStatus（replica set 上）、local.oplog.rs 的統計。lab：getDiagnosticData 的頂層是 data，data 的 key 是 start、replSetGetStatus、local.oplog.rs.stats、config.transactions.stats、config.image_collection.stats、serverStatus、transportLayerStats、systemMetrics、end，其中 serverStatus 有 oplog、沒有 sharding；diagnostic.data 目錄有 metrics.<時間>-00000 與 metrics.interim 兩個檔（lab）。
+    needs: 預設開，週期 1000 毫秒，目錄上限 250 MiB、單檔 10 MiB（lab：diagnosticDataCollectionEnabled true、PeriodMillis 1000、DirectorySizeMB 250、FileSizeMB 10）；超過上限時從最舊的檔案開始刪，log 是 LOGV2_DEBUG(…, 1, …)，要調高 verbosity 才會輸出：Cleaning file over full-time diagnostic data capture quota。lab：約 1 分鐘的執行裡沒有這一行（目錄遠低於上限）。
+    covers: [majority-commit-stalls, secondary-lag-when-stuck, oplog-window-short-small-oplog]
+    bridge: collector
+    bridge_note: "`diagnosticdata` collector 跑 getDiagnosticData 取回一份樣本；`mongodb_exporter v0.54.0` 的 collector 清單裡沒有讀 `diagnostic.data` 目錄檔案的。"
+    limits: 檔案怎麼解碼沒有查（lab 沒有解碼檔案內容）；250 MiB 能涵蓋多久取決於內容，沒有依據；清檔那一行在預設 verbosity 下會不會出現沒有驗證（lab）。majority-commit-stalls、secondary-lag-when-stuck、oplog-window-short-small-oplog：樣本裡有 replSetGetStatus 與 oplog 的統計，停住或視窗變短的期間的內容沒有試。
+    evidence: tested
+    refs: [mg80-dg-ftdc-server-status-opts, mg80-dg-ftdc-repl-collector, mg80-dg-ftdc-trim-message, mgex054-dg-diag-get-diagnostic-data, mgex054-dg-collectors-list, mgex054-dg-collectors-list-2, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d5-ftdc-files-and-sections", "exp-mongodb-diag#d0-mongodb-defaults"]
+  - id: query-stats
+    kind: builtin-live
+    tool: "`$queryStats`（aggregation stage）"
+    answers: 每個查詢形狀一筆累計：execCount，以及 keysExamined、docsExamined（includeDiskUsageMetrics 為真時才有）。lab：預設（internalQueryStatsRateLimit 0）執行成功但 0 筆；設成 -1 後每個查詢形狀一筆，key 有 queryShape、$readPreference、client、collectionType，queryShape 有 cmdNs（db、coll）、command 與參數換成型別的 filter；metrics 有 execCount、keysExamined、docsExamined、docsReturned、totalExecMicros 等，keysExamined 有 sum、max、min、sumOfSquares（lab）。
+    needs: 取樣預設關：internalQueryStatsRateLimit 與 internalQueryStatsSampleRate 預設都是 0（lab：兩者回 0，featureFlagQueryStats 的 value 是 true）；idl 描述寫兩個都設 0 才是完全關閉，rate limit 設 -1 則取樣全部查詢。
+    covers: [slow-query-plan, scan-namespace]
+    bridge: custom-query
+    bridge_note: "`mongodb_exporter v0.54.0` 的 collector 清單裡沒有讀 `$queryStats` 的。"
+    limits: 取樣沒開時沒有資料（lab：預設成功但 0 筆）。metrics 沒有 planSummary，只有 keysExamined 與 docsExamined 等累計；slow-query-plan 缺的逐個慢查詢與執行計畫這裡沒有，只有每個查詢形狀的累計。scan-namespace：key 有 queryShape.cmdNs（db、coll），metrics 有 docsExamined 與 keysExamined，但沒有 planSummary，看不出是不是 collection scan；取樣預設關，要先設 internalQueryStatsRateLimit；只試 find；internalQueryStatsSampleRate 沒有改（lab）。
+    evidence: tested
+    refs: [mg80-dg-qs-feature-flag-reg, mg80-dg-qs-rate-limit-default, mg80-dg-qs-keys-examined, mgex054-dg-collectors-list, mgex054-dg-collectors-list-2, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d8-querystats-default-and-shape", "exp-mongodb-diag#d0-mongodb-defaults"]
+  - id: pt-mongodb-query-digest
+    kind: external-tool
+    tool: "`pt-mongodb-query-digest`（percona-toolkit v3.7.2）"
+    answers: "讀指定資料庫的 system.profile，依查詢指紋（fingerprinter）彙整。lab（MongoDB 8.0.34）：對 profiler 已關、system.profile 有 5 筆的 app 庫，結束碼 0，輸出每段有 Query ID、Ratio、Count、Exec Time，但每段停在 # Docs Scanned 一行，沒有 Namespace 與 Fingerprint 的行（lab）。"
+    needs: 必須用 --database 指定資料庫（沒給時報錯結束；lab：結束碼 2，訊息 must indicate a database to profile with the --database parameter）；profiler 關閉但 system.profile 還有文件時，工具印提示並用現有文件；profiler 關且沒有文件時結束碼 5（Profiler is not enabled）（lab）。
+    bridge: runbook
+    bridge_note: 工具輸出是文字報告，每個查詢指紋一段；lab 的輸出每段有 Query ID、Ratio、Count、Exec Time，沒有 Namespace 的行。
+    limits: "原始碼的報告模板有 Namespace 的行，8.0.34 的輸出沒有（lab）；輸出在 # Docs Scanned 之後中斷的原因沒有查；只試 text 格式（-f json 沒有試）；system.profile 只有 5 筆（lab）。因此 scan-namespace 與 slow-query-plan 要的 namespace 與執行計畫，這個工具在 8.0.34 沒有顯示。資料來自 system.profile，內容取決於 profiler 的設定；指紋怎麼算沒有讀。"
+    evidence: tested
+    refs: [pt372-dg-digest-reads-profile, pt372-dg-digest-database-required, pt372-dg-digest-profiler-off, pt372-dg-digest-namespace, exp-mongodb-diag]
+    tested_by: ["exp-mongodb-diag#d10-pt-query-digest-on-80"]
+
 bad_queries:
   - case: collection scan、缺 index
     signals: [bad-queries, op-latency, wt-cache, tickets]

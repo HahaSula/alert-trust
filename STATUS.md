@@ -48,6 +48,9 @@
 | metric 來源檢查：每個 metric 要對到 config 的 scrape job、live 快照或使用者回答，不假定（使用者在 v0.1.0 用 opencode 時回報 AI 直接假定來源） | `tools/check_metric_sources.py`、`env/sources.example.yaml` |
 | `rule-review` skill 與流程圖：先確認體系與基礎設施覆蓋，再看時間契約；離線用 `tools/rules_to_snapshot.py` | `plugins/core/skills/rule-review/`、`docs/tools/rule-review.md` |
 | MariaDB／MySQL 告警之後的診斷方法（試點）與小 lab | `catalog/targets/mariadb.yaml`、`mysql.yaml` 的 `diagnostics`、`docs/usage/`、`lab/targets/mysql/diag/` |
+| PostgreSQL、MongoDB、Valkey 告警之後的診斷方法與各一個小 lab | `catalog/targets/postgres_exporter.yaml`、`mongodb_exporter.yaml`、`redis_exporter.yaml` 的 `diagnostics`、`docs/usage/`、`lab/targets/{postgres,mongodb,valkey}/diag/`、`catalog/refs.d/{pg,mongodb,valkey}-diag.yaml` |
+| CLI 與 rule-review 讀 Kubernetes 的 rule 物件（A1）：PrometheusRule、VMRule、`List`、多文件 YAML（helm render）、ConfigMap；共用讀檔函式 `tools/rulefile.py`，略過的物件與 0 個 group 都會警告；盤點記每條 rule 的物件與 label、依 rule 物件的 kind 判斷 ruler；`--write-fitted` 保留物件外層；欄位名稱與 operator 產生的 ConfigMap、scrape 設定取得方式釘在 prometheus-operator v0.95.2、VictoriaMetrics operator v0.76.0 | `tools/rulefile.py`、`docs/tools/rule-review.md#k8s-objects`、`plugins/core/skills/rule-review/` |
+| 報告「Prometheus Retention 阻塞分析」：WAL 半筆寫入到 retention 停住的連鎖、啟動時 WAL 修復 log 的讀法、要查的 log、判斷表沒有列的三種情況、處置、上游狀態（2026-12-05 查）；原始碼參考 `p3-rb-*`、`p251-rb-*`（釘 v3.13.5、v2.51.2，上游狀態另釘 v3.13.6、v3.16.0、v3.17.0-rc.0）；實測句只引公開 lab 結果 | `docs/reports/retention-blocking.md`、`catalog/refs.d/retention-report.yaml` |
 
 ## 進行中
 
@@ -96,13 +99,13 @@
 
 - 「怎麼用比較好」偏少：37 個機制裡只有 22 個歸得到用法，其餘只有「會怎麼壞」。卡片的用法多數是監控設定，不是資料庫本身的用法。
 - etcd、TiDB、YugabyteDB、ClickHouse 四頁沒有機制段（卡片還沒有 `mechanisms`）。
-- 85 個失效模式裡有 66 個要靠診斷才知道成因（訊號分不出、有一塊 exporter 看不到、或沒有訊號）。MariaDB、MySQL 的 31 個已有 21 個對得到診斷方法，剩 10 個（MariaDB 7、MySQL 3）；PostgreSQL、MongoDB、Valkey 的 35 個還沒有診斷方法，頁面只列出失效模式與卡片已有的方案。
+- 85 個失效模式裡有 66 個要靠診斷才知道成因（訊號分不出、有一塊 exporter 看不到、或沒有訊號）。五張卡都有診斷方法後，66 個裡有 50 個對得到，剩 16 個（MariaDB 7、MySQL 3、PostgreSQL 4、MongoDB 2、Valkey 0）；對不到的，頁面只列出失效模式與卡片已有的方案。
 - 用法歸類與主題是一個人的判斷，主題只是導覽分組。
 - 寬表格在手機上靠橫向捲動；沒有在真的瀏覽器裡操作過。
 
-### 診斷方法（試點：MariaDB、MySQL）
+### 診斷方法（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey）
 
-MariaDB、MySQL 兩張卡新增選填欄位 `diagnostics`：告警響了之後，在資料庫上怎麼確認成因，以及每個方法怎麼接回監控。使用頁「出事當下怎麼診斷」一節由它產生；欄位格式與檢查見 `docs/contributing.md#diagnostics`，缺口檢查是 `tools/check_trace.py` 的 G8。
+第一批是 MariaDB、MySQL（試點），第二批是 PostgreSQL、MongoDB、Valkey，做法相同。五張卡新增選填欄位 `diagnostics`：告警響了之後，在資料庫上怎麼確認成因，以及每個方法怎麼接回監控。使用頁「出事當下怎麼診斷」一節由它產生；欄位格式與檢查見 `docs/contributing.md#diagnostics`，缺口檢查是 `tools/check_trace.py` 的 G8。
 
 | 項目 | MariaDB | MySQL |
 |---|---|---|
@@ -132,7 +135,48 @@ lab 看到、和直覺或文件讀法不同的（數字照 lab README）：
 - 沒有量測任何方法執行時的負擔，`cost` 只引參考原文。
 - 「接回監控」是依 mysqld_exporter v0.21.0 的 collector 清單與查詢判斷的；`custom-query` 只是指出可以這樣接，沒有實作也沒有實測。
 - 還沒有方法的 10 個失效模式：MariaDB 的 `deadlock-counter-in-find-cycle`、`optimistic-kill-misses-lock-wait`、`parallel-apply-not-parallelizable`、`connections-exhausted`、`galera-apply-stuck-on-certification`、`galera-sync-wait-lost-after-reset`、`binlog-cache-spill-with-full-tmpdir`；MySQL 的 `redo-consumer-blocks-new-connections`、`connections-exhausted`、`connection-storm`。
-- PostgreSQL、MongoDB、Valkey 還沒做。
+- PostgreSQL、MongoDB、Valkey 的做法與限制見下。
+
+第二批（PostgreSQL、MongoDB、Valkey）：
+
+| 項目 | PostgreSQL | MongoDB | Valkey |
+|---|---|---|---|
+| 診斷方法筆數 | 19 | 14 | 20 |
+| 依據 | 實測 17、讀碼 2 | 實測 13、讀碼 1 | 實測 17、讀碼 3 |
+| 種類 | 當下的狀態 10、資料庫自己留的紀錄 8、外部工具 1 | 當下的狀態 9、資料庫自己留的紀錄 3、自動收集或自己下結論 1、外部工具 1 | 當下的狀態 8、資料庫自己留的紀錄 6、自動收集或自己下結論 3、外部工具 3 |
+| 接回監控的方式 | exporter 已經在收 7、走 log 8、可用自訂查詢轉成 metric 3、告警後人工查 1 | exporter 已經在收 8、告警後人工查 3、走 log 2、可用自訂查詢轉成 metric 1 | exporter 已經在收 8、走 log 5、告警後人工查 7 |
+| G8（之前 → 之後） | 12 → 4 | 11 → 2 | 12 → 0 |
+
+三張卡都沒有「要靠取樣器存成歷史」（`sampler`）與「門檻或告警觸發的自動收集」的方法。
+
+Lab：`lab/targets/postgres/diag/`、`lab/targets/mongodb/diag/`、`lab/targets/valkey/diag/`；各有 `README.md` 與 `results/run-20261205.md`，`run.sh` 約 2 分鐘，不開 host port，不起 exporter 與 Prometheus。
+
+- PostgreSQL：`postgres:17.11-alpine`、pgBadger v13.4；18 個假設（`exp-pg-diag`）全部通過。
+- MongoDB：`mongo:8.0.34`（3 節點 replica set）、percona-toolkit 3.7.2；18 個假設（`exp-mongodb-diag`）全部通過。
+- Valkey：`valkey/valkey:9.1.3-alpine`（主、複本、Sentinel）；20 個假設（`exp-valkey-diag`）全部通過。
+
+lab 看到、和直覺或文件讀法不同的（數字照各 lab README）：
+
+- PostgreSQL：預設 `log_lock_waits` off、`log_temp_files` -1 時，鎖等待與暫存檔都沒有在 log 留下任何一行（D1）。
+- PostgreSQL：`log_lock_waits` 的 DETAIL 裡，SELECT 那一行的 holding 是閒置交易，和 `pg_blocking_pids` 給的不同（D2）。
+- PostgreSQL：`log_autovacuum_min_duration` 預設 600000 時 autovacuum 跑了幾次但 log 沒有摘要；改成 0 後才有 `are dead but not yet removable`（D5）。
+- PostgreSQL：pgbadger 預設期間的 log 鎖等待區段是 NO DATASET；Checkpoint causes 表只在 html 報告裡（D11）。
+- MongoDB：log 的 key 是 `waitForWriteConcernDurationMillis`，profile 文件是 `waitForWriteConcernDuration`（D2、D3）。
+- MongoDB：`configString` 在 `getCmdLineOpts` 的 `parsed` 裡（D6）；`$queryStats` 預設成功但 0 筆（D8）。
+- MongoDB：pt-mongodb-query-digest 3.7.2 讀 8.0.34 時結束碼 0，但每段停在 `# Docs Scanned`，沒有 Namespace（D10）。
+- MongoDB：`$indexStats` 與 `collectionScans` 在重啟後歸零（D7）。
+- Valkey：busy-reply-threshold 超過後，EVAL 執行中 `PING`、`FUNCTION STATS`、`CLIENT LIST` 都收到 `BUSY`；FCALL 執行中 `FUNCTION STATS` 回 running_script，其他指令收到 `BUSY`（D2）。
+- Valkey：`hide-user-data-from-log` 預設 yes，輸出緩衝斷線的 log 行裡 name 與 user 寫成 `*redacted*`（D6）。
+- Valkey：`SLOWLOG` 在 9.1.3 仍可用，COMMANDLOG 每筆 6 段（D1）。
+- Valkey：Sentinel 一直進 TILT；`SENTINEL DEBUG tilt-period 1000` 之後 pause v1 才看到 `+sdown`、`+odown`、`+switch-master`。這是在容器時鐘倒退的條件下看到的，`docker compose stop v1` 後名稱解析不到，Sentinel 沒有判 sdown（D11）。
+
+第二批的限制（照各 lab README）：
+
+- PostgreSQL：沒有 standby（`pg_stat_replication`、`pg_stat_wal_receiver`、`wal_status` 沒有試）；沒有 timed checkpoint；`kill -9` 是手動送的，不是 OOM killer；pgbadger 的 `-x json` 沒有試。
+- MongoDB：沒有開認證、沒有 sharding；slowms 100 時等鎖約 6 秒的 insert 有沒有寫 Slow query 行，多次執行結果不一致，原因沒有查；cache 沒有 eviction，oplog 視窗變短沒有試。
+- Valkey：沒有 ACL、TLS、cluster 與 AOF；`MEMORY DOCTOR` 只在小資料量下試過；複本的輸出緩衝斷線、backlog 不足的全量同步沒有試。
+- 三個 lab 都沒有做 CPU、IO 或記憶體壓力。
+- 還沒有方法的 16 個失效模式裡，這批剩 6 個：PostgreSQL 的 `autovacuum-cost-not-applied-before-16`、`pg-authid-freeze-stalls-autovacuum`、`standby-startup-stuck-on-bufferpin`、`exporter-leaks-connections-0-14`；MongoDB 的 `oplog-hole-slow-insert-batch`、`cache-pressure-aborts-oldest-txn`。Valkey 已經沒有。
 
 ## Harness 計畫與 review（2026-11-15）
 
@@ -209,7 +253,8 @@ Review 找到、還沒解決的問題：
 24. **五段遷移時沒有依據而沒寫的「正確使用」**：Prometheus `--query.max-samples`、VM `-search.max*`；Valkey 的 KEYS 改 SCAN、Lua 逾時、slowlog-max-len；MongoDB 建 index、16MB 上限、slowms；etcd 備份、watch／lease 用法；PostgreSQL auto-discover、query-exporter cache_seconds。etcd 請求過大回 InvalidArgument，現有錯誤率規則與 mixin 都不算這個 code。
 25. **手寫 target 頁的五段整理**：「建議的 exporter 設定」與 query-exporter 帳號併入或連到 `usage`；「九個面向一覽」補上拆出的新 id；「效能與故障情境」改由 `bad_queries` 產生或精簡；PG「監測自檢」指向新的 observe 訊號；各頁版本段與「監控模型」段和 usage 重疊。
 26. **bad_queries 沒有依據的部分**：YugabyteDB 鎖衝突與交易時間沒有訊號；Thanos query-errors 沒有 refs；VM `-search.max*` 沒有確認的 metric；PG、TiDB 沒有連線被拒的計數；Prometheus 碰到 `--query.max-samples` 的行為沒有讀碼。
-27. **診斷方法的後續**：PostgreSQL、MongoDB、Valkey 三張卡（35 個失效模式）；MariaDB、MySQL 剩下的 10 個；lab 沒做的：FK 造成的 deadlock、`pt-stalk` 門檻觸發、`pt-deadlock-logger` 對 MariaDB 沒有輸出的原因、`sql_errlog` 的 1205 記兩行的原因。
+27. **診斷方法的後續**：還沒有方法的 16 個失效模式（MariaDB 7、MySQL 3、PostgreSQL 4、MongoDB 2）；PostgreSQL、MongoDB、Valkey 的 lab 沒做的見「診斷方法」一節的限制；MariaDB、MySQL lab 沒做的：FK 造成的 deadlock、`pt-stalk` 門檻觸發、`pt-deadlock-logger` 對 MariaDB 沒有輸出的原因、`sql_errlog` 的 1205 記兩行的原因。
+28. **A2：rule 物件有沒有被 operator 選到**：Prometheus／VMAlert 物件的 rule selector 與 namespace selector 對 rule 物件的 label（A1 只記下 `sources.objects` 的 label）。沒被選到的 rule 不會載入，是 Kubernetes 上特有的情況；先把 selector 的語意釘到 operator 原始碼再做。AlertmanagerConfig、VMAlertmanagerConfig 也還沒讀。
 
 ## 已做的決定
 

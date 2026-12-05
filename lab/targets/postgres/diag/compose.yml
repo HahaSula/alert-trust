@@ -1,0 +1,23 @@
+# 診斷方法的輕量實驗：告警響了之後，在 PostgreSQL 上查不查得出成因。
+#   pg  ：PostgreSQL 17.11，官方映像的預設（D0 在這台查預設值；之後的情境用 ALTER SYSTEM／SET 改）
+#   pgx ：PostgreSQL 17.11，shared_preload_libraries=pg_stat_statements,auto_explain、wal_level=logical
+#   tool：perl 5.40.5，跑 pgbadger v13.4 的腳本；network_mode none（連不到資料庫）
+# 不開任何 host port、不起 exporter 與 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-pgdiag
+x-pg: &pg
+  image: postgres:17.11-alpine
+  environment: { POSTGRES_PASSWORD: pgpw, POSTGRES_DB: app, PGPASSWORD: pgpw }
+  volumes: [./init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+  mem_limit: 256m
+  shm_size: 64m
+services:
+  pg:
+    <<: *pg
+  pgx:
+    <<: *pg
+    command: [postgres, -c, "shared_preload_libraries=pg_stat_statements,auto_explain", -c, wal_level=logical]
+  tool:
+    image: perl:5.40.5-slim
+    entrypoint: ["sleep", "3600"]
+    network_mode: none
+    mem_limit: 128m

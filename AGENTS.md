@@ -25,7 +25,7 @@ alert-trust 回答兩個問題：
 | `catalog/refs-code.yaml` | 釘在版本與行號的原始碼參考 | **產生**：`tools/gen_code_refs.py` 讀 `refs-code.src.json` |
 | `catalog/refs.yaml`、`refs.d/*.yaml` | 實驗參考，也可放手動核對過的原始碼參考 | 手寫 |
 | `rules/<component>/*.yml`、`rules/targets/*.yml` | 規則範本；每條都有 `labels.tier` 與 `annotations.runbook_url` | 手寫 |
-| `tools/` | `validate.py`、`build_pages.py`、`check_coverage.py`、`review.py`（一鍵入口）、`inventory.py`、`check_metric_sources.py`、`fit_contracts.py`、`proposal_check.py`（提案檔的佔位值與新 rule 測試）、`rules_to_snapshot.py`、`collect.py`、`check_metrics.py`、`gen_code_refs.py`、`check_docs_links.py`（網站的連結與註腳）、`catalog.py`（loader） | 手寫 |
+| `tools/` | `validate.py`、`build_pages.py`、`check_coverage.py`、`review.py`（一鍵入口）、`inventory.py`、`check_metric_sources.py`、`fit_contracts.py`、`proposal_check.py`（提案檔的佔位值與新 rule 測試）、`rules_to_snapshot.py`、`collect.py`、`check_metrics.py`、`gen_code_refs.py`、`check_docs_links.py`（網站的連結與註腳）、`catalog.py`（loader）、`rulefile.py`（讀使用者給的 rule 檔：一般檔、多文件 YAML、PrometheusRule、VMRule、List、ConfigMap；讀 rule 檔的工具都經過它） | 手寫 |
 | `hooks/refs.py` | MkDocs hook：`[^key]` 變註腳、反引號名稱連到名詞表、`<!-- figure: name -->` 內嵌 SVG | 手寫 |
 | `docs/` | 網站；`docs/components/*.md`、`docs/reference/*.md`、`docs/usage/*.md` 由 `build_pages.py` 產生，不 commit；`docs/guide/*.md` 是路線頁，只帶路、不放新的事實 | 混合 |
 | `docs/assets/figures/*.svg` | 圖；顏色用 class，由 `docs/assets/extra.css` 對應主題 | 手寫 |
@@ -81,7 +81,7 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/docs squidfunk/mkdocs-material:9
 
 實驗的假設（P2 試點）：實驗參考可以列 `hypotheses`，實測項目用 `tested_by: ["<實驗 ref>#<假設 id>"]` 指過去；E1（假設要 pass）、E2（版本要重疊）與 G7 見 `docs/contributing.md#hypotheses`。新寫的實測項目都要有 `tested_by`。
 
-診斷方法（試點：MariaDB、MySQL 兩張卡）：`diagnostics` 是選填欄位，格式、`kind`／`bridge` 的允許值與檢查見 `docs/contributing.md#diagnostics`；使用頁的「出事當下怎麼診斷」由它產生。範圍是告警響了之後在資料庫上確認成因的方法（當下的狀態、資料庫自己留的紀錄、自動收集、外部工具），不是新的監控訊號；每筆都要寫怎麼接回監控（`bridge`）。每一句都要有釘版本的參考或 lab 假設支持，寫不出依據的就不寫。exporter「沒有讀」這類否定句要指到 collector 清單的參考，而且說清楚沒有讀的是什麼（表、log 內容），不要寫成「沒有讀這個變數」。`covers` 只列這個方法真的能確認的失效模式，只能確認一部分時 `limits` 要寫缺什麼；`cost` 只寫參考原文有的（引原文），沒有就不寫，頁面會說明「沒寫不代表沒有代價」；實測項目用 `tested_by` 指到假設。新增一張卡的診斷方法時的流程：調查 → 整理成欄位 → 由另一個人（或另一個 agent）逐句對參考複查 → 修正 → 再複查，最後才寫進卡片並更新 G8 基準。
+診斷方法（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey 五張卡）：`diagnostics` 是選填欄位，格式、`kind`／`bridge` 的允許值與檢查見 `docs/contributing.md#diagnostics`；使用頁的「出事當下怎麼診斷」由它產生。範圍是告警響了之後在資料庫上確認成因的方法（當下的狀態、資料庫自己留的紀錄、自動收集、外部工具），不是新的監控訊號；每筆都要寫怎麼接回監控（`bridge`）。每一句都要有釘版本的參考或 lab 假設支持，寫不出依據的就不寫。exporter「沒有讀」這類否定句要指到 collector 清單的參考，而且說清楚沒有讀的是什麼（表、log 內容），不要寫成「沒有讀這個變數」。`covers` 只列這個方法真的能確認的失效模式，只能確認一部分時 `limits` 要寫缺什麼；`cost` 只寫參考原文有的（引原文），沒有就不寫，頁面會說明「沒寫不代表沒有代價」；實測項目用 `tested_by` 指到假設。新增一張卡的診斷方法時的流程：調查 → 整理成欄位 → 由另一個人（或另一個 agent）逐句對參考複查 → 修正 → 再複查，最後才寫進卡片並更新 G8 基準。
 
 ## 證據規則（最重要）
 

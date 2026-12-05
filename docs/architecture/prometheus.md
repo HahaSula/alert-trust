@@ -144,6 +144,8 @@ Time retention 以**最新 block 的 MaxTime** 為基準，不是牆上時間[^p
 - 3.13.5 的 `--storage.tsdb.retention.time`、`--storage.tsdb.retention.size` 已標示 deprecated，改寫在設定檔[^p3-retention-size-flag]；兩者都沒設時 time retention 才預設 15d[^p3-retention-time-flag]。檢查時看 `/api/v1/status/runtimeinfo` 的實際值。<span class="at-chip at-ev-code">讀碼</span>
 - 磁碟剩餘空間不在 Prometheus 自己的 metric 裡，要靠 node_exporter 或 kubelet（`disk-free` 訊號）。
 
+判斷表沒有列的情況（只設 `retention.size`、block 範圍造成的晚刪、`meta.json` 讀不到），以及啟動時 WAL 修復 log 的讀法，見[Prometheus Retention 阻塞分析](../reports/retention-blocking.md)。
+
 ## 升級會改變這些嗎
 
 | 層級 | 2.51、2.55 | 3.x |

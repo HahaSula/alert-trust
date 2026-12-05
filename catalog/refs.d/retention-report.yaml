@@ -1,0 +1,10 @@
+# docs/reports/retention-blocking.md 用到的公開 lab 結果（lab/prometheus/results/ 裡的原始 JSON）。
+refs:
+  exp-prom-disk-logs:
+    kind: experiment
+    title: "Prometheus 實驗：磁碟寫滿再釋放再重啟時的 log 字串計數與目錄大小（disk251、disk255、disk313、disk315 的 extra.json）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/prometheus/results/disk313/extra.json"
+  exp-prom-diskgap-freed:
+    kind: experiment
+    title: "Prometheus 實驗：空間被 compaction 用完，釋放空間後 reload 是否恢復（diskgap251、diskgap313 的 summary.json 與 extra.json）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/prometheus/results/diskgap313/summary.json"

@@ -1,0 +1,29 @@
+# 診斷方法的輕量實驗：告警響了之後，在 Valkey 上查不查得出成因。
+#   v1：Valkey 9.1.3，官方映像的預設指令（valkey-server，沒有設定檔）；D0 在這台查預設值，之後用 CONFIG SET 改
+#   v2：v1 的 replica，另加 --enable-debug-command yes（DEBUG SLEEP 用）
+#   s1：valkey-sentinel，monitor v1，quorum 1，down-after-milliseconds 3000
+#   tool：同一個映像，只當 client 跑 valkey-cli 與 valkey-server --check-system
+# 不開任何 host port、不起 exporter 與 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-vkdiag
+x-v: &v
+  image: valkey/valkey:9.1.3-alpine
+  mem_limit: 128m
+services:
+  v1:
+    <<: *v
+  v2:
+    <<: *v
+    command: [valkey-server, --replicaof, v1, "6379", --enable-debug-command, "yes"]
+  s1:
+    <<: *v
+    command:
+      - sh
+      - -c
+      - |
+        printf '%s\n' 'port 26379' 'sentinel resolve-hostnames yes' 'sentinel announce-hostnames yes' \
+          'sentinel monitor mymaster v1 6379 1' 'sentinel down-after-milliseconds mymaster 3000' \
+          'sentinel failover-timeout mymaster 10000' > /tmp/sentinel.conf
+        exec valkey-sentinel /tmp/sentinel.conf
+  tool:
+    <<: *v
+    entrypoint: ["sleep", "3600"]

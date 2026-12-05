@@ -163,6 +163,80 @@ python3 tools/fit_contracts.py --rules my-rules/*.yml --stack prometheus \
 
 同一個 exporter 的 metric 合成一題，例如「這 12 個 metric 通常來自 mysqld_exporter，實際是哪個 job？」。`relabel_configs` 或 `honor_labels` 會改寫 job 時，config 裡的 `job_name` 不等於最後的 job label，工具會先問改寫之後實際有哪些 job 名稱。
 
+## Kubernetes 上的 rule 物件 {#k8s-objects}
+
+工具不連叢集。把物件匯出成檔案（或直接貼物件的 YAML），和一般 rule 檔一樣用 `--rules` 給。所有讀使用者 rule 檔的工具（`inventory.py`、`review.py`、`check_metric_sources.py`、`fit_contracts.py`、`rules_to_snapshot.py`、`proposal_check.py`、`validate.py --lint-rules`）都認得下面這些形式：
+
+| 給的檔案 | 工具讀哪裡 |
+|---|---|
+| 一般 rule 檔 | 最上層的 `groups` |
+| 多文件 YAML（`---`，例如 `helm template` 的輸出） | 每份文件各自讀；空文件略過 |
+| `kind: PrometheusRule`（`monitoring.coreos.com/*`） | `spec.groups`[^k8s-po-groups] |
+| `kind: VMRule`（`operator.victoriametrics.com/*`） | `spec.groups`[^k8s-vmo-groups] |
+| `kind: List`，或任何有 `items` 的 `*List` | 每個 item |
+| `kind: ConfigMap` | `data` 裡每個能讀出 `groups` 的值 |
+| 其他 kind | 不是 rule：略過，並計數 |
+
+匯出的指令都是唯讀的：
+
+```bash
+kubectl get prometheusrules -A -o yaml > prometheusrules.yaml
+kubectl get vmrules -A -o yaml > vmrules.yaml
+helm template <release> <chart> -f values.yaml > rendered.yaml   # 在本機 render，不碰叢集
+```
+
+### 欄位名稱 {#k8s-fields}
+
+group 與 rule 的欄位名稱和 rule 檔相同，工具照原樣讀，不用轉換。下表以 prometheus-operator v0.95.2 與 VictoriaMetrics operator v0.76.0 的型別定義為準：
+
+| 欄位 | PrometheusRule | VMRule |
+|---|---|---|
+| group `interval` | 有[^k8s-po-interval] | 有[^k8s-vmo-interval] |
+| group `query_offset` | 有[^k8s-po-query-offset] | 沒有 |
+| group `eval_offset`、`eval_delay`、`eval_alignment` | 沒有 | 有[^k8s-vmo-eval-offset][^k8s-vmo-eval-delay][^k8s-vmo-eval-alignment] |
+| rule `for` | 有[^k8s-po-for] | 有[^k8s-vmo-for] |
+| rule `keep_firing_for` | 有[^k8s-po-keep-firing] | 有[^k8s-vmo-keep-firing] |
+
+rule 物件的 kind 也是 ruler 種類的線索：給的 rule 物件全部是 VMRule 時，盤點把 ruler 記成 vmalert（來源「檔案」）；全部是 PrometheusRule 時記成 Prometheus。兩種都有時照 rule 欄位判斷，並在盤點註明兩種都有。
+
+### 會看到什麼 {#k8s-notes}
+
+| 情況 | 輸出 |
+|---|---|
+| 檔案裡有不是 rule 的物件 | `警告：<檔案>：略過 3 個不是 rule 的物件：Deployment × 1、Service × 1、ServiceMonitor × 1`（stderr）；盤點的 `findings_from_files` 多一筆 `rule_file_skipped_objects` |
+| 一個 group 都讀不到 | `警告：<檔案>：讀不到任何 rule group（看到的是：…）`，括號裡是看到的 kind 與個數，或最上層的 key；盤點多一筆 `rule_file_no_groups`。結束碼不變 |
+| rule 來自物件 | 盤點每條 rule 記 `object`（kind、namespace、name），`inventory.md` 的 rule 表寫成 `HighErrors（monitoring/demo）`；物件的 `metadata.labels` 記在 `sources.objects` |
+
+`fit_contracts.py --write-fitted` 遇到物件時保留原來的外層：輸出是多文件 YAML，每個物件的 `apiVersion`、`kind`、`metadata` 與 `spec` 的其他欄位照舊，只換 `groups`；不是 rule 的物件也照原樣輸出。只有一般 rule 檔時，輸出和以前一樣是一份 `groups:`。
+
+### operator 實際載入的 rule {#k8s-loaded}
+
+`kubectl get prometheusrules` 匯出的是叢集裡所有的物件，不代表都有被載入。operator 產生的 ConfigMap 只放它選中的 rule：
+
+- prometheus-operator 寫進 Prometheus 所在 namespace 的 ConfigMap `prometheus-<名稱>-rulefiles-<n>`[^k8s-po-rulefiles-prefix][^k8s-po-rulefiles-name]。每個 PrometheusRule 一個 `data` key，`<namespace>-<name>-<uid>.yaml`[^k8s-po-rulefiles-key][^k8s-po-rulefiles-data]，內容是物件的 `spec`[^k8s-po-rulefiles-spec]。匯出這些 ConfigMap 直接給 `--rules`。
+- VictoriaMetrics operator 寫進 ConfigMap `vm-<名稱>-rulefiles-<i>`[^k8s-vmo-rulefiles-name]，內容是 gzip 壓縮後放在 `binaryData` 的 `rules.yaml`[^k8s-vmo-rulefiles-key][^k8s-vmo-rulefiles-gzip]。工具不讀 `binaryData`（會在略過的計數寫「只有 binaryData，沒有讀」），要先解開；解開後是只有 `groups` 的 rule 檔[^k8s-vmo-rulefiles-spec]：
+
+```bash
+kubectl -n <namespace> get configmap vm-<名稱>-rulefiles-0 -o jsonpath='{.binaryData.rules\.yaml}' | base64 -d | gunzip > vmalert-rules.yml
+```
+
+### scrape 設定怎麼給 {#k8s-scrape}
+
+ServiceMonitor、PodMonitor、VMServiceScrape、ScrapeConfig 這類物件由 operator 轉成 scrape 設定[^k8s-po-servicemonitor][^k8s-vmo-servicescrape]，存進 Secret（gzip 壓縮的 `prometheus.yaml.gz`[^k8s-po-config-secret]、`vmagent.yaml.gz`[^k8s-vmo-config-secret]）。工具不解析這些物件，吃的是轉換後的設定。Prometheus 與 vmagent 都在 `/api/v1/status/config` 回傳目前的設定，YAML 放在 `data.yaml`[^k8s-prom-status-config][^k8s-prom-status-config-yaml][^k8s-vmagent-status-config]：
+
+```bash
+curl -s http://<prometheus>:9090/api/v1/status/config | jq -r .data.yaml > prometheus.yml
+curl -s http://<vmagent>:8429/api/v1/status/config | jq -r .data.yaml > vmagent.yml
+```
+
+`collect.py --prom` 已經把 Prometheus 的這個回應存成 `config.json`。
+
+### 這一輪沒有做的 {#k8s-not-done}
+
+- **物件有沒有被 operator 選到。**Prometheus／VMAlert 物件的 rule selector 與 namespace selector 沒有比對，沒被選到的 rule 不會載入。工具只把物件的 label 記下來，不下結論。要確認時，改給上一節 operator 產生的 ConfigMap。
+- AlertmanagerConfig、VMAlertmanagerConfig 不讀。
+- 不直接連叢集掃描。
+
 ## 為什麼順序不能反過來
 
 - **體系決定公式。**Prometheus 與 vmalert 的視窗契約不同，Prometheus 2.53 以前也沒有 `query_offset`。不先確認體系，第 4 步會用錯公式。

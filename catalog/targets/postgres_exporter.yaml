@@ -1543,6 +1543,229 @@ failure_modes:
     tested_by: [pg-perf-exp#s10-backend-oom-kill]
     refs: [pg-perf-exp, pg-perf-src-child-signal]
 
+diagnostics:
+  - id: pg-blocking-pids
+    kind: builtin-live
+    tool: "`pg_blocking_pids(pid)`"
+    answers: 回傳擋住指定 pid 的 pid 陣列。擋住的定義是持有與它目前請求衝突的鎖（hard block），或正在請求這種鎖而且排在它前面（soft block）；平行查詢時回報的是 lock group leader 的 pid。pg_locks 的說明文件也說 view 本身不給誰排在誰前面，建議用這個函式找阻擋者。lab：閒置交易擋住另一條連線的 UPDATE 時，對等待者回傳持有者的 pid；閒置交易讀過 t2、ALTER TABLE 排在後面、SELECT 再排在 ALTER 後面時，對 SELECT 回傳 ALTER，對 ALTER 回傳閒置交易（lab）。
+    cost: 原文：Frequent calls to this function could have some impact on database performance, because it needs exclusive access to the lock manager's shared state for a short time.
+    covers: [lock-blocker, row-lock-held-by-open-transaction, ddl-queues-behind-long-transaction]
+    bridge: runbook
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 pg_blocking_pids() 的；結果是每個等待者一個 pid 陣列，告警後人工查。
+    limits: 只給 pid；阻擋者在做什麼（idle in transaction、最後的語句）要另查 pg_stat_activity。只看當下的快照。lock-blocker 缺的慢 SQL 計畫與參數值，這裡沒有。對排在 ALTER 後面的 SELECT，這個函式給 ALTER，而 log-lock-waits 的 Process holding the lock 給閒置交易（lab）。只試了單一等待者與單一持有者（lab）。
+    evidence: tested
+    refs: [pg17-dg-bp-conflict, pg17-dg-bp-ahead, pg17-dg-bp-cost, pg17-dg-bp-recommend, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d1-blocking-pids-locks-activity", "exp-pg-diag#d2-ddl-queue-soft-block"]
+  - id: pg-locks
+    kind: builtin-live
+    tool: "`pg_locks`"
+    answers: 每個鎖或鎖請求一列：locktype、database、relation、mode、pid、granted、waitstart。lab：等待中的 transactionid ShareLock 那一列 waitstart 有值，持有中的列 waitstart 都是 null（lab）。
+    cost: 原文：Locking the regular and/or predicate lock manager could have some impact on database performance if this view is very frequently accessed.
+    covers: [ddl-queues-behind-long-transaction]
+    bridge: collector
+    bridge_note: collector locks（預設開）讀 pg_locks，依資料庫與 9 種鎖 mode 輸出各 mode 的筆數；沒有輸出 pid、relation、granted、waitstart。
+    limits: 文件說這個 view 不給哪些 process 排在哪些 process 前面；ddl-queues-behind-long-transaction 缺的佇列順序與誰擋住誰要用 pg-blocking-pids。不給阻擋者的語句。lab：view 同時列出持有中（granted t）與等待中（granted f）的鎖（lab）。
+    evidence: tested
+    refs: [pg17-dg-locks-view, pg17-dg-locks-waitstart, pg17-dg-locks-noexpose, pg17-dg-locks-cost, pgex020-dg-locks-register, pgex020-dg-locks-query, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d1-blocking-pids-locks-activity", "exp-pg-diag#d2-ddl-queue-soft-block"]
+  - id: pg-stat-activity
+    kind: builtin-live
+    tool: "`pg_stat_activity`"
+    answers: 每個 backend 一列，含 xact_start、state、wait_event_type、wait_event、backend_xid、backend_xmin。維護文件把 age(backend_xid) 或 age(backend_xmin) 大的列列為要結束的長交易；wait_event 為 SubtransSLRU 的 session 數量是 subtrans SLRU 的等待（wait_event_names.txt 的說明：Waiting to access the sub-transaction SLRU cache.，LWLock 類）。lab：閒置交易的持有者是 idle in transaction、wait_event ClientRead，query 欄是它最後一句 UPDATE（lab）。
+    covers: [idle-in-transaction-blocks-vacuum, vacuum-blocker, subtrans-slru-contention, row-lock-held-by-open-transaction]
+    bridge: collector
+    bridge_note: "collector stat_activity（預設開）讀 pg_stat_activity，依 datname、state、usename、application_name、backend_type、wait_event_type、wait_event 分組，輸出筆數與最長交易秒數（max_tx_duration）；沒有輸出 pid、backend_xid、backend_xmin、query。另有 collector long_running_transactions：輸出非 idle 且有 xact_start 的交易數與最老的交易秒數，排除 autovacuum: 開頭的 query。"
+    limits: vacuum-blocker 只回答 backend 這一類來源；replication slot 的 xmin 要看 pg-replication-slots，prepared transaction 沒有查。維護文件那一段寫在避免 wraparound 的步驟裡。row-lock-held-by-open-transaction 只看得到閒置的交易與 wait_event，誰擋誰要 pg-blocking-pids。只看當下。SubtransSLRU 的等待沒有試。
+    evidence: tested
+    refs: [pg17-dg-act-xid, pg17-dg-act-subtrans, pg17-dg-act-maint, pgex020-dg-act-register, pgex020-dg-act-group, pgex020-dg-lrt-query, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d1-blocking-pids-locks-activity"]
+  - id: pg-replication-slots
+    kind: builtin-live
+    tool: "`pg_replication_slots`"
+    answers: 每個 slot 一列：active、xmin、catalog_xmin、restart_lsn、wal_status、safe_wal_size 等。文件說 xmin 是 slot 需要資料庫保留的最老交易，VACUUM 不能清掉更後面交易刪掉的 tuple；維護文件叫人找 age(xmin) 或 age(catalog_xmin) 很大的 slot。lab：剛建立、沒有 consumer 的 physical 與 logical slot 都是 active f、wal_status reserved、xmin 空，logical slot 有 catalog_xmin，max_slot_wal_keep_size 是 -1 時 safe_wal_size 是空的（lab）。
+    needs: max_slot_wal_keep_size 預設 -1（lab）。
+    covers: [vacuum-blocker, slot-lost-hides-retention, inactive-slot-retains-wal, wal-disk-full-halts-server]
+    bridge: collector
+    bridge_note: collector replication_slots（預設開）讀 slot_name、slot_type、confirmed_flush_lsn、active、safe_wal_size、wal_status 等欄；沒有讀 xmin、catalog_xmin。
+    limits: REL_16_15 的同一個 view 在 wal_status 附近有 wal_status、conflicting，沒有 invalidation_reason、inactive_since。invalidation_reason 的值與 wal_status 各狀態的轉換條件沒有讀；wal_status 變成 unreserved 或 lost 的轉換沒有試（lab）。wal-disk-full-halts-server 缺的磁碟剩餘空間不在這個 view。lab：slot drop 之後 pg_replication_slots 與 pg_stat_replication_slots 都是 0 列；沒有 standby，WAL 保留量沒有量（lab）。
+    evidence: tested
+    refs: [pg17-dg-slots-xmin, pg17-dg-slots-doc, pg17-dg-slots-maint, pg16-dg-slots-status, pgex020-dg-slots-register, pgex020-dg-slots-safe, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d10-replication-slots-columns-and-drop", "exp-pg-diag#d0-pg-defaults"]
+  - id: pg-stat-progress-vacuum
+    kind: builtin-live
+    tool: "`pg_stat_progress_vacuum`"
+    answers: 每個正在跑的 VACUUM 一列：phase、heap_blks_total、heap_blks_scanned、heap_blks_vacuumed、index_vacuum_count，以及 dead tuple 相關欄位。
+    bridge: collector
+    bridge_note: collector stat_progress_vacuum（預設開）讀 pg_stat_get_progress_info('VACUUM') 的 param1 到 param7，輸出 phase、heap_blks、dead tuple 數等；沒有 param8 以後的欄位（例如 indexes_total）。
+    limits: 只回答「現在有沒有 vacuum 在跑、卡在哪個 phase」，不顯示成因。進行中的那一列沒有試。REL_17_11 的 view 把 param6、param7 命名為 max_dead_tuple_bytes、dead_tuple_bytes，REL_16_15 是 max_dead_tuples、num_dead_tuples；exporter 把 param6 命名為 max_dead_tuples，名稱不同。
+    evidence: code
+    refs: [pg17-dg-pv-bytes, pg16-dg-pv-tuples, pgex020-dg-pv-register, pgex020-dg-pv-cols, pgex020-dg-pv-func]
+  - id: pg-stat-replication
+    kind: builtin-live
+    tool: "`pg_stat_replication`、`pg_stat_wal_receiver`"
+    answers: pg_stat_replication 每個 WAL sender 一列，含 write_lsn、flush_lsn、replay_lsn、write_lag、flush_lag、replay_lag、sync_state；三個 lag 是時間，standby 完全追上且沒有新的 WAL 活動時，最近一次量到的值顯示一小段時間後變 NULL（文件）。pg_stat_wal_receiver 的 view 有 WAL receiver 的 status、written_lsn、flushed_lsn、sender_host 等欄。
+    bridge: collector
+    bridge_note: collector stat_replication（預設開）讀 application_name、client_addr、state、slot_name，以及目前 WAL 位置與 replay_lsn 的位元組差；沒有讀 write_lag、flush_lag、replay_lag、sync_state。另有 collector stat_wal_receiver（預設關）。
+    limits: REL_16_15 的 view 也有 write_lag。standby 上 replay 位置不動的成因這兩個 view 不顯示。
+    evidence: code
+    refs: [pg17-dg-rep-lag, pg17-dg-rep-recv-view, pg17-dg-rep-doc-null, pg16-dg-rep-writelag, pgex020-dg-rep-query, pgex020-dg-rep-register, pgex020-dg-recv-register]
+  - id: pg-stat-io
+    kind: builtin-live
+    tool: "`pg_stat_io`"
+    answers: 依 backend_type、object、context 分列，含 reads、writes、fsyncs、read_time、write_time、fsync_time 等。時間欄受 track_io_timing 控制，預設關。lab：track_io_timing off 時，read_time、write_time、fsync_time 在 35 列裡都是 0（lab）。
+    needs: track_io_timing 預設關（參數條目、lab）。
+    cost: 原文：Enables timing of database I/O calls. This parameter is off by default, as it will repeatedly query the operating system for the current time, which may cause significant overhead on some platforms.
+    covers: [process-resources]
+    bridge: custom-query
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 pg_stat_io 的；欄位是累計計數與毫秒數。
+    limits: 只回答 process-resources 中 PostgreSQL 自己發出的 fsync 與讀寫計時；行程 CPU、記憶體、swap 與 OOM kill 不在這裡。REL_16_15 的 system_views.sql 也有 pg_stat_io，兩版欄位是否完全相同沒有逐欄比。track_io_timing 開啟後的時間欄沒有試（lab）。
+    evidence: tested
+    refs: [pg17-dg-io-view, pg17-dg-io-fsync, pg17-dg-io-guc, pg17-dg-io-cost, pg16-dg-io-view, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d6-stat-views-columns", "exp-pg-diag#d0-pg-defaults"]
+  - id: checkpoint-and-wal-stats
+    kind: builtin-live
+    tool: "`pg_stat_checkpointer`、`pg_stat_bgwriter`、`pg_stat_wal`"
+    answers: pg_stat_checkpointer（17 起）有 num_timed 與 num_requested 等；pg_stat_bgwriter 在 17 只剩 buffers_clean、maxwritten_clean、buffers_alloc、stats_reset。pg_stat_wal 有 wal_records、wal_fpi、wal_bytes、wal_buffers_full 等（lab）。
+    covers: [checkpoints-forced-by-small-max-wal-size]
+    bridge: collector
+    bridge_note: collector stat_checkpointer（預設關，檔內註解寫只有 Postgres 17 起才有）讀 pg_stat_checkpointer；collector stat_bgwriter 在 17 的查詢只選 buffers_clean、maxwritten_clean、buffers_alloc、stats_reset。postgres_exporter v0.20.1 的 collector 清單裡沒有讀 pg_stat_wal 的；collector wal 讀的是 pg_ls_waldir() 的 segment 數與總大小。
+    limits: num_requested 只給累計次數，不分請求原因；原因要看 log-checkpoints。lab：num_requested 從 1 增加到 8，同一段 log 只有 4 行 checkpoint starting，原因沒有查（lab）。REL_16_15 沒有 pg_stat_checkpointer，checkpoint 計數在 pg_stat_bgwriter（checkpoints_req）。
+    evidence: tested
+    refs: [pg16-dg-ck-req, pgex020-dg-ck-register, pgex020-dg-ck-from, pgex020-dg-bgw-query, pgex020-dg-wal-ls, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d6-stat-views-columns", "exp-pg-diag#d6-checkpoint-log-flags"]
+  - id: pg-stat-slru
+    kind: builtin-live
+    tool: "`pg_stat_slru`"
+    answers: 每個 SLRU 一列：name、blks_zeroed、blks_hit、blks_read、blks_written、blks_exists、flushes、truncates。name 的清單含 subtransaction。
+    covers: [subtrans-slru-contention]
+    bridge: custom-query
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 pg_stat_slru 的；欄位是累計計數。
+    limits: lab：view 有 8 列（含 subtransaction），notify、other、serializable 三列全為 0，其他列有計數（lab）。「blks_read 增加就是 contention」這個解讀沒有依據；subtrans-slru-contention 缺的 session 是否在等，這個 view 不顯示（要看 pg-stat-activity 的 wait_event）。REL_16_15 也有 pg_stat_slru。沒有製造 SLRU 競爭（lab）。
+    evidence: tested
+    refs: [pg17-dg-slru-view, pg17-dg-slru-names, pg16-dg-slru-view, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d6-stat-views-columns"]
+  - id: pg-stat-replication-slots
+    kind: builtin-live
+    tool: "`pg_stat_replication_slots`、`pg_ls_replslotdir(slot_name)`"
+    answers: pg_stat_replication_slots 每個 slot 一列：spill_txns、spill_count、spill_bytes、stream_*、total_*；文件說 spill 計數可用來衡量 logical decoding 的 I/O 並調整 logical_decoding_work_mem。reorder buffer 把超過記憶體上限的交易寫到 pg_replslot/<slot>/ 下的 .spill 檔，pg_ls_replslotdir 列出那個目錄的檔案。lab：解碼一個 5000 列的交易後 spill_txns 1、spill_count 13；解碼結束後 pg_ls_replslotdir 只列出 state 一個檔（name、size、modification 三欄），沒有 .spill 檔（lab）。
+    needs: logical_decoding_work_mem 預設 65536 kB（lab）；pg_ls_replslotdir 對 PUBLIC 撤銷執行權，授權給 pg_monitor。
+    covers: [logical-slot-spill-fills-disk]
+    bridge: custom-query
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 pg_stat_replication_slots 或 pg_ls_replslotdir 的；spill_bytes 與目錄檔案大小是數值。
+    limits: 磁碟剩餘空間（disk-free-space）不在資料庫裡，這裡沒有。spill 檔什麼條件被刪除、standby 上的情形沒有查；解碼進行中有沒有 .spill 檔沒有試；沒有 walsender（lab）。
+    evidence: tested
+    refs: [pg17-dg-spill-view, pg17-dg-spill-doc, pg17-dg-spill-path, pg17-dg-spill-dir, pg17-dg-spill-grant, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d10-logical-spill-stats", "exp-pg-diag#d0-pg-defaults"]
+  - id: log-lock-waits
+    kind: builtin-history
+    tool: "`log_lock_waits`"
+    answers: "開啟後，等鎖的 backend 在 deadlock 檢查之後（deadlock_state 不是 DS_NOT_YET_CHECKED）寫一行 process %d still waiting for %s on %s after %ld.%03d ms，附 Process holding the lock: %s. Wait queue: %s.，也就是持有者與等待佇列的 pid。lab：log 裡的持有者 pid 與 pg_stat_activity 查到的持有者 pid 相同；等待結束時另寫一行 acquired … after N ms（lab）。"
+    needs: log_lock_waits 預設關，只有超級使用者能 SET（PGC_SUSET）；deadlock_timeout 預設 1000（參數條目）。
+    covers: [lock-blocker, ddl-queues-behind-long-transaction, row-lock-held-by-open-transaction]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；log 行要由 log 管線收。
+    limits: 只有等待達到觸發條件才有這一行，之前結束的等待沒有紀錄；log 只給 pid，持有者在做什麼要靠當時的 pg_stat_activity。lock-blocker 缺的慢 SQL 計畫與參數值，這裡沒有。對排在 ALTER 後面的 SELECT，Process holding the lock 是閒置交易，而 pg_blocking_pids 對同一個 SELECT 給 ALTER（lab）。log 裡的 relation 是 OID，不是表名（lab）。
+    evidence: tested
+    refs: [pg17-dg-llw-guc, pg17-dg-llw-timeout, pg17-dg-llw-cond, pg17-dg-llw-msg, pg17-dg-llw-holders, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d2-log-lock-waits-pids", "exp-pg-diag#d2-ddl-queue-soft-block"]
+  - id: log-autovacuum-min-duration
+    kind: builtin-history
+    tool: "`log_autovacuum_min_duration`"
+    answers: "autovacuum 一次執行在 log_min_duration 為 0、或耗時達 log_min_duration 時，在 log 寫摘要：tuples 行含 are dead but not yet removable 的筆數，另有 removable cutoff: %u, which was %d XIDs old when operation ended（vacuum 用的 cutoff 與當時 XID 的差）。lab：門檻 600000 時 autovacuum 跑了好幾次但 log 沒有 automatic vacuum 行；改成 0 後每次都寫摘要（lab）。"
+    needs: log_autovacuum_min_duration 預設 600000；收集統計的條件是 verbose，或 autovacuum worker 且 log_min_duration >= 0。
+    covers: [idle-in-transaction-blocks-vacuum]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；log 行要由 log 管線收。
+    limits: 顯示 vacuum 被 cutoff 擋住（dead but not yet removable 很多、cutoff 很舊），不顯示是誰擋住（vacuum-blocker 要看 pg-stat-activity 與 pg-replication-slots）。耗時沒達門檻的執行沒有紀錄。手動 VACUUM 要加 VERBOSE 才有摘要，摘要以 INFO 送到 client，預設設定下 server log 沒有新增這些行（lab）。耗時跨過門檻的情況沒有試；slot 與 prepared transaction 擋住回收沒有試（lab）。
+    evidence: tested
+    refs: [pg17-dg-lav-guc, pg17-dg-lav-instr, pg17-dg-lav-log, pg17-dg-lav-dead, pg17-dg-lav-cutoff, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d5-autovacuum-summary-threshold", "exp-pg-diag#d5-manual-vacuum-verbose-client-only"]
+  - id: log-checkpoints
+    kind: builtin-history
+    tool: "`log_checkpoints`"
+    answers: "checkpoint 開始時寫 checkpoint starting: 加上旗標（含 wal、time、immediate 等；wal 對應 CHECKPOINT_CAUSE_XLOG），結束時寫 checkpoint complete: wrote N buffers 等。lab：CHECKPOINT 指令記成 checkpoint starting: immediate force wait，max_wal_size=32MB 下 pg_switch_wal 造成的 checkpoint 記成 checkpoint starting: wal（lab）。"
+    needs: log_checkpoints 預設開（變數初始值與參數條目）。
+    covers: [checkpoints-forced-by-small-max-wal-size]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；log 行要由 log 管線收。累計次數見 checkpoint-and-wal-stats。
+    limits: wal 旗標顯示這次 checkpoint 的原因是 CHECKPOINT_CAUSE_XLOG；它是不是由 max_wal_size 太小引起，這裡沒有顯示。time 旗標沒有試（lab）。
+    evidence: tested
+    refs: [pg17-dg-lck-var, pg17-dg-lck-guc, pg17-dg-lck-wal, pg17-dg-lck-complete, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d6-checkpoint-log-flags"]
+  - id: log-temp-files
+    kind: builtin-history
+    tool: "`log_temp_files`"
+    answers: "暫存檔大小達到門檻（log_temp_files，kB）時寫 temporary file: path \"…\", size N。lab：log_temp_files=0 時每個暫存檔一行，size 單位是 bytes，下一行是同一個 pid 的 STATEMENT（語句原文）（lab）。"
+    needs: log_temp_files 預設 -1；判斷是 log_temp_files >= 0 且 size / 1024 >= log_temp_files。lab：預設設定下，寫暫存檔的排序沒有在 server log 留下任何一行（lab）。
+    covers: [work-mem-too-small-spills-temp-files]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；collector stat_database（預設開）讀 pg_stat_database 的 temp_files 欄。lab：temp_files 在三個時間點是 0、1、3，是累計值（lab）。
+    limits: 這一行只有檔案路徑與大小，沒有語句文字；pid 在 log_line_prefix 裡（lab：預設的 %m [%p]；改掉 %p 時能不能配對沒有試）。
+    evidence: tested
+    refs: [pg17-dg-ltf-guc, pg17-dg-ltf-cond, pg17-dg-ltf-msg, pgex020-dg-db-temp-col, pgex020-dg-db-register, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d3-log-temp-files-line", "exp-pg-diag#d1-defaults-leave-no-log"]
+  - id: log-min-duration-statement
+    kind: builtin-history
+    tool: "`log_min_duration_statement`"
+    answers: "語句執行時間達門檻（毫秒）就寫 duration: %s ms statement: %s，含語句文字。lab：同一條連線再開 log_statement='all' 後，語句先由 log_statement 記一行 statement: ...，耗時那一行只剩 duration: N ms，沒有語句文字（lab）。"
+    needs: log_min_duration_statement 預設 -1。
+    covers: [lock-blocker]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；log 行要由 log 管線收。
+    limits: 只回答 lock-blocker 中「慢 SQL 的文字與耗時」一半；不顯示阻擋者（要 log-lock-waits）、執行計畫（要 auto-explain）與參數值。只試了 simple query protocol（lab）。
+    evidence: tested
+    refs: [pg17-dg-lmd-guc, pg17-dg-lmd-msg, pg17-dg-lmd-cond, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d4-log-min-duration-statement"]
+  - id: crash-log-failed-process
+    kind: builtin-history
+    tool: server log 的 `was terminated by signal` 與 `Failed process was running`
+    answers: "postmaster 發現子行程被信號終止時寫 %s (PID %d) was terminated by signal %d: %s，並附 Failed process was running: %s（當時的查詢文字），接著寫 terminating any other active server processes。lab：對執行 pg_sleep(30) 的 backend 送 kill -9，log 的 PID 與被 kill 的 pid 相同，之後 server 自動 recovery 並可以再連線（lab）。"
+    covers: [backend-oom-killed, oom-cause]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；log 行要由 log 管線收。
+    limits: 信號是不是 OOM killer 送的，原始碼沒有顯示（要看主機層）；lab 的信號是手動 kill -9，log 本身看不出送信號的是誰，OOM 沒有試（lab）。每條連線的 work_mem 用量這裡沒有。
+    evidence: tested
+    refs: [pg17-dg-crash-msg, pg17-dg-crash-failed, pg17-dg-crash-term, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d7-crash-log-lines"]
+  - id: pg-stat-statements
+    kind: builtin-history
+    tool: contrib `pg_stat_statements`
+    answers: 輸出欄含 userid、dbid、toplevel、queryid、calls、total_exec_time、rows、temp_blks_written、wal_bytes 等。lab：同一句排序跑 3 次，一列 calls 3、temp_blks_written 大於 0（lab）。
+    needs: 要載入 shared_preload_libraries（未載入時查詢會報 pg_stat_statements must be loaded via "shared_preload_libraries"；lab：沒有 preload 時 CREATE EXTENSION 成功，查詢才報這個錯誤）。
+    keeps: 最多追蹤 pgss_max 個語句，變數初始值 5000（lab：pg_stat_statements.max 5000）。lab：pg_stat_statements.save=on 時正常重啟（docker compose restart）後，同一個 queryid 與 calls 3 還在；crash 之後是否保留沒有試（lab）。
+    covers: [work-mem-too-small-spills-temp-files]
+    bridge: collector
+    bridge_note: collector stat_statements（預設關）讀每個 queryid 的 calls、總時間、rows、block 讀寫時間，預設取前 100 名（defaultStatementLimit）；沒有讀 temp_blks_written。
+    limits: temp_blks_written 回答「哪個語句寫了暫存檔」，不回答為什麼（work_mem 設定）。語句文字的正規化沒有讀。
+    evidence: tested
+    refs: [pg17-dg-pgss-load, pg17-dg-pgss-max, pg17-dg-pgss-temp, pgex020-dg-pgss-register, pgex020-dg-pgss-rows, pgex020-dg-pgss-limit, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d8-pg-stat-statements-temp-and-restart", "exp-pg-diag#d0-pgx-module-defaults"]
+  - id: auto-explain
+    kind: builtin-history
+    tool: contrib `auto_explain`
+    answers: "語句耗時（msec）大於等於 auto_explain.log_min_duration 時，把執行計畫以 duration: %.3f ms plan: 寫進 server log；auto_explain.log_analyze 開啟時是 EXPLAIN ANALYZE 的輸出。lab：log_min_duration 預設 -1 時不寫計畫，設成 200 後 0.3 秒的語句寫一筆，內容有 Query Text 與計畫（log_analyze off，只有估計的 cost）（lab）。"
+    needs: 要載入模組，文件範例用 session_preload_libraries = 'auto_explain'；auto_explain.log_min_duration 預設 -1，auto_explain.log_analyze 預設 false。
+    cost: 原文：When this parameter is on, per-plan-node timing occurs for all statements executed, whether or not they run long enough to actually get logged. This can have an extremely negative impact on performance.（指 auto_explain.log_analyze）
+    covers: [lock-blocker]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；計畫要由 log 管線收。
+    limits: 只回答 lock-blocker 中「慢 SQL 的執行計畫」一半，不顯示阻擋者。lab 用 shared_preload_libraries 載入；session_preload_libraries 與 LOAD 沒有試，log_analyze、log_buffers 等選項沒有試（lab）。
+    evidence: tested
+    refs: [pg17-dg-ae-min, pg17-dg-ae-cmp, pg17-dg-ae-msg, pg17-dg-ae-preload, pg17-dg-ae-cost, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d9-auto-explain-threshold", "exp-pg-diag#d0-pgx-module-defaults"]
+  - id: pgbadger
+    kind: external-tool
+    tool: "`pgbadger`（darold/pgbadger v13.4）"
+    answers: 讀 server log，報告含 The most frequent waiting queries.、Queries generating the most temporary files.、Checkpoints statistics.。lab：整段 log 的 text 報告列出 3 筆等待的查詢（ALTER、SELECT、UPDATE）與 2 個暫存檔；Checkpoint causes 表依 starting 旗標分列（wal 3、immediate force wait 1 等），只在 html 報告，text 報告沒有 checkpoint 的內容（lab）。
+    needs: README 要求在 postgresql.conf 開 log_checkpoints、log_lock_waits、log_temp_files = 0、log_autovacuum_min_duration = 0 等。
+    covers: [ddl-queues-behind-long-transaction, row-lock-held-by-open-transaction, work-mem-too-small-spills-temp-files, checkpoints-forced-by-small-max-wal-size]
+    bridge: log
+    bridge_note: postgres_exporter v0.20.1 的 collector 清單裡沒有讀 server log 內容的；lab：pgbadger 在只有 lo 介面、沒有 DBD::Pg 的容器裡讀 docker log，text 與 html 都結束碼 0（lab）。
+    limits: lab：只含預設設定期間的 log 時，鎖等待與暫存檔的區段是 NO DATASET（lab）。pgbadger 有沒有解析 Process holding the lock 的持有者沒有看，所以 ddl-queues-behind-long-transaction 與 row-lock-held-by-open-transaction 缺的阻擋者這裡沒有；checkpoints-forced-by-small-max-wal-size 缺的「max_wal_size 是否太小」不顯示，Checkpoints statistics 用哪些 log 行沒有讀。-x json 沒有試（lab）。
+    evidence: tested
+    refs: [pgbadger-dg-waiting, pgbadger-dg-tempfiles, pgbadger-dg-checkpoints, pgbadger-dg-lockwaits-conf, pgex020-dg-collectors-list, exp-pg-diag]
+    tested_by: ["exp-pg-diag#d11-pgbadger-offline-sections"]
+
 bad_queries:
   - case: 全表掃描、缺索引
     signals: [slow-sql, cache-and-temp, resource-pressure, throughput-drop]

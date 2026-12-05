@@ -1,0 +1,18 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata: {name: vmfields, namespace: vm}
+spec:
+  groups:
+    - name: delayed
+      interval: 1m
+      eval_offset: 30s
+      eval_delay: 20s
+      eval_alignment: false
+      concurrency: 2
+      rules:
+        - alert: QueueBacklog
+          expr: max_over_time(queue_depth{job="worker"}[5m]) > 100
+          for: 3m
+          keep_firing_for: 5m
+          debug: true
+          update_entries_limit: 5

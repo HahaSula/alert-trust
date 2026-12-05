@@ -50,6 +50,7 @@ import fit_contracts as FC  # noqa: E402
 import inventory as INV  # noqa: E402
 import inventory_use as IU  # noqa: E402
 import proposal_check as PC  # noqa: E402
+import rulefile as RF  # noqa: E402
 import validate as VAL  # noqa: E402
 
 
@@ -474,8 +475,11 @@ def IU_true(v) -> bool:
 def summary(a, inv, items, fit, ms_rows, lint_out, cov) -> str:
     L = ["# Rule 檢查摘要", "",
          "輸出是建議，不是判決。缺的資料用保守假設先跑完；回答最後的問題或修改 inventory.yaml 後重跑會更新結論。", "",
-         *end_to_end(a, inv, fit, ms_rows),
-         "## 建議先處理的 3 件事", ""]
+         *end_to_end(a, inv, fit, ms_rows)]
+    rf = [f for f in inv.get("findings_from_files") or [] if f["kind"] in ("rule_file_no_groups", "rule_file_skipped_objects")]
+    if rf:  # never silent: a rule file with no group, objects that are not rules (docs/tools/rule-review.md#k8s-notes)
+        L += ["## 讀檔", ""] + [f"- {f['fact']}" for f in rf] + [""]
+    L += ["## 建議先處理的 3 件事", ""]
     if not items:
         L.append("- 只看檔案沒有找到要先處理的項目（還沒確認的部分見最後的問題）。")
     for n, it in enumerate(items[:3], 1):
@@ -548,6 +552,9 @@ def summary(a, inv, items, fit, ms_rows, lint_out, cov) -> str:
     cnt: dict = {}
     for r in ms_rows:
         cnt[r["status"]] = cnt.get(r["status"], 0) + 1
+    objs = RF.objects_md([(r["name"], r.get("object")) for r in inv.get("rules") or []])
+    if objs:
+        L += [""] + objs
     L += ["", "## 各報告", "",
           f"- `inventory.md`：{len(inv.get('findings_from_files') or [])} 項事實、{len(inv.get('questions') or [])} 題",
           f"- `metric-sources.md`：" + "、".join(f"{MS.LABEL[s]} {cnt[s]}" for s in MS.ORDER if cnt.get(s)),

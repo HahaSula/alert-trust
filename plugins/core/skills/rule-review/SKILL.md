@@ -63,6 +63,8 @@ python3 "$AT/tools/review.py" --rules <rule 檔...> [--config prometheus.yml|vma
     [--alertmanager alertmanager.yml] [--answers env/<name>.sources.yaml] [--notify-within 5m] --out report
 ```
 
+**Kubernetes 上的 rule 物件照樣給 `--rules`。**使用者貼的 PrometheusRule／VMRule YAML 存成檔案，或用他匯出的檔（`kubectl get prometheusrules -A -o yaml`、`kubectl get vmrules -A -o yaml`、`helm template` 的輸出、operator 產生的 rule ConfigMap）都可以：工具讀 `spec.groups`、`List` 的每個 item、多文件 YAML 的每份文件、ConfigMap `data` 裡的 rule 檔，其他 kind 略過並計數。stderr 出現「略過 N 個不是 rule 的物件」或「讀不到任何 rule group」時要轉告使用者（盤點也有 `rule_file_skipped_objects`／`rule_file_no_groups`）。匯出指令只建議唯讀的 `kubectl get … -o yaml`；skill 不替使用者執行任何會改動叢集的指令。物件有沒有被 operator 的 rule selector 選到，工具還不判斷（只記 label）：要說「這些 rule 有載入」之前先問，或請使用者給 operator 產生的 rule ConfigMap。scrape 設定給轉換後的設定（`/api/v1/status/config` 的 `data.yaml`），不是 ServiceMonitor 物件。細節：`$AT/docs/tools/rule-review.md#k8s-objects`（網站 `tools/rule-review/#k8s-objects`）。
+
 它會依序跑：盤點（`tools/inventory.py`，產生 `report/inventory.yaml` 與 `inventory.md`）→ metric 來源 → presence lint → 時間契約（沒有數字時用 Prometheus 預設值並寫明）→ 覆蓋（給 `--env` 時），並寫出 `report/summary.md`：建議先處理的 3 件事、盤點確認、假設、下一輪的問題。之後要單獨重跑某個工具時，加 `--inventory report/inventory.yaml`，所有工具都從同一份盤點取資料。
 
 **盤點是共同的事實基礎。**`inventory.md` 列出從檔案理解的環境：每個 job 的 interval 與實際生效的 timeout、target label 從哪來、被丟掉的 metric、每條 rule 對到哪個 job、需要哪些 label、會被送到哪個 receiver、哪些元件沒被抓。每個值標來源（檔案、預設、提示、使用者、未知）。第一次回覆要附上盤點摘要，請使用者確認「這是我從檔案理解的環境，哪裡不對？」。使用者的更正寫進盤點檔（標 `confirmed: true`），之後用 `--merge` 重跑會保留。

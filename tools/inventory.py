@@ -36,7 +36,10 @@ the rest. Sections:
                         DMS lower bound of contract deadman-wait and a route template with a valid placeholder URL),
                         rule_not_applicable (「這條 rule 不適用這個部署」: the rule assumes a feature — multi-target
                         /probe, heartbeat, semi-sync, Galera, Sentinel, Patroni ... (DEPLOY_NEEDS) — that the config
-                        or answers.features / jobs[].features rule out, or groups by cluster / role that no target has)
+                        or answers.features / jobs[].features rule out, or groups by cluster / role that no target has),
+                        rule_file_no_groups / rule_file_skipped_objects (tools/rulefile.py: a rule file with no group, objects
+                        that are not rules; also on stderr). Rules from Kubernetes objects carry `object`, findings naming
+                        them `objects`; sources.objects keeps each object's metadata.labels
   facts                 facts.<card>.<id> for the must_ask questions of the cards present (fill them here or in answers;
                         answers.yaml facts may be nested, facts: {etcd: {metrics-level: basic}}, or flat)
   must_ask_effects      the cards' must_ask effects the answers trigger: rules reading those metrics are re-judged
@@ -77,6 +80,7 @@ import catalog as C  # noqa: E402
 import check_metric_sources as MS  # noqa: E402
 import fit_contracts as FC  # noqa: E402
 import inventory_use as IU  # noqa: E402
+import rulefile as RF  # noqa: E402
 
 # ---------- small helpers ----------
 
@@ -134,20 +138,90 @@ def fullmatch(op: str, pattern: str, value: str) -> bool:
 
 # ---------- rules ----------
 
-def load_rule_docs(files: list[str]) -> list[dict]:
-    """[{file, group, interval, type, fields, rule}] for every rule (all group types)."""
+def load_rule_docs(files: list[str], results: list | None = None) -> list[dict]:
+    """[{file, group, rule, source}] for every rule (all group types). Files go through rulefile.load (plain rule
+    files, multi-document YAML, PrometheusRule / VMRule, *List, ConfigMap); `results` collects the per-file results
+    (skipped objects, files with no group) for the findings."""
+    docs, res = RF.load(files)
+    if results is not None:
+        results.extend(res)
     out = []
-    for path in files:
-        doc = C._load(path) or {}
-        for g in doc.get("groups") or []:
-            for r in g.get("rules") or []:
-                out.append({"file": path, "group": g, "rule": r})
+    for doc in docs:
+        for g in doc["groups"]:
+            for r in (g.get("rules") or []) if isinstance(g, dict) else []:
+                out.append({"file": doc["source"]["file"], "group": g, "rule": r, "source": doc["source"]})
     return out
+
+
+def rule_objects(results: list[dict]) -> list[dict]:
+    """sources.objects: every rule object read, with its metadata.labels (for the operator selector check, A2)."""
+    out: dict[tuple, dict] = {}
+    for res in results:
+        for d in res["docs"]:
+            s = d["source"]
+            if not s.get("kind"):
+                continue
+            key = (s["file"], s.get("doc"), tuple(s.get("path") or ()))
+            o = out.setdefault(key, {"file": s["file"], "kind": s["kind"], "namespace": s.get("namespace"),
+                                     "name": s.get("name"), "labels": s.get("labels") or {}, "groups": 0})
+            o["groups"] += len(d["groups"])
+    return list(out.values())
+
+
+def rule_file_findings(results: list[dict]) -> list[dict]:
+    """rule_file_skipped_objects / rule_file_no_groups: what rulefile.notes says, as findings (never silent)."""
+    out = []
+    for res in results:
+        if res["skipped"]:
+            out.append({"kind": "rule_file_skipped_objects", "file": res["file"], "skipped": dict(res["skipped"]),
+                        "fact": RF.skipped_text(res)})
+        if RF.n_groups(res) == 0:
+            out.append({"kind": "rule_file_no_groups", "file": res["file"], "seen": RF.seen_text(res),
+                        "fact": f"{res['file']}：讀不到任何 rule group（看到的是：{RF.seen_text(res)}）；這個檔的 rule 都沒有檢查"})
+    return out
+
+
+def annotate_objects(findings: list[dict], rules_out: list[dict]) -> None:
+    """Findings that name rules get `objects` {rule: `ns/name`（kind）} when those rules came from an object."""
+    by_name: dict[str, list[str]] = {}
+    for e in rules_out:
+        if e.get("object"):
+            by_name.setdefault(e["name"], [])
+            t = RF.object_text(e["object"])
+            if t not in by_name[e["name"]]:
+                by_name[e["name"]].append(t)
+    if not by_name:
+        return
+    for f in findings:
+        names = ([f["rule"]] if isinstance(f.get("rule"), str) else []) + \
+            [x for x in f.get("rules") or [] if isinstance(x, str)]
+        hit = {n: "、".join(by_name[n]) for n in dict.fromkeys(names) if n in by_name}
+        if hit:
+            f["objects"] = hit
+
+
+def object_suffix(e: dict) -> str:
+    return f"（{RF.object_text(e['object']).split('（')[0]}）" if e.get("object") else ""
 
 
 def infer_ruler(docs: list[dict], config_kind: str | None, answers: dict) -> dict:
     if answers.get("ruler"):
         return V(answers["ruler"], "user")
+    # rule objects (rulefile.RULER_OF_KIND): all VMRule -> vmalert, all PrometheusRule -> prometheus (file);
+    # both kinds -> the field-based guess below, with a note
+    kinds = {(d.get("source") or {}).get("kind") for d in docs}
+    if len(kinds) == 1 and next(iter(kinds)) in RF.RULER_OF_KIND:
+        k = next(iter(kinds))
+        return V(RF.RULER_OF_KIND[k], "file", evidence=[f"kind {k}"])
+    mixed = sorted(k for k in kinds if k in RF.RULER_OF_KIND)
+    r = _infer_ruler_fields(docs, config_kind)
+    if len(mixed) > 1:
+        r["object_kinds"] = mixed
+        r["note"] = "；".join(x for x in (r.get("note"), f"rule 物件 {'、'.join(mixed)} 兩種都有") if x)
+    return r
+
+
+def _infer_ruler_fields(docs: list[dict], config_kind: str | None) -> dict:
     vm, prom = set(), set()
     for d in docs:
         g, r = d["group"], d["rule"]
@@ -911,7 +985,8 @@ WATCHDOG_NAME = re.compile(r"watchdog|dead.?man|dms\b", re.I)
 def build(a) -> dict:
     answers = (C._load(a.answers) or {}) if a.answers else {}
     env = IU.load_env(getattr(a, "env", None))
-    docs = load_rule_docs(a.rules)
+    rf_results: list[dict] = []
+    docs = load_rule_docs(a.rules, rf_results)
     kind = guess_config_kind(a.config, a.config_kind)
     if kind["from"] == "default" and infer_ruler(docs, None, answers)["value"] == "vmalert":
         raw = C._load(a.config) or {}
@@ -929,7 +1004,11 @@ def build(a) -> dict:
         srcs["env"] = a.env
     srcs["sha256"] = {p: sha(p) for p in [a.config, a.alertmanager, a.answers, getattr(a, "env", None), *a.rules]
                       if p and os.path.exists(p)}
+    objs = rule_objects(rf_results)
+    if objs:
+        srcs["objects"] = objs  # metadata.labels kept for the operator selector check (not judged here)
     inv["sources"] = srcs
+    findings += rule_file_findings(rf_results)
 
     # ---- stack ----
     ruler = infer_ruler(docs, kind["value"], answers)
@@ -1036,8 +1115,11 @@ def build(a) -> dict:
         name = r.get("alert") or r.get("record")
         expr = str(r.get("expr", ""))
         gtype = g.get("type")
-        entry = {"name": name, "kind": "alert" if "alert" in r else "record", "file": d["file"],
-                 "group": {"name": g.get("name"), "interval": V(g["interval"], "file") if g.get("interval")
+        entry = {"name": name, "kind": "alert" if "alert" in r else "record", "file": d["file"]}
+        obj = RF.object_of(d.get("source"))
+        if obj:
+            entry["object"] = obj
+        entry |= {"group": {"name": g.get("name"), "interval": V(g["interval"], "file") if g.get("interval")
                            else dict(stack.get("evaluation_interval") or V(None, "unknown"), inherited=True)}}
         if gtype not in (None, "", "prometheus"):
             entry["group"]["type"] = gtype
@@ -1701,6 +1783,7 @@ def build(a) -> dict:
                                  + "：ruler 或 Alertmanager 停掉時，沒有任何 alert 會說出來"})
 
     inv["placement"] = placement_section(inv, answers, findings)
+    annotate_objects(findings, rules_out)
     # dedupe findings, drop internal keys
     seen, fl = set(), []
     for f in findings:
@@ -2525,7 +2608,8 @@ def markdown(inv) -> str:
         L += [f"- {x.get('rule', '—')}：{x.get('change', '—')}" + (f"（第 {x['round']} 輪）" if x.get("round") is not None else "")
               for x in inv["approved"]]
     L += ["", "## 只看檔案就知道的事實", ""]
-    L += [f"- {f['fact']}" for f in inv["findings_from_files"]] or ["- （沒有）"]
+    L += [f"- {f['fact']}" + ("（rule 來自物件：" + "；".join(f"{n} → {t}" for n, t in f["objects"].items()) + "）"
+                              if f.get("objects") else "") for f in inv["findings_from_files"]] or ["- （沒有）"]
     st = inv["stack"]
     if inv.get("stages"):
         L += ["", "## VictoriaMetrics 的三段（採集 → 儲存 → rule 評估）", "", *stages_md(inv["stages"])]
@@ -2587,7 +2671,7 @@ def markdown(inv) -> str:
         else:
             recv = "**未知**"
         gi = r["group"]["interval"]
-        L.append(f"| {r['name']} | {r['group']['name']}（{gi.get('value') or '—'}） | {jtxt} | {lbl} | {rng} | {ab} | {r.get('for', '—')} | {kr} | {recv} |")
+        L.append(f"| {r['name']}{object_suffix(r)} | {r['group']['name']}（{gi.get('value') or '—'}） | {jtxt} | {lbl} | {rng} | {ab} | {r.get('for', '—')} | {kr} | {recv} |")
     amo = inv["alertmanager"]
     L += ["", "## Alertmanager", ""]
     if "routes" in amo:

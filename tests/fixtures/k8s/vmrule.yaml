@@ -1,0 +1,22 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: demo
+  namespace: vm
+  labels: {team: sre}
+spec:
+  groups:
+    - name: demo
+      interval: 30s
+      rules:
+        - alert: HighErrors
+          expr: rate(http_requests_total{job="api",code=~"5.."}[1m]) > 1
+          for: 2m
+          labels: {severity: critical}
+        - record: job:http_requests:rate5m
+          expr: sum by (job) (rate(http_requests_total{job="api"}[5m]))
+    - name: hosts
+      rules:
+        - alert: HostDown
+          expr: up{job="node"} == 0
+          for: 5m

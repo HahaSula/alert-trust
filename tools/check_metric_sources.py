@@ -50,6 +50,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
+import rulefile as RF  # noqa: E402
 from collect import PROMQL_KEYWORDS  # noqa: E402
 
 BUILTIN_EXACT = {"up", "ALERTS", "ALERTS_FOR_STATE"}
@@ -371,14 +372,19 @@ def hint_for(metric: str, exact: dict[str, list[str]]) -> list[str]:
 # ---------- main check ----------
 
 def load_rules(files: list[str]) -> list[dict]:
+    """Rules of the user's files (rulefile.load: plain files, PrometheusRule / VMRule, *List, multi-document YAML,
+    ConfigMap); `object` is set when the rule came from a Kubernetes object."""
     out = []
-    for path in files:
-        for g in (C._load(path) or {}).get("groups", []) or []:
-            if g.get("type") not in (None, "", "prometheus"):
+    docs, _ = RF.load(files)
+    for doc in docs:
+        path, obj = doc["source"]["file"], RF.object_of(doc["source"])
+        for g in doc["groups"]:
+            if not isinstance(g, dict) or g.get("type") not in (None, "", "prometheus"):
                 continue
             for r in g.get("rules", []) or []:
                 out.append({"file": path, "group": g.get("name"), "name": r.get("alert") or r.get("record"),
-                            "kind": "alert" if "alert" in r else "record", "expr": str(r.get("expr", ""))})
+                            "kind": "alert" if "alert" in r else "record", "expr": str(r.get("expr", ""))}
+                           | ({"object": obj} if obj else {}))
     return out
 
 
@@ -468,7 +474,8 @@ def check(rules: list[dict], jobs: list[dict], answers: dict, live: dict | None,
             name_txt = ", ".join(f'__name__{op}"{v}"' for _, op, v in sel["name_matchers"])
             row = {"rule": r["name"], "file": r["file"], "metric": metric or "{" + name_txt + "}", "ask": "",
                    "job_matcher": ", ".join(f'job{op}"{v}"' for _, op, v in jm), "jobs": matched, "hint": [], "detail": "",
-                   "absent": in_absent, "labels_missing": [], "labels_exporter": []}
+                   "absent": in_absent, "labels_missing": [], "labels_exporter": []} | \
+                ({"object": r["object"]} if r.get("object") else {})
             no_job = bool(jm) and bool(jobs) and not matched and not (live is not None and metric in live)
             if metric in recorded:
                 row.update(status="recording", detail="由給定檔案中的 recording rule 產生")
@@ -748,6 +755,9 @@ def main(argv=None) -> int:
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "metric-sources.md"), "w", encoding="utf-8") as f:
         f.write(report(rows, jobs, answer_versions(answers)))
+        objs = RF.objects_md([(r["rule"], r.get("object")) for r in rows])
+        if objs:
+            f.write("\n" + "\n".join(objs) + "\n")
     with open(os.path.join(a.out, "metric-sources.json"), "w", encoding="utf-8") as f:
         json.dump({"jobs": [{k: v for k, v in j.items() if k != "metric_relabel"} for j in jobs], "rows": rows,
                    "versions": answer_versions(answers)},

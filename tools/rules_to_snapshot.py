@@ -16,14 +16,15 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import catalog as C  # noqa: E402
+import rulefile as RF  # noqa: E402
 
 
 def convert(files: list[str]) -> dict:
     groups = []
-    for path in files:
-        doc = C._load(path) or {}
-        for g in doc.get("groups", []) or []:
+    docs, _ = RF.load(files)  # plain files, PrometheusRule / VMRule, *List, multi-document YAML, ConfigMap
+    for doc in docs:
+        path = doc["source"]["file"]
+        for g in doc["groups"]:
             rules = []
             for r in g.get("rules", []) or []:
                 if "alert" in r:

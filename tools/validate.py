@@ -359,9 +359,12 @@ def check_presence(rules: dict[str, dict]) -> tuple[list[str], list[str]]:
 
 def load_rule_files(paths: list[str]) -> dict[str, dict]:
     """{"path#Alert": rule} for arbitrary Prometheus / vmalert rule files (not only the repo's rules/)."""
+    import rulefile as RF  # plain files, PrometheusRule / VMRule, *List, multi-document YAML, ConfigMap
     out = {}
-    for path in paths:
-        for group in (C._load(path) or {}).get("groups", []) or []:
+    docs, _ = RF.load(paths)
+    for doc in docs:
+        path = doc["source"]["file"]
+        for group in doc["groups"]:
             for rule in group.get("rules", []) or []:
                 if "alert" in rule:
                     out[f"{path}#{rule['alert']}"] = rule

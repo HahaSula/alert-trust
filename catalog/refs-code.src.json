@@ -2348,5 +2348,2355 @@
   "v3.7.2",
   "bin/pt-stalk",
   "[ \"${mysql_version}\" '>' \"5.6\" ]"
+ ],
+ "k8s-po-groups": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/apis/monitoring/v1/prometheusrule_types.go",
+  "Groups []RuleGroup"
+ ],
+ "k8s-po-query-offset": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/apis/monitoring/v1/prometheusrule_types.go",
+  "json:\"query_offset,omitempty\""
+ ],
+ "k8s-po-keep-firing": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/apis/monitoring/v1/prometheusrule_types.go",
+  "json:\"keep_firing_for,omitempty\""
+ ],
+ "k8s-po-for": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/apis/monitoring/v1/prometheusrule_types.go",
+  "json:\"for,omitempty\""
+ ],
+ "k8s-po-interval": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/apis/monitoring/v1/prometheusrule_types.go",
+  "json:\"interval,omitempty\""
+ ],
+ "k8s-po-rulefiles-prefix": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/prometheus/server/rules.go",
+  "fmt.Sprintf(\"prometheus-%s\", p.Name)"
+ ],
+ "k8s-po-rulefiles-name": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/operator/rules.go",
+  "\"%s-rulefiles-%d\""
+ ],
+ "k8s-po-rulefiles-key": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/operator/rules.go",
+  "promRule.Namespace, promRule.Name, promRule.UID"
+ ],
+ "k8s-po-rulefiles-data": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/operator/rules.go",
+  "Data: bucket.rules"
+ ],
+ "k8s-po-servicemonitor": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/prometheus/promcfg.go",
+  "func (cg *ConfigGenerator) generateServiceMonitorConfig("
+ ],
+ "k8s-po-config-secret": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/prometheus/common.go",
+  "\"prometheus.yaml.gz\""
+ ],
+ "k8s-vmo-groups": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "Groups []RuleGroup"
+ ],
+ "k8s-vmo-interval": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "json:\"interval,omitempty\""
+ ],
+ "k8s-vmo-eval-offset": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "json:\"eval_offset,omitempty\""
+ ],
+ "k8s-vmo-eval-delay": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "json:\"eval_delay,omitempty\""
+ ],
+ "k8s-vmo-eval-alignment": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "json:\"eval_alignment,omitempty\""
+ ],
+ "k8s-vmo-for": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "json:\"for,omitempty\""
+ ],
+ "k8s-vmo-keep-firing": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "api/operator/v1beta1/vmrule_types.go",
+  "json:\"keep_firing_for,omitempty\""
+ ],
+ "k8s-vmo-rulefiles-name": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "internal/controller/operator/factory/vmalert/rules.go",
+  "return \"vm-\" + vmName + \"-rulefiles\""
+ ],
+ "k8s-vmo-rulefiles-gzip": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "internal/controller/operator/factory/vmalert/rules.go",
+  "BinaryData: map[string][]byte{rulesFilename: compressed}"
+ ],
+ "k8s-vmo-rulefiles-key": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "internal/controller/operator/factory/vmalert/rules.go",
+  "const rulesFilename = \"rules.yaml\""
+ ],
+ "k8s-vmo-rulefiles-spec": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "internal/controller/operator/factory/vmalert/rules.go",
+  "yaml.Marshal(vmv1beta1.VMRuleSpec{Groups: bucket})"
+ ],
+ "k8s-vmo-servicescrape": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "internal/controller/operator/factory/vmscrapes/servicescrape.go",
+  "func generateServiceScrapeConfig("
+ ],
+ "k8s-vmo-config-secret": [
+  "VictoriaMetrics/operator",
+  "v0.76.0",
+  "internal/controller/operator/factory/vmagent/vmagent.go",
+  "scrapeGzippedFilename = \"vmagent.yaml.gz\""
+ ],
+ "k8s-prom-status-config": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "web/api/v1/api.go",
+  "r.Get(\"/status/config\""
+ ],
+ "k8s-prom-status-config-yaml": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "web/api/v1/api.go",
+  "YAML string `json:\"yaml\"`"
+ ],
+ "k8s-vmagent-status-config": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/main.go",
+  "{\"status\":\"success\",\"data\":{\"yaml\":%s}}"
+ ],
+ "k8s-po-rulefiles-spec": [
+  "prometheus-operator/prometheus-operator",
+  "v0.95.2",
+  "pkg/operator/rules.go",
+  "content, err := yaml.Marshal(promRuleSpec)"
+ ],
+ "pg17-dg-bp-conflict": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/adt/lockfuncs.c",
+  "The reported PIDs are those that hold a lock conflicting with blocked_pid's"
+ ],
+ "pg17-dg-bp-ahead": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/adt/lockfuncs.c",
+  "are requesting such a lock and are ahead"
+ ],
+ "pg17-dg-bp-cost": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/func.sgml",
+  "Frequent calls to this function could have some impact on database"
+ ],
+ "pg17-dg-bp-recommend": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/system-views.sgml",
+  "the <function>pg_blocking_pids()</function> function"
+ ],
+ "pg17-dg-locks-view": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "CREATE VIEW pg_locks"
+ ],
+ "pg17-dg-locks-waitstart": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/adt/lockfuncs.c",
+  "\"waitstart\""
+ ],
+ "pg17-dg-locks-noexpose": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/system-views.sgml",
+  "Worse, the <structname>pg_locks</structname> view does not expose"
+ ],
+ "pg17-dg-locks-cost": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/system-views.sgml",
+  "Locking the regular and/or predicate lock manager could have some"
+ ],
+ "pgex020-dg-locks-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_locks.go",
+  "registerCollector(locksSubsystem, defaultEnabled"
+ ],
+ "pgex020-dg-locks-query": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_locks.go",
+  "lower(mode) AS mode"
+ ],
+ "pg17-dg-act-xid": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "S.backend_xid"
+ ],
+ "pg17-dg-act-subtrans": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/activity/wait_event_names.txt",
+  "SubtransSLRU"
+ ],
+ "pg17-dg-act-maint": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/maintenance.sgml",
+  "<literal>age(backend_xid)</literal> or <literal>age(backend_xmin)</literal> is"
+ ],
+ "pgex020-dg-act-group": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_activity.go",
+  "GROUP BY datname,state,usename,application_name,backend_type,wait_event_type,wait_event"
+ ],
+ "pgex020-dg-lrt-query": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_long_running_transactions.go",
+  "AND pg_stat_activity.xact_start IS NOT NULL"
+ ],
+ "pg17-dg-slots-xmin": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "L.catalog_xmin"
+ ],
+ "pg17-dg-slots-doc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/system-views.sgml",
+  "The oldest transaction that this slot needs the database to"
+ ],
+ "pg17-dg-slots-maint": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/maintenance.sgml",
+  "<literal>age(xmin)</literal>"
+ ],
+ "pg16-dg-slots-status": [
+  "postgres/postgres",
+  "REL_16_15",
+  "src/backend/catalog/system_views.sql",
+  "L.wal_status"
+ ],
+ "pgex020-dg-slots-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_replication_slots.go",
+  "registerCollector(replicationSlotsSubsystem, defaultEnabled"
+ ],
+ "pgex020-dg-slots-safe": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_replication_slots.go",
+  "safe_wal_size,"
+ ],
+ "pg17-dg-pv-bytes": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "S.param6 AS max_dead_tuple_bytes"
+ ],
+ "pg16-dg-pv-tuples": [
+  "postgres/postgres",
+  "REL_16_15",
+  "src/backend/catalog/system_views.sql",
+  "S.param6 AS max_dead_tuples"
+ ],
+ "pgex020-dg-pv-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_progress_vacuum.go",
+  "registerCollector(progressVacuumSubsystem, defaultEnabled"
+ ],
+ "pgex020-dg-pv-cols": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_progress_vacuum.go",
+  "s.param6 AS max_dead_tuples"
+ ],
+ "pgex020-dg-pv-func": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_progress_vacuum.go",
+  "pg_stat_get_progress_info('VACUUM'::text)"
+ ],
+ "pg17-dg-rep-lag": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "W.replay_lag,"
+ ],
+ "pg17-dg-rep-recv-view": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "FROM pg_stat_get_wal_receiver() s"
+ ],
+ "pg17-dg-rep-doc-null": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/monitoring.sgml",
+  "WAL activity, the most recently measured lag times will continue to be"
+ ],
+ "pg16-dg-rep-writelag": [
+  "postgres/postgres",
+  "REL_16_15",
+  "src/backend/catalog/system_views.sql",
+  "W.write_lag,"
+ ],
+ "pgex020-dg-rep-query": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_replication.go",
+  "(case pg_is_in_recovery() when 't' then pg_wal_lsn_diff(pg_last_wal_receive_lsn(), replay_lsn)::float"
+ ],
+ "pgex020-dg-rep-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_replication.go",
+  "registerCollector(statReplicationSubsystem, defaultEnabled"
+ ],
+ "pgex020-dg-recv-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_walreceiver.go",
+  "registerCollector(statWalReceiverSubsystem, defaultDisabled"
+ ],
+ "pg17-dg-io-view": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "CREATE VIEW pg_stat_io"
+ ],
+ "pg17-dg-io-fsync": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "b.fsync_time"
+ ],
+ "pg17-dg-io-guc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"track_io_timing\""
+ ],
+ "pg17-dg-io-cost": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/config.sgml",
+  "the current time, which may cause significant overhead on some"
+ ],
+ "pg16-dg-io-view": [
+  "postgres/postgres",
+  "REL_16_15",
+  "src/backend/catalog/system_views.sql",
+  "CREATE VIEW pg_stat_io"
+ ],
+ "pg16-dg-ck-req": [
+  "postgres/postgres",
+  "REL_16_15",
+  "src/backend/catalog/system_views.sql",
+  "pg_stat_get_bgwriter_requested_checkpoints() AS checkpoints_req"
+ ],
+ "pgex020-dg-ck-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_checkpointer.go",
+  "registerCollector(statCheckpointerSubsystem, defaultDisabled"
+ ],
+ "pgex020-dg-ck-from": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_checkpointer.go",
+  "FROM pg_stat_checkpointer;"
+ ],
+ "pgex020-dg-bgw-query": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_bgwriter.go",
+  "statBGWriterQueryAfter17 = `SELECT"
+ ],
+ "pgex020-dg-wal-ls": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_wal.go",
+  "FROM pg_ls_waldir()"
+ ],
+ "pg17-dg-slru-view": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "CREATE VIEW pg_stat_slru"
+ ],
+ "pg17-dg-slru-names": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/include/utils/pgstat_internal.h",
+  "\"subtransaction\","
+ ],
+ "pg16-dg-slru-view": [
+  "postgres/postgres",
+  "REL_16_15",
+  "src/backend/catalog/system_views.sql",
+  "CREATE VIEW pg_stat_slru"
+ ],
+ "pg17-dg-spill-view": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_views.sql",
+  "s.spill_bytes,"
+ ],
+ "pg17-dg-spill-doc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/monitoring.sgml",
+  "decoding of changes from WAL for this slot. This and other spill"
+ ],
+ "pg17-dg-spill-path": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/replication/logical/reorderbuffer.c",
+  "\"pg_replslot/%s/xid-%u-lsn-%X-%X.spill\""
+ ],
+ "pg17-dg-spill-dir": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/adt/genfile.c",
+  "pg_replslot/<replication_slot>"
+ ],
+ "pg17-dg-spill-grant": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/catalog/system_functions.sql",
+  "GRANT EXECUTE ON FUNCTION pg_ls_replslotdir(text) TO pg_monitor;"
+ ],
+ "pg17-dg-llw-guc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"log_lock_waits\""
+ ],
+ "pg17-dg-llw-timeout": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"deadlock_timeout\""
+ ],
+ "pg17-dg-llw-cond": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/storage/lmgr/proc.c",
+  "if (log_lock_waits && deadlock_state != DS_NOT_YET_CHECKED)"
+ ],
+ "pg17-dg-llw-msg": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/storage/lmgr/proc.c",
+  "still waiting for"
+ ],
+ "pg17-dg-llw-holders": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/storage/lmgr/proc.c",
+  "appendStringInfo(&lock_holders_sbuf, \"%d\","
+ ],
+ "pg17-dg-lav-guc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"log_autovacuum_min_duration\""
+ ],
+ "pg17-dg-lav-instr": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/heap/vacuumlazy.c",
+  "instrument = (verbose || (AmAutoVacuumWorkerProcess() &&"
+ ],
+ "pg17-dg-lav-log": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/heap/vacuumlazy.c",
+  "verbose || params->log_min_duration == 0 ||"
+ ],
+ "pg17-dg-lav-dead": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/heap/vacuumlazy.c",
+  "are dead but not yet removable"
+ ],
+ "pg17-dg-lav-cutoff": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/heap/vacuumlazy.c",
+  "removable cutoff: %u, which was %d XIDs old when operation ended"
+ ],
+ "pg17-dg-lck-var": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/transam/xlog.c",
+  "bool\t\tlog_checkpoints = true;"
+ ],
+ "pg17-dg-lck-guc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"log_checkpoints\""
+ ],
+ "pg17-dg-lck-wal": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/transam/xlog.c",
+  "(flags & CHECKPOINT_CAUSE_XLOG) ? \" wal\" : \"\",",
+  2
+ ],
+ "pg17-dg-lck-complete": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/access/transam/xlog.c",
+  "checkpoint complete: wrote"
+ ],
+ "pg17-dg-ltf-guc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"log_temp_files\""
+ ],
+ "pg17-dg-ltf-cond": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/storage/file/fd.c",
+  "if ((size / 1024) >= log_temp_files)"
+ ],
+ "pg17-dg-ltf-msg": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/storage/file/fd.c",
+  "temporary file: path"
+ ],
+ "pgex020-dg-db-temp-col": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_database.go",
+  "\"temp_files\",",
+  2
+ ],
+ "pg17-dg-lmd-guc": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/utils/misc/guc_tables.c",
+  "\"log_min_duration_statement\""
+ ],
+ "pg17-dg-lmd-msg": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/tcop/postgres.c",
+  "(errmsg(\"duration: %s ms  statement: %s\","
+ ],
+ "pg17-dg-lmd-cond": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/tcop/postgres.c",
+  "log_min_duration_statement > 0 &&"
+ ],
+ "pg17-dg-crash-msg": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/postmaster/postmaster.c",
+  "(errmsg(\"%s (PID %d) was terminated by signal %d: %s\","
+ ],
+ "pg17-dg-crash-failed": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/postmaster/postmaster.c",
+  "activity ? errdetail(\"Failed process was running: %s\", activity) : 0));",
+  3
+ ],
+ "pg17-dg-crash-term": [
+  "postgres/postgres",
+  "REL_17_11",
+  "src/backend/postmaster/postmaster.c",
+  "(errmsg(\"terminating any other active server processes\")));"
+ ],
+ "pg17-dg-pgss-load": [
+  "postgres/postgres",
+  "REL_17_11",
+  "contrib/pg_stat_statements/pg_stat_statements.c",
+  "pg_stat_statements must be loaded via \\\"shared_preload_libraries\\\""
+ ],
+ "pg17-dg-pgss-max": [
+  "postgres/postgres",
+  "REL_17_11",
+  "contrib/pg_stat_statements/pg_stat_statements.c",
+  "static int\tpgss_max = 5000;"
+ ],
+ "pg17-dg-pgss-temp": [
+  "postgres/postgres",
+  "REL_17_11",
+  "contrib/pg_stat_statements/pg_stat_statements--1.10--1.11.sql",
+  "OUT temp_blks_written int8,"
+ ],
+ "pgex020-dg-pgss-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_statements.go",
+  "registerCollector(statStatementsSubsystem, defaultDisabled"
+ ],
+ "pgex020-dg-pgss-rows": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_statements.go",
+  "pg_stat_statements.rows as rows_total,"
+ ],
+ "pgex020-dg-pgss-limit": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_statements.go",
+  "defaultStatementLimit   = \"100\""
+ ],
+ "pg17-dg-ae-min": [
+  "postgres/postgres",
+  "REL_17_11",
+  "contrib/auto_explain/auto_explain.c",
+  "static int\tauto_explain_log_min_duration = -1;"
+ ],
+ "pg17-dg-ae-cmp": [
+  "postgres/postgres",
+  "REL_17_11",
+  "contrib/auto_explain/auto_explain.c",
+  "if (msec >= auto_explain_log_min_duration)"
+ ],
+ "pg17-dg-ae-msg": [
+  "postgres/postgres",
+  "REL_17_11",
+  "contrib/auto_explain/auto_explain.c",
+  "(errmsg(\"duration: %.3f ms  plan:\\n%s\","
+ ],
+ "pg17-dg-ae-preload": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/auto-explain.sgml",
+  "session_preload_libraries = 'auto_explain'"
+ ],
+ "pg17-dg-ae-cost": [
+  "postgres/postgres",
+  "REL_17_11",
+  "doc/src/sgml/auto-explain.sgml",
+  "This can have an extremely negative impact on performance."
+ ],
+ "pgbadger-dg-waiting": [
+  "darold/pgbadger",
+  "v13.4",
+  "README",
+  "The most frequent waiting queries."
+ ],
+ "pgbadger-dg-tempfiles": [
+  "darold/pgbadger",
+  "v13.4",
+  "README",
+  "Queries generating the most temporary files."
+ ],
+ "pgbadger-dg-checkpoints": [
+  "darold/pgbadger",
+  "v13.4",
+  "README",
+  "Checkpoints statistics."
+ ],
+ "pgbadger-dg-lockwaits-conf": [
+  "darold/pgbadger",
+  "v13.4",
+  "README",
+  "log_lock_waits = on"
+ ],
+ "pgex020-dg-collectors-list": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/collector.go",
+  "func registerCollector"
+ ],
+ "pgex020-dg-act-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_activity.go",
+  "registerCollector(statActivitySubsystem, defaultEnabled"
+ ],
+ "pgex020-dg-db-register": [
+  "prometheus-community/postgres_exporter",
+  "v0.20.1",
+  "collector/pg_stat_database.go",
+  "registerCollector(statDatabaseSubsystem, defaultEnabled"
+ ],
+ "p3-rb-open-reload": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "// Calling db.reload() calls db.reloadBlocks() which requires cmtx to be locked."
+ ],
+ "p251-rb-open-reload": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "if err := db.reload(); err != nil {"
+ ],
+ "p3-rb-open-repair-warn": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "\"Encountered WAL read error, attempting repair\""
+ ],
+ "p251-rb-open-repair-warn": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"Encountered WAL read error, attempting repair\""
+ ],
+ "p3-rb-open-repaired": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "\"Successfully repaired WAL\""
+ ],
+ "p251-rb-open-repaired": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"Successfully repaired WAL\""
+ ],
+ "p3-rb-repair-start": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "\"Starting corruption repair\""
+ ],
+ "p251-rb-repair-start": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/wlog.go",
+  "\"Starting corruption repair\""
+ ],
+ "p3-rb-repair-delete": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "\"Deleting all segments newer than corrupted segment\""
+ ],
+ "p251-rb-repair-delete": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/wlog.go",
+  "\"Deleting all segments newer than corrupted segment\""
+ ],
+ "p3-rb-repair-rewrite": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "\"Rewrite corrupted segment\""
+ ],
+ "p251-rb-repair-rewrite": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/wlog.go",
+  "\"Rewrite corrupted segment\""
+ ],
+ "p3-rb-repair-doc": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "// It discards all data after the corruption."
+ ],
+ "p251-rb-repair-doc": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/wlog.go",
+  "// It discards all data after the corruption."
+ ],
+ "p3-rb-wal-todo": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "TODO When the flushing fails at this point"
+ ],
+ "p251-rb-wal-todo": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/wlog.go",
+  "TODO When the flushing fails at this point"
+ ],
+ "p3-rb-cp-hard-error": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/head.go",
+  "// A corrupted checkpoint is a hard error for now and requires user"
+ ],
+ "p251-rb-cp-hard-error": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/head.go",
+  "// A corrupted checkpoint is a hard error for now and requires user"
+ ],
+ "p3-rb-unexpected-full": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/live_reader.go",
+  "errors.New(\"unexpected full record\")"
+ ],
+ "p251-rb-unexpected-full": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/live_reader.go",
+  "errors.New(\"unexpected full record\")"
+ ],
+ "p3-rb-unexpected-first": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/live_reader.go",
+  "unexpected first record, dropping buffer"
+ ],
+ "p251-rb-unexpected-first": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/live_reader.go",
+  "unexpected first record, dropping buffer"
+ ],
+ "p3-rb-segments-seq": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "segments are not sequential"
+ ],
+ "p3-rb-run-timer": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "case <-time.After(db.opts.BlockReloadInterval):"
+ ],
+ "p251-rb-run-timer": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "case <-time.After(1 * time.Minute):"
+ ],
+ "p3-rb-commit-signal": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "case a.db.compactc <- struct{}{}:"
+ ],
+ "p251-rb-commit-signal": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "case a.db.compactc <- struct{}{}:"
+ ],
+ "p3-rb-compact-order": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "if err := db.compactHead(rh); err != nil {"
+ ],
+ "p251-rb-compact-order": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "if err := db.compactHead(rh); err != nil {"
+ ],
+ "p3-rb-log-obsolete": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "\"Deleting obsolete block\""
+ ],
+ "p251-rb-log-obsolete": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"Deleting obsolete block\""
+ ],
+ "p3-rb-parents-deletable": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "deletable[b.ULID] = nil"
+ ],
+ "p251-rb-parents-deletable": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "deletable[b.ULID] = nil"
+ ],
+ "p3-rb-log-meta": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "Failed to read meta.json for a block during reloadBlocks"
+ ],
+ "p251-rb-log-meta": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "Failed to read meta.json for a block during reloadBlocks"
+ ],
+ "p3-rb-log-write-wal": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/head_append.go",
+  "fmt.Errorf(\"write to WAL: %w\", err)"
+ ],
+ "p251-rb-log-write-wal": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/head_append.go",
+  "fmt.Errorf(\"write to WAL: %w\", err)"
+ ],
+ "p3-rb-log-scrape-commit": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "scrape/scrape.go",
+  "\"Scrape commit failed\""
+ ],
+ "p251-rb-log-scrape-commit": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "scrape/scrape.go",
+  "\"Scrape commit failed\""
+ ],
+ "p3-rb-log-open-storage": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "opening storage failed"
+ ],
+ "p251-rb-log-open-storage": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "cmd/prometheus/main.go",
+  "opening storage failed"
+ ],
+ "p3-rb-log-head-slow": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "Head compaction took longer than the block time range"
+ ],
+ "p251-rb-log-head-slow": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "Head compaction took longer than the block time range"
+ ],
+ "p251-rb-log-reloadblocks": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"msg\", \"reloadBlocks\""
+ ],
+ "p251-rb-log-corrupted": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "fmt.Errorf(\"corrupted block %s: %w\"",
+  2
+ ],
+ "p251-rb-log-compaction-failed": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"msg\", \"compaction failed\""
+ ],
+ "p251-rb-reload-corrupted": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "if len(corrupted) > 0 {",
+  2
+ ],
+ "p251-rb-log-wal-trunc": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"WAL truncation in Compact: %w\""
+ ],
+ "p251-rb-log-checkpoint": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/head.go",
+  "\"create checkpoint: %w\""
+ ],
+ "p251-rb-time-retention": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "blocks[0].Meta().MaxTime-block.Meta().MaxTime >"
+ ],
+ "p3-rb-retention-default": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "if cliRetentionDuration == 0 && cliMaxBytes == 0 {"
+ ],
+ "p251-rb-retention-default": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "cmd/prometheus/main.go",
+  "if cfg.tsdb.RetentionDuration == 0 && cfg.tsdb.MaxBytes == 0 {"
+ ],
+ "p3-rb-retention-section": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "config/config.go",
+  "*t = TSDBRetentionConfig{}"
+ ],
+ "p3-rb-maxblock": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "cfg.tsdb.RetentionDuration/10 < maxBlockDuration"
+ ],
+ "p251-rb-maxblock": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "cmd/prometheus/main.go",
+  "cfg.tsdb.RetentionDuration/10 < maxBlockDuration"
+ ],
+ "p3-rb-ranges-cap": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "if v > opts.MaxBlockDuration {"
+ ],
+ "p251-rb-ranges-cap": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "if v > opts.MaxBlockDuration {"
+ ],
+ "p3-rb-retention-metric": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "db.metrics.retentionDuration.Set("
+ ],
+ "p251-rb-retention-metric": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "db.metrics.retentionDuration.Set("
+ ],
+ "p3-rb-reloadblocks-doc": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "// Blocks that are obsolete due to replacement or retention will be deleted."
+ ],
+ "p251-rb-reloadblocks-doc": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "// Blocks that are obsolete due to replacement or retention will be deleted."
+ ],
+ "p3-rb-v3160-cp-corruption": [
+  "prometheus/prometheus",
+  "v3.16.0",
+  "tsdb/head.go",
+  "errors.AsType[*wlog.CorruptionErr](err)"
+ ],
+ "p3-rb-v3170rc0-ticker": [
+  "prometheus/prometheus",
+  "v3.17.0-rc.0",
+  "tsdb/db.go",
+  "blockReloadTick := time.NewTicker(db.opts.BlockReloadInterval)"
+ ],
+ "p3-rb-v3170rc0-wal-todo": [
+  "prometheus/prometheus",
+  "v3.17.0-rc.0",
+  "tsdb/wlog/wlog.go",
+  "TODO When the flushing fails at this point"
+ ],
+ "p3-rb-v3160-run-timer": [
+  "prometheus/prometheus",
+  "v3.16.0",
+  "tsdb/db.go",
+  "case <-time.After(db.opts.BlockReloadInterval):"
+ ],
+ "p3-rb-blocks-to-delete": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "deletableULIDs := db.blocksToDelete(loadable)"
+ ],
+ "p251-rb-blocks-to-delete": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "deletableULIDs := db.blocksToDelete(loadable)"
+ ],
+ "p3-rb-v3136-wal-todo": [
+  "prometheus/prometheus",
+  "v3.13.6",
+  "tsdb/wlog/wlog.go",
+  "TODO When the flushing fails at this point"
+ ],
+ "p3-rb-v3160-wal-todo": [
+  "prometheus/prometheus",
+  "v3.16.0",
+  "tsdb/wlog/wlog.go",
+  "TODO When the flushing fails at this point"
+ ],
+ "p3-rb-main-wal-todo": [
+  "prometheus/prometheus",
+  "683552c05eb17c9838b1bdd7b2cd9adfe31ee9d3",
+  "tsdb/wlog/wlog.go",
+  "TODO When the flushing fails at this point"
+ ],
+ "p3-rb-v3136-cp-corruption": [
+  "prometheus/prometheus",
+  "v3.13.6",
+  "tsdb/head.go",
+  "var cerr *chunks.CorruptionErr",
+  2
+ ],
+ "p3-rb-v3151-cp-corruption": [
+  "prometheus/prometheus",
+  "v3.15.1",
+  "tsdb/head.go",
+  "errors.AsType[*chunks.CorruptionErr](err)",
+  2
+ ],
+ "p3-rb-v3136-run-timer": [
+  "prometheus/prometheus",
+  "v3.13.6",
+  "tsdb/db.go",
+  "case <-time.After(db.opts.BlockReloadInterval):"
+ ],
+ "mg80-dg-curop-secs-running": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "builder->append(\"secs_running\""
+ ],
+ "mg80-dg-curop-plansummary": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "builder->append(\"planSummary\", _planSummary);"
+ ],
+ "mg80-dg-curop-wc-wait": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "builder->append(\"waitForWriteConcernDurationMillis\","
+ ],
+ "mg80-dg-locker-locks-wait": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/fill_locker_info.cpp",
+  "infoBuilder.append(\"waitingForLock\", lockerInfo.waitingResource.isValid());"
+ ],
+ "mgex054-dg-currentop-slowtime": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/currentop_collector.go",
+  "if slowQueriesEnabled {"
+ ],
+ "mgex054-dg-currentop-opid-read": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/currentop_collector.go",
+  "opid, ok := bsonMapElement[\"opid\"].(int32)"
+ ],
+ "mg80-dg-txn-inactive": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/transaction/transaction_participant.cpp",
+  "builder->append(\"desc\", \"inactive transaction\");"
+ ],
+ "mg80-dg-txn-report-call": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/transaction/transaction_participant.cpp",
+  ".report("
+ ],
+ "mg80-dg-txn-stats-time-open": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/stats/single_transaction_stats.cpp",
+  "builder->append(\"timeOpenMicros\","
+ ],
+ "mg80-dg-txn-lifetime-default": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/transaction/transaction_participant.idl",
+  "default: 60"
+ ],
+ "mgex054-dg-currentop-active-filter": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/currentop_collector.go",
+  "bson.E{Key: \"active\", Value: true},"
+ ],
+ "mg80-dg-lockinfo-granted": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/commands/lock_info.idl",
+  "currently granted on the resource"
+ ],
+ "mg80-dg-lockinfo-array": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/commands/lock_info.cpp",
+  "lockManager->getLockInfoArray(lockToClientMap, false, lockManager, &lockInfoArr);"
+ ],
+ "mg80-dg-lockinfo-action": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/commands/lock_info.cpp",
+  "ActionType::serverStatus));"
+ ],
+ "mgex054-dg-collectors-list": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/exporter.go",
+  "if e.opts.EnableDBStats && limitsOk && requestOpts.EnableDBStats {"
+ ],
+ "mgex054-dg-collectors-list-2": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/exporter.go",
+  "if e.opts.EnableReplicasetConfig && nodeType != typeMongos && requestOpts.EnableReplicasetConfig {"
+ ],
+ "mg80-dg-rs-hb-message": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/topology_coordinator.cpp",
+  "bb.append(\"lastHeartbeatMessage\", it->getLastHeartbeatMsg());"
+ ],
+ "mg80-dg-rs-committed-optime": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/topology_coordinator.cpp",
+  "_lastCommittedOpTimeAndWallTime.opTime.append(\"lastCommittedOpTime\", &optimes);"
+ ],
+ "mg80-dg-rs-action": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/repl_set_get_status_cmd.cpp",
+  "return ActionSet{ActionType::replSetGetStatus};"
+ ],
+ "mgex054-dg-rs-cmd": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/replset_status_collector.go",
+  "cmd := bson.D{{Key: \"replSetGetStatus\", Value: \"1\"}}"
+ ],
+ "mgex054-dg-rs-string-skip": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/metrics.go",
+  "case primitive.A, primitive.ObjectID, primitive.Binary, string, []uint8, time.Time:"
+ ],
+ "mgex054-dg-rs-registry-cond": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/exporter.go",
+  "if e.opts.EnableReplicasetStatus && nodeType != typeMongos && requestOpts.EnableReplicasetStatus {"
+ ],
+ "mg80-dg-oplog-latest": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/replication_info.cpp",
+  "result.append(\"latestOptime\", replCoord->getMyLastAppliedOpTime().getTimestamp());"
+ ],
+ "mg80-dg-oplog-earliest": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/replication_info.cpp",
+  "result.append(\"earliestOptime\", earliestOplogTimestampFetch);"
+ ],
+ "mg80-dg-oplog-ftdc-flag": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/ftdc/ftdc_server.cpp",
+  "commandBuilder.append(\"oplog\", true);"
+ ],
+ "mg80-dg-oplog-maxsize": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/stats/storage_stats.cpp",
+  "result->appendNumber(\"maxSize\", collection->getCappedMaxSize() / scale);"
+ ],
+ "mgex054-dg-oplog-head-metric": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/v1_compatibility.go",
+  "\"mongodb_mongod_replset_oplog_head_timestamp\""
+ ],
+ "mgex054-dg-diag-get-diagnostic-data": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/diagnostic_data_collector.go",
+  "cmd := bson.D{{Key: \"getDiagnosticData\", Value: \"1\"}}"
+ ],
+ "mg80-dg-cmdline-parsed": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/commands/generic_servers.cpp",
+  "reply.setParsed(serverGlobalParams.parsedOpts);"
+ ],
+ "mg80-dg-wt-cachesize-opt": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_global_options.idl",
+  "\"storage.wiredTiger.engineConfig.cacheSizeGB\":"
+ ],
+ "mg80-dg-wt-configstring-opt": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_global_options.idl",
+  "\"storage.wiredTiger.engineConfig.configString\":"
+ ],
+ "mgex054-dg-cmdline-security-only": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/diagnostic_data_collector.go",
+  "if nodeType == typeMongos {"
+ ],
+ "mg80-dg-collstats-queryexec": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/pipeline/document_source_coll_stats.cpp",
+  "if (spec.getQueryExecStats()) {"
+ ],
+ "mg80-dg-collscan-counters": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/pipeline/process_interface/common_mongod_process_interface.cpp",
+  "<< BSON(\"total\" << static_cast<long long>(collectionScanStats.collectionScans)"
+ ],
+ "mg80-dg-collstats-storage": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/pipeline/document_source_coll_stats.cpp",
+  "BSONObjBuilder storageBuilder(builder.subobjStart(\"storageStats\"));"
+ ],
+ "mgex054-dg-collstats-pipeline": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/collstats_collector.go",
+  "\"storageStats\": bson.M{\"scale\": 1},"
+ ],
+ "mgex054-dg-collstats-registry-cond": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/exporter.go",
+  "if (len(e.opts.CollStatsNamespaces) > 0"
+ ],
+ "mg80-dg-indexstats-accesses": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/pipeline/process_interface/common_mongod_process_interface.cpp",
+  "doc[\"accesses\"][\"ops\"] = Value(stats->accesses.loadRelaxed());"
+ ],
+ "mg80-dg-indexstats-building": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/pipeline/process_interface/common_mongod_process_interface.cpp",
+  "doc[\"building\"] = Value(true);"
+ ],
+ "mgex054-dg-indexstats-pipeline": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/indexstats_collector.go",
+  "{Key: \"$indexStats\", Value: bson.M{}},"
+ ],
+ "mgex054-dg-indexstats-ops": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/indexstats_collector.go",
+  "if val := walkTo(m, []string{\"accesses\", \"ops\"}); val != nil {"
+ ],
+ "mgex054-dg-indexstats-registry-cond": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/exporter.go",
+  "if (len(e.opts.IndexStatsCollections) > 0"
+ ],
+ "mg80-dg-slowlog-wc-storage": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "pAttrs->add(\"flowControl\", flowControlObj);"
+ ],
+ "mg80-dg-slowlog-write-conflicts": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "OPDEBUG_TOATTR_HELP_ATOMIC(\"writeConflicts\", additiveMetrics.writeConflicts);"
+ ],
+ "mg80-dg-slowlog-ns-command": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "curCommand->snipForLogging(&cmdToLog);"
+ ],
+ "mg80-dg-wt-stats-cache-wait": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_stats.cpp",
+  "appendIfNonZero(\"cache\", cache_time, &waitingSection);"
+ ],
+ "mg80-dg-profile-level-2": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "if (_dbprofile >= 2)"
+ ],
+ "mg80-dg-profile-build": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/introspect.cpp",
+  "CurOp::get(opCtx)->debug().append("
+ ],
+ "mg80-dg-profile-docs-examined": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "OPDEBUG_APPEND_OPTIONAL(b, \"docsExamined\", additiveMetrics.docsExamined);"
+ ],
+ "mg80-dg-profile-fields": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop.cpp",
+  "b.append(\"errMsg\", errInfo.reason());"
+ ],
+ "mg80-dg-profile-auto-disable": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/introspect.cpp",
+  "\"The profiler in this db has been automatically disabled due to server load. This tool is \""
+ ],
+ "mgex054-dg-profile-count": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/profile_status_collector.go",
+  "res, err := client.Database(db).Collection(\"system.profile\").CountDocuments(d.ctx, cmd)"
+ ],
+ "mg80-dg-getlog-help": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/commands/generic_servers.cpp",
+  "return \"{ getLog : '*' }  OR { getLog : 'global' }\";"
+ ],
+ "mg80-dg-ramlog-max-lines": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/logv2/ramlog.h",
+  "static constexpr size_t kMaxLines = 1024;"
+ ],
+ "mg80-dg-log-cannot-see-majority": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/topology_coordinator.cpp",
+  "LOGV2(21809, \"Can't see a majority of the set, relinquishing primary\");"
+ ],
+ "mg80-dg-log-election-succeeded": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/repl/replication_coordinator_impl_elect_v1.cpp",
+  "\"Election succeeded, assuming primary role\","
+ ],
+ "mg80-dg-ftdc-server-status-opts": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/ftdc/ftdc_server.cpp",
+  "commandBuilder.append(\"lockContentionMetrics\", BSON(\"listAll\" << 0));"
+ ],
+ "mg80-dg-ftdc-repl-collector": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/ftdc/ftdc_mongod.cpp",
+  "\"replSetGetStatus\", \"replSetGetStatus\", DatabaseName::kEmpty, replSetGetStatusObj),"
+ ],
+ "mg80-dg-ftdc-trim-message": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/ftdc/file_manager.cpp",
+  "\"Cleaning file over full-time diagnostic data capture quota\","
+ ],
+ "mg80-dg-qs-feature-flag-reg": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/pipeline/document_source_query_stats.cpp",
+  "REGISTER_DOCUMENT_SOURCE_WITH_FEATURE_FLAG(queryStats,"
+ ],
+ "mg80-dg-qs-rate-limit-default": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/query_knobs.idl",
+  "default: 0",
+  5
+ ],
+ "mg80-dg-qs-keys-examined": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/query_stats/query_stats_entry.cpp",
+  "keysExamined.appendTo(builder, \"keysExamined\");"
+ ],
+ "pt372-dg-digest-reads-profile": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "src/go/pt-mongodb-query-digest/main.go",
+  "cursor, err := client.Database(opts.Database).Collection(\"system.profile\").Find(ctx, primitive.M{})"
+ ],
+ "pt372-dg-digest-database-required": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "src/go/pt-mongodb-query-digest/main.go",
+  "log.Errorln(\"must indicate a database to profile with the --database parameter\")"
+ ],
+ "pt372-dg-digest-profiler-off": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "src/go/pt-mongodb-query-digest/main.go",
+  "\"Profiler is disabled for the %q database but there are %d documents in the system.profile collection.\\n\","
+ ],
+ "pt372-dg-digest-namespace": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "src/go/pt-mongodb-query-digest/main.go",
+  "# Namespace           {{.Namespace}}"
+ ],
+ "p3-rb-trunc-segrange": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/head.go",
+  "\"get segment range: %w\""
+ ],
+ "p251-rb-trunc-segrange": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/head.go",
+  "\"get segment range: %w\""
+ ],
+ "p3-rb-trunc-nextseg": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/head.go",
+  "\"next segment: %w\""
+ ],
+ "p251-rb-trunc-nextseg": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/head.go",
+  "\"next segment: %w\""
+ ],
+ "p3-rb-trunc-defer": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "WAL truncation in Compact defer"
+ ],
+ "p251-rb-trunc-defer": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "WAL truncation in Compact defer"
+ ],
+ "p3-rb-checkpoint-read-segments": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/checkpoint.go",
+  "\"read segments: %w\""
+ ],
+ "p251-rb-checkpoint-read-segments": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/checkpoint.go",
+  "\"read segments: %w\""
+ ],
+ "p3-rb-overlap-warn": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "\"Overlapping blocks found during reloadBlocks\""
+ ],
+ "p251-rb-overlap-warn": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"Overlapping blocks found during reloadBlocks\""
+ ],
+ "p3-rb-sort-newest": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "// Sort the blocks by time - newest to oldest"
+ ],
+ "p251-rb-sort-newest": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "// Sort the blocks by time - newest to oldest"
+ ],
+ "p3-rb-open-wbl-warn": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "\"Encountered WBL read error, attempting repair\""
+ ],
+ "p251-rb-open-wbl-warn": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"Encountered WBL read error, attempting repair\""
+ ],
+ "p3-rb-repair-offset": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/wlog.go",
+  "r.Offset() >= cerr.Offset"
+ ],
+ "p251-rb-repair-offset": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/wlog.go",
+  "r.Offset() >= cerr.Offset"
+ ],
+ "p3-rb-reader-validate": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/wlog/reader.go",
+  "validateRecord(r.curRecTyp, i)"
+ ],
+ "p251-rb-reader-validate": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/wlog/reader.go",
+  "validateRecord(r.curRecTyp, i)"
+ ],
+ "p3-rb-retention-15d": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "defaultRetentionString   = \"15d\""
+ ],
+ "p251-rb-retention-15d": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "cmd/prometheus/main.go",
+  "defaultRetentionString   = \"15d\""
+ ],
+ "p3-rb-retention-metric-name": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "\"prometheus_tsdb_retention_limit_seconds\""
+ ],
+ "p251-rb-retention-metric-name": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "\"prometheus_tsdb_retention_limit_seconds\""
+ ],
+ "p3-rb-minblock-flag": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "Hidden().Default(\"2h\").SetValue(&cfg.tsdb.MinBlockDuration)"
+ ],
+ "p251-rb-minblock-flag": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "cmd/prometheus/main.go",
+  "Hidden().Default(\"2h\").SetValue(&cfg.tsdb.MinBlockDuration)"
+ ],
+ "p3-rb-maxblock-flag": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "SetValue(&cfg.tsdb.MaxBlockDuration)"
+ ],
+ "p251-rb-maxblock-flag": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "cmd/prometheus/main.go",
+  "SetValue(&cfg.tsdb.MaxBlockDuration)"
+ ],
+ "p3-rb-reloads-failed": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "db.metrics.reloadsFailed.Inc()"
+ ],
+ "p251-rb-reloads-failed": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "db.metrics.reloadsFailed.Inc()"
+ ],
+ "p3-rb-reloadblocks-nohead": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "reloads blocks without touching head"
+ ],
+ "p251-rb-reloadblocks-nohead": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "reloads blocks without touching head"
+ ],
+ "p3-rb-retention-from-config": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "cmd/prometheus/main.go",
+  "cfg.tsdb.RetentionDuration = cfgFile.StorageConfig.TSDBConfig.Retention.Time"
+ ],
+ "vk91-dg-commandlog-entry-fields": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/commandlog.c",
+  "addReplyArrayLen(c, 6);"
+ ],
+ "vk91-dg-commandlog-help-types": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/commandlog.c",
+  "or size in bytes for type of large-reply"
+ ],
+ "vk91-dg-commandlog-truncate": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/commandlog.c",
+  "if (ceargc > COMMANDLOG_ENTRY_MAX_ARGC) ceargc = COMMANDLOG_ENTRY_MAX_ARGC;"
+ ],
+ "rdex197-dg-slowlog-get": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/slowlog.go",
+  "doRedisCmd(c, \"SLOWLOG\", \"GET\", \"1\")"
+ ],
+ "rdex197-dg-commandlog-len": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/commandlog.go",
+  "doRedisCmd(c, \"COMMANDLOG\", \"LEN\", t.logType)"
+ ],
+ "rdex197-dg-collectors-list-2": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "e.extractSlowLogMetrics(ch, c)"
+ ],
+ "vk91-dg-latency-ts-len": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.h",
+  "LATENCY_TS_LEN 160"
+ ],
+ "vk91-dg-latency-ring": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.c",
+  "if (ts->idx == LATENCY_TS_LEN) ts->idx = 0;"
+ ],
+ "vk91-dg-latency-add-macro": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.h",
+  "if (server.latency_monitor_threshold && (var) >= server.latency_monitor_threshold * 1000)"
+ ],
+ "vk91-dg-latency-command-event": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "char *latency_event = (real_cmd->flags & CMD_FAST) ? \"fast-command\" : \"command\";"
+ ],
+ "vk91-dg-latency-aof-active-child": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/aof.c",
+  "latencyAddSampleIfNeeded(\"aof-write-active-child\", latency);"
+ ],
+ "rdex197-dg-latency-spike": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/latency.go",
+  "latency_spike_duration_seconds"
+ ],
+ "vk91-dg-log-bgsave-error": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/rdb.c",
+  "serverLog(LL_WARNING, \"Background saving error\");"
+ ],
+ "vk91-dg-log-rdb-open": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/rdb.c",
+  "\"Failed opening the temp RDB file %s (in server root dir %s) \""
+ ],
+ "vk91-dg-log-aof-fsync-slow": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/aof.c",
+  "serverLog(LL_NOTICE, \"Asynchronous AOF fsync is taking too long (disk is busy?). Writing the AOF buffer \""
+ ],
+ "vk91-dg-log-aof-write-error": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/aof.c",
+  "serverLog(LL_WARNING, \"Error writing to the AOF file: %s\", strerror(errno));"
+ ],
+ "vk91-dg-log-fork-cow": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/childinfo.c",
+  "\"Fork CoW for %s: current %zu MB, peak %zu MB, average %llu MB\", pname, cow >> 20, peak_cow >> 20,"
+ ],
+ "vk91-dg-log-level-filter": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "if (level < server.verbosity) return;"
+ ],
+ "vk91-dg-log-primary-lost": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/networking.c",
+  "serverLog(LL_NOTICE, \"Connection with primary lost.\");"
+ ],
+ "vk91-dg-log-primary-timeout": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "serverLog(LL_WARNING, \"PRIMARY timeout: no data nor PING received...\");"
+ ],
+ "vk91-dg-log-psync-no-backlog-range": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "\"and I can only reply with the range [%lld, %lld]).\""
+ ],
+ "vk91-dg-log-full-resync-from-primary": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/replication.c",
+  "serverLog(LL_NOTICE, \"Full resync from primary: %s:%lld\", server.primary_replid,"
+ ],
+ "vk91-dg-info-sync-counters": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "\"sync_full:%lld\\r\\n\""
+ ],
+ "vk91-dg-log-obuf-async": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/networking.c",
+  "serverLog(LL_WARNING, \"Client %s scheduled to be closed ASAP for overcoming of output buffer limits.\",",
+  2
+ ],
+ "vk91-dg-obuf-limit-defaults": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/config.c",
+  "{1024 * 1024 * 256, 1024 * 1024 * 64, 60}, /* replica */"
+ ],
+ "vk91-dg-obuf-limits-struct": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.h",
+  "time_t soft_limit_seconds;"
+ ],
+ "vk91-dg-obuf-check-limits": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/networking.c",
+  "if (class == CLIENT_TYPE_REPLICA && soft_limit_bytes && (long long)soft_limit_bytes < server.repl_backlog_size)"
+ ],
+ "vk91-dg-info-obuf-disconnections": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "\"client_output_buffer_limit_disconnections:%lld\\r\\n\""
+ ],
+ "vk91-dg-log-sentinel-event-write": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "if (level >= server.verbosity) serverLog(level, \"%s %s\", type, msg);"
+ ],
+ "vk91-dg-log-sentinel-tilt-enter": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "sentinelEvent(LL_WARNING, \"+tilt\", NULL, \"#tilt mode entered\");"
+ ],
+ "vk91-dg-log-sentinel-tilt-exit": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "sentinelEvent(LL_WARNING, \"-tilt\", NULL, \"#tilt mode exited\");"
+ ],
+ "vk91-dg-sentinel-tilt-trigger-default": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "static mstime_t sentinel_tilt_trigger = 2000;"
+ ],
+ "vk91-dg-log-sentinel-switch-master": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "sentinelEvent(LL_WARNING, \"+switch-master\", primary, \"%s %s %d %s %d\", primary->name,",
+  2
+ ],
+ "vk91-dg-loglevel-default": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/config.c",
+  "\"loglevel\""
+ ],
+ "vk91-dg-client-info-fields": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/networking.c",
+  "\" tot-net-in=%U\", client->net_input_bytes,"
+ ],
+ "vk91-dg-client-info-flags-replica": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/networking.c",
+  "if (client->flag.replica) {"
+ ],
+ "rdex197-dg-client-list-fields": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/clients.go",
+  "case \"tot-mem\":"
+ ],
+ "rdex197-dg-clients-switch": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/clients.go",
+  "switch vPart[0] {"
+ ],
+ "rdex197-dg-export-client-list-default": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "main.go",
+  "\"export-client-list\""
+ ],
+ "vk91-dg-info-current-fork-perc": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "\"current_fork_perc:%.2f\\r\\n\", fork_perc,"
+ ],
+ "vk91-dg-info-total-forks": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "\"total_forks:%lld\\r\\n\", server.stat_total_forks,"
+ ],
+ "vk91-dg-info-aof-delayed-fsync": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "\"aof_delayed_fsync:%lu\\r\\n\", server.aof_delayed_fsync));"
+ ],
+ "rdex197-dg-info-gauge-map": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "metricMapGauges: map[string]string{"
+ ],
+ "rdex197-dg-map-persistence-stats": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "\"aof_delayed_fsync\":"
+ ],
+ "rdex197-dg-info-all": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "infoAll, err := redis.String(doRedisCmd(c, \"INFO\", \"ALL\"))"
+ ],
+ "vk91-dg-info-link-down-since": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "info = sdscatprintf(info, \"master_link_down_since_seconds:%jd\\r\\n\","
+ ],
+ "vk91-dg-info-slave-line-lag": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "if (replica->repl_data->repl_state == REPLICA_STATE_ONLINE) lag = time(NULL) - replica->repl_data->repl_ack_time;"
+ ],
+ "rdex197-dg-map-replication": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "// # Replication"
+ ],
+ "rdex197-dg-collectors-list": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "doRedisCmd(c, \"CLUSTER\", \"INFO\")"
+ ],
+ "vk91-dg-sentinel-info-tilt-fields": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "\"sentinel_tilt_since_seconds:%jd\\r\\n\""
+ ],
+ "vk91-dg-sentinel-tilt-no-act": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "/* We don't proceed with the acting half if we are in TILT mode."
+ ],
+ "vk91-dg-sentinel-master-flags": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/sentinel.c",
+  "if (ri->flags & SRI_FAILOVER_IN_PROGRESS) flags = sdscat(flags, \"failover_in_progress,\");"
+ ],
+ "rdex197-dg-sentinel-info-fields": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/sentinels.go",
+  "\"sentinel_tilt\","
+ ],
+ "rdex197-dg-sentinel-commands": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/sentinels.go",
+  "doRedisCmd(c, \"SENTINEL\", \"SLAVES\""
+ ],
+ "vk81-dg-sentinel-info-tilt-since": [
+  "valkey-io/valkey",
+  "8.1.4",
+  "src/sentinel.c",
+  "\"sentinel_tilt_since_seconds:%jd\\r\\n\""
+ ],
+ "vk91-dg-evict-replica-ignore": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/evict.c",
+  "if (server.primary_host && server.repl_replica_ignore_maxmemory) return 0;"
+ ],
+ "rdex197-dg-config-key-value": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "e.registerConstMetricGauge(ch, \"config_key_value\", 1.0, strKey, strVal)"
+ ],
+ "rdex197-dg-include-config-default": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "main.go",
+  "\"include-config-metrics\""
+ ],
+ "rdex197-dg-config-get-call": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/exporter.go",
+  "doRedisCmd(c, e.options.ConfigCommandName, \"GET\", \"*\")"
+ ],
+ "vk91-dg-ttl-minus-one": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/expire.c",
+  "/* The key exists. Return -1 if it has no expire, or the actual"
+ ],
+ "vk91-dg-info-keyspace-expires": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "info = sdscatprintf(info, \"db%d:keys=%lld,expires=%lld,avg_ttl=%lld,keys_with_volatile_items=%lld\\r\\n\", j, keys, vkeys,"
+ ],
+ "vk91-dg-scan-complexity": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/commands/scan.json",
+  "\"complexity\""
+ ],
+ "rdex197-dg-db-keys-expiring": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/info.go",
+  "{fields: []string{\"expires\"}, name: \"db_keys_expiring\", scale: 1, required: true},"
+ ],
+ "vk91-dg-latency-doctor-early-return": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.c",
+  "if (dictSize(server.latency_events) == 0 && server.latency_monitor_threshold == 0) {"
+ ],
+ "vk91-dg-latency-doctor-fork-rate": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.c",
+  "report = sdscatprintf(report, \" Fork rate is %.2f GB/sec (%s).\", server.stat_fork_rate, fork_quality);"
+ ],
+ "vk91-dg-latency-doctor-active-child": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.c",
+  "if (!strcasecmp(event, \"aof-write-active-child\")) {"
+ ],
+ "vk91-dg-latency-doctor-thp-check": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/latency.c",
+  "if (THPGetAnonHugePagesSize() > 0) {"
+ ],
+ "vk91-dg-memory-doctor-empty": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/object.c",
+  "if (mh->total_allocated < (1024 * 1024 * 5)) {"
+ ],
+ "vk91-dg-memory-doctor-frag": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/object.c",
+  "if (mh->total_frag > 1.4 && mh->total_frag_bytes > 10 << 20) {"
+ ],
+ "vk91-dg-memory-doctor-replica-buf": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/object.c",
+  "if (num_replicas > 0 && mh->clients_replicas > (1024 * 1024 * 10)) {"
+ ],
+ "vk91-dg-memory-doctor-replica-text": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/object.c",
+  "\"each replica (on average). This likely means that there is some replica instance that is \""
+ ],
+ "vk91-dg-syscheck-overcommit-msg": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/syscheck.c",
+  "sdsnew(\"Memory overcommit must be enabled! Without it, a background save or replication may fail under low \""
+ ],
+ "vk91-dg-syscheck-thp-msg": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/syscheck.c",
+  "\"You have Transparent Huge Pages (THP) support enabled in your kernel. \""
+ ],
+ "vk91-dg-syscheck-checks-table": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/syscheck.c",
+  "{.name = \"overcommit\", .check_fn = checkOvercommit},"
+ ],
+ "vk91-dg-server-check-system-flag": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "if (strcmp(argv[1], \"--check-system\") == 0) {"
+ ],
+ "vk91-dg-server-startup-warning": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "if (checkOvercommit(&err_msg) < 0) {"
+ ],
+ "vk91-dg-server-thp-disable": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/server.c",
+  "if (THPDisable() == 0) {"
+ ],
+ "vk91-dg-function-stats-allow-busy": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/commands/function-stats.json",
+  "\"ALLOW_BUSY\""
+ ],
+ "vk91-dg-cluster-node-flags-table": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/cluster_legacy.c",
+  "{CLUSTER_NODE_PFAIL, \"fail?,\"},"
+ ],
+ "vk91-dg-cluster-node-link-state": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/cluster_legacy.c",
+  "? \"connected\" : \"disconnected\");"
+ ],
+ "vk91-dg-cluster-links-fields": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/cluster_legacy.c",
+  "addReplyBulkCString(c, \"send-buffer-used\");"
+ ],
+ "vk91-dg-cluster-info-fields": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/cluster_legacy.c",
+  "\"cluster_nodes_pfail:%i\\r\\n\""
+ ],
+ "rdex197-dg-cluster-nodes-discover": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/http.go",
+  "nodes, err := e.getClusterNodes(c)"
+ ],
+ "vk91-dg-cli-latency-usage": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "\"  --latency          Enter a special mode continuously sampling latency.\\n\""
+ ],
+ "vk91-dg-cli-latency-history-range": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "\" -- %.2f seconds range\\n\""
+ ],
+ "vk91-dg-cli-latency-dist-ping": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "latency = ustime() - start;"
+ ],
+ "vk91-dg-cli-bigkeys-usage": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "\"  --bigkeys          Sample keys looking for keys with many elements (complexity).\\n\""
+ ],
+ "vk91-dg-cli-bigkeys-scan-note": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "printf(\"# per 100 SCAN commands (not usually needed).\\n\\n\");"
+ ],
+ "rdex197-dg-kg-out": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/key_groups.go",
+  "\"key_group_count\","
+ ],
+ "rdex197-dg-kg-lua": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/key_groups.go",
+  "redis.pcall(\"MEMORY\", \"USAGE\", key)"
+ ],
+ "rdex197-dg-keys-scan": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "exporter/keys.go",
+  "arr, err := redis.Values(doRedisCmd(c, \"SCAN\", args...))"
+ ],
+ "rdex197-dg-check-keys-flags": [
+  "oliver006/redis_exporter",
+  "v1.97.0",
+  "main.go",
+  "flag.String(\"check-key-groups\""
+ ],
+ "vk91-dg-cli-hotkeys-usage": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "\"  --hotkeys          Sample keys looking for hot keys.\\n\""
+ ],
+ "vk91-dg-cli-hotkeys-count-default": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "#define HOTKEYS_COUNT 16"
+ ],
+ "vk91-dg-cli-hotkeys-object-freq": [
+  "valkey-io/valkey",
+  "9.1.3",
+  "src/valkey-cli.c",
+  "const char *argv[] = {\"OBJECT\", \"FREQ\", keys->element[i]->str};"
+ ],
+ "vk81-dg-cli-hotkeys-usage": [
+  "valkey-io/valkey",
+  "8.1.4",
+  "src/valkey-cli.c",
+  "\"  --hotkeys          Sample keys looking for hot keys.\\n\""
+ ],
+ "p3-rb-reloads-failed-name": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "tsdb/db.go",
+  "Name: \"prometheus_tsdb_reloads_failures_total\""
+ ],
+ "p251-rb-reloads-failed-name": [
+  "prometheus/prometheus",
+  "v2.51.2",
+  "tsdb/db.go",
+  "Name: \"prometheus_tsdb_reloads_failures_total\""
+ ],
+ "p3-rb-retention-yaml": [
+  "prometheus/prometheus",
+  "v3.13.5",
+  "config/config.go",
+  "Retention *TSDBRetentionConfig `yaml:\"retention,omitempty\"`"
  ]
 }

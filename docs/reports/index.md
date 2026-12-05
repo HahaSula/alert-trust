@@ -10,5 +10,6 @@
 | [VictoriaMetrics Rule 信任邊際](victoriametrics-trust.md) | VM／VL single 與 cluster 的 26 個故障情境、延遲矩陣、log rule 視窗、假 resolved、meta 規則、operator 注意事項、參數附錄 | VM v1.155.0、VL v1.53.0 |
 | [Alertmanager 監控指南](alertmanager.md) | 通知失敗計數、email 假成功、`group_interval` 對告警視窗的影響、告警規則、0.27–0.34.2 版本 survey 與升級 | 0.27.0–0.34.2 |
 | [Alert Pending 抖動分析](pending-jitter.md) | 慢 scrape 讓 pending 反覆重置的機制、參數關係、rate 與 irate、通知送出路徑、rule group 執行模型、修正的資源影響 | 2.51.2、2.55.1、3.15.1 |
+| [Prometheus Retention 阻塞分析](retention-blocking.md) | WAL 半筆寫入到 retention 停住的連鎖、啟動時 WAL 修復 log 的讀法、要查的 log、判斷表沒有列的三種情況、處置、上游修正狀態 | 2.51.2、3.13.5（上游狀態另查到 3.17.0-rc.0） |
 
 Prometheus 部分的實驗腳本、原始結果與 `EVIDENCE.md` 在 [`lab/prometheus/`](https://github.com/HahaSula/alert-trust/tree/main/lab/prometheus)（從前身 repo prometheus-selfcheck-skills 搬來）；VictoriaMetrics、Alertmanager、資料庫與 pending 抖動的實驗在 `lab/` 的其他子目錄。

@@ -34,6 +34,7 @@ import catalog as C  # noqa: E402
 import check_metric_sources as MS  # noqa: E402
 import fit_contracts as FC  # noqa: E402
 import inventory_use as IU  # noqa: E402
+import rulefile as RF  # noqa: E402
 
 REWRITTEN = "依結構改寫，非原文"
 REPLACE_BEFORE = "上線前要換"
@@ -51,6 +52,20 @@ def _load(p: str | None) -> dict:
         return yaml.safe_load(_read(p)) or {}
     except yaml.YAMLError:
         return {}
+
+
+def _rule_docs(paths: list[str]) -> list[dict]:
+    """Rule documents of the user's rule files (rulefile.load: plain files, PrometheusRule / VMRule, *List,
+    multi-document YAML, ConfigMap). A missing file or one that does not parse gives none, as before."""
+    out = []
+    for p in paths:
+        if not p or not os.path.exists(p):
+            continue
+        try:
+            out += RF.load([p], strict=False)[0]
+        except yaml.YAMLError:
+            continue
+    return out
 
 
 # ---------- placeholders ----------
@@ -175,7 +190,7 @@ def new_rules(orig_docs: list[dict], new_paths: list[str], tests: list[str], ref
     tested = _tests(tests)
     out = []
     for p, text in texts.items():
-        for name in _rule_names([_load(p)]):
+        for name in _rule_names(_rule_docs([p])):
             if name in old:
                 continue
             t = tested.get(name) or {}
@@ -208,8 +223,8 @@ def new_rule_text(e: dict) -> str:
 
 def check(rules: list[str], config: str | None = None, alertmanager: str | None = None, original: list[str] | None = None,
           original_config: str | None = None, tests: list[str] | None = None) -> dict:
-    new_docs = [_load(p) for p in rules]
-    orig_docs = [_load(p) for p in original or []]
+    new_docs = _rule_docs(rules)
+    orig_docs = _rule_docs(original or [])
     out = {"placeholders": placeholders([*rules, config, alertmanager, *(tests or [])]),
            "intervals": [], "new_rules": []}
     if original or original_config:

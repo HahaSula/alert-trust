@@ -571,3 +571,5 @@ postgres_exporter v0.20.1。「預設」指沒有加 `--collector.<name>` 或 `-
 自訂查詢（query-exporter 5.2.2）的腳本與輸出在 [lab/targets/postgres/custom-queries](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/postgres/custom-queries)：`run.sh` 約 6 分鐘，摘要 `results/summary.txt`。[^pg-q-exp][^pg-q-exp-raw]
 
 九個面向補洞（archive 新鮮度、`archive_mode`、資料庫大小、session 錯誤計數）的腳本與輸出在 [lab/targets/postgres/aspects](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/postgres/aspects)：`run.sh` 約 3 分鐘，摘要 `results/summary.txt`。Patroni、pgBackRest、node_exporter 的部分沒有實驗，只讀原始碼。[^pg-asp-exp][^pg-asp-exp-raw]
+
+告警之後怎麼確認成因的腳本與輸出在 [lab/targets/postgres/diag](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/postgres/diag)：PostgreSQL 17.11 上誰擋誰、暫存檔、慢語句、vacuum 被擋、checkpoint 的原因、backend 被殺，各種 log 參數的預設值，以及 pgbadger v13.4 離線讀 log 能整理出什麼（不開 host port）。`run.sh` 約 2 分鐘，結果檔 `results/run-20261205.md`。[^exp-pg-diag]

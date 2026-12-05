@@ -1,0 +1,153 @@
+# 診斷方法的輕量實驗（lab/targets/mongodb/diag）：告警響了之後，在 MongoDB 上查不查得出成因。
+# 一次執行：MongoDB 8.0.34 三台組成 replica set（每台 wiredTigerCacheSizeGB 0.25；m1 加 enableTestCommands；m3 加 --wiredTigerEngineConfigString cache_size=200M）、percona-toolkit 3.7.2 的 pt-mongodb-query-digest。
+# 每個假設的字串都取自 results/run-20261205.md 的同名小節（D0～D11）。opid、連線編號、時間、耗時的毫秒數會隨執行變動，不寫進假設。
+refs:
+  exp-mongodb-diag:
+    kind: experiment
+    title: "MongoDB 8.0.34 診斷方法實驗：lockInfo 與 $currentOp 的鎖欄位、slow query log、database profiler、閒置交易與 transactionLifetimeLimitSeconds、FTDC、getCmdLineOpts、$indexStats／$collStats、$queryStats、replSetGetStatus 與 oplog、getLog 與失去多數時的退位、pt-mongodb-query-digest 3.7.2"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mongodb/diag/results/run-20261205.md"
+    hypotheses:
+      - id: d0-mongodb-defaults
+        claim: "MongoDB 8.0.34 官方映像啟動後沒有改設定時：diagnosticDataCollectionEnabled true、diagnosticDataCollectionPeriodMillis 1000、diagnosticDataCollectionDirectorySizeMB 250、diagnosticDataCollectionFileSizeMB 10、transactionLifetimeLimitSeconds 60、featureFlagQueryStats 的 value true、internalQueryStatsRateLimit 0、internalQueryStatsSampleRate 0；profiler 的 level 是 0、slowms 100、sampleRate 1（profile -1 的回應）；slowms 與 slowOpSampleRate 不是 getParameter 查得到的參數"
+        versions: ["MongoDB 8.0.34"]
+        method: "D0（m2，只加 --replSet 與 --wiredTigerCacheSizeGB 0.25）：逐一 getParameter，再對 app 庫送 profile: -1"
+        expect:
+          appear: ["diagnosticDataCollectionEnabled = true", "diagnosticDataCollectionPeriodMillis = 1000", "diagnosticDataCollectionDirectorySizeMB = 250", "diagnosticDataCollectionFileSizeMB = 10", "transactionLifetimeLimitSeconds = 60", "featureFlagQueryStats = {\"value\":true", "internalQueryStatsRateLimit = 0", "internalQueryStatsSampleRate = 0", "profile -1（app）：was 0, slowms 100, sampleRate 1", "slowms：錯誤 InvalidOptions：no option found to get"]
+        result: pass
+        limits: "只看 docker 官方映像 mongo:8.0.34 的 replica set member；設定檔與套件安裝的預設沒有試"
+      - id: d1-lockinfo-holder-and-pending
+        claim: "sleep 指令帶 lock: \"w\" 拿著 global 寫鎖時，lockInfo 的 Global 資源 granted 裡有 mode X 的一筆，clientInfo 有 desc、connectionId、client、opid，opid 與 $currentOp 裡那個 sleep 操作相同；同一個資源的 pending 列出等待者（含使用者連線與 JournalFlusher、ftdc 等內部執行緒），每筆有 mode"
+        versions: ["MongoDB 8.0.34"]
+        method: "D1（m1，enableTestCommands=1）：背景送 sleep（secs 8、lock w），1 秒後另一條連線 insert，2 秒後查 lockInfo 與 $currentOp，比對 opid"
+        expect:
+          appear: ["granted [X connN(=holder)]", "granted 每筆的 key：mode, enqueueAtFront, compatibleFirst, debugInfo, clientInfo", "clientInfo 的 key（使用者連線）：desc, connectionId, client, opid", "IX JournalFlusher", "IS ftdc"]
+        result: pass
+        limits: "只試 global 寫鎖（enableTestCommands 的 sleep 指令），沒有試 collection 或 database 層級的鎖；pending 的順序與數量會隨執行變動"
+      - id: d1-currentop-lock-fields
+        claim: "等 global 鎖的 insert 在 $currentOp 裡 waitingForLock true、locks 是 {\"ReplicationStateTransition\":\"w\",\"Global\":\"w\"}，lockStats.Global 有 acquireWaitCount 與 timeAcquiringMicros（等待中就大於 0）；持鎖的 sleep 是 waitingForLock false、locks 的 Global 是 W；currentOp 指令加 waitingForLock: true 只列出等待者；兩者都有 secs_running"
+        versions: ["MongoDB 8.0.34"]
+        method: "D1（m1）：等待中查 $currentOp（預設參數），以 comment 區分持有者與等待者；timeAcquiringMicros 只記是否大於 0"
+        expect:
+          appear: ["[lock_waiter] op insert, ns app.items, active true, waitingForLock true", "locks {\"ReplicationStateTransition\":\"w\",\"Global\":\"w\"}", "\"Global\":{\"acquireCount\":{\"w\":1},\"acquireWaitCount\":{\"w\":1},\"timeAcquiringMicros\":{\"w\":\"N>0\"}}", "[lock_holder] op command, ns admin.$cmd, active true, waitingForLock false", "\"Global\":\"W\"", "key 裡有 secs_running：true", "currentOp 指令加 waitingForLock: true 的筆數中，comment 是 lock_waiter 的：1"]
+        result: pass
+        limits: "timeAcquiringMicros 是等待中查到的累計值，沒有比對它和實際等待時間；只有一個等待者"
+      - id: d1-slowlog-lock-wait-fields
+        claim: "slowms 0 時，等過 global 鎖的 insert 的 Slow query 行裡 locks.Global 有 acquireWaitCount 與 timeAcquiringMicros，同一行有 writeConcern（implicitDefault）、workingMillis 與 durationMillis"
+        versions: ["MongoDB 8.0.34"]
+        method: "D1（m1）：先用 profile 指令把 slowms 設成 0，再做一次 5 秒的 sleep（lock w）與等鎖的 insert，取這段 log 裡 comment 是 lock_waiter_s0 的 Slow query 行"
+        expect:
+          appear: ["[lock_waiter_s0] Slow query 行數 1", "\"Global\":{\"acquireCount\":{\"w\":1},\"acquireWaitCount\":{\"w\":1},\"timeAcquiringMicros\":{\"w\":N}}", "queues, workingMillis, durationMillis"]
+        result: pass
+        limits: "slowms 是預設 100 時，等鎖約 6 秒的 insert 有沒有寫 Slow query 行，多次執行結果不一致（原因沒有查）；workingMillis 是否扣掉等鎖時間也不一致，沒有寫成結論"
+      - id: d2-slowlog-fields-and-write-concern
+        claim: "預設 slowms 100 時，5000 筆的 collection scan 沒有寫 Slow query 行，sleep 150 毫秒的 $where 查詢有；查詢的行有 ns、planSummary、keysExamined、docsExamined、nreturned、locks、storage；slowms 0 時 COLLSCAN 的行是 keysExamined 0、docsExamined 5002、nreturned 10。不指定 write concern 的 insert 的行有 writeConcern {\"w\":\"majority\",\"wtimeout\":0,\"provenance\":\"implicitDefault\"} 與 waitForWriteConcernDurationMillis，w:1 的 insert 沒有 waitForWriteConcernDurationMillis；log 裡的 key 是 waitForWriteConcernDurationMillis，沒有 waitForWriteConcernDuration"
+        versions: ["MongoDB 8.0.34"]
+        method: "D2（m1）：預設 slowms 下做一次 collection scan 與一次 $where sleep(150)（_id 條件只評估 1 筆）；用 profile 指令把 slowms 設成 0，再做 collection scan 與三種 write concern 的 insert；host 上用 python 解析 JSON log"
+        expect:
+          appear: ["[scan_default] Slow query 行數 0", "planSummary: \"IXSCAN { _id: 1 }\"", "planSummary: \"COLLSCAN\"", "docsExamined: 5002", "nreturned: 10", "writeConcern: {\"w\":\"majority\",\"wtimeout\":0,\"provenance\":\"implicitDefault\"}", "writeConcern: {\"w\":1,\"wtimeout\":0,\"provenance\":\"clientSupplied\"}", "waitForWriteConcernDuration: （沒有這個 key）", "這段 log 裡含 waitForWriteConcernDuration 的行數：2"]
+        result: pass
+        limits: "docsExamined 5002 包含前面情境 insert 的 2 筆；只試 find 與 insert 的 command 形式"
+      - id: d2-slowlog-storage-section
+        claim: "Slow query 行都有 storage 這個 key：查詢（資料都在 cache 裡）的 storage 是 {}，insert 的 storage 是 {\"data\":{\"txnBytesDirty\":N}}；這次的行裡沒有 timeWaitingMicros"
+        versions: ["MongoDB 8.0.34"]
+        method: "D2（m1）：同上，計 app.* 的 Slow query 行裡 storage 為 {} 與有內容的行數"
+        expect:
+          appear: ["storage: {}", "storage: {\"data\":{\"txnBytesDirty\":", "app.* 的 Slow query 行裡 storage 是 {} 的：2、storage 有內容的：3"]
+        result: pass
+        limits: "cache 0.25 GB 而資料很小，沒有 eviction 或 cache 等待；timeWaitingMicros.cache 什麼時候出現沒有試"
+      - id: d3-profiler-level1-and-fields
+        claim: "level 1（slowms 100）時，collection scan 沒有寫進 system.profile，150 毫秒的 $where 查詢有；level 2 的查詢文件有 op、ns、keysExamined、docsExamined、nreturned、planSummary、millis、execStats、ts；不指定 write concern 的 insert 文件有 writeConcern（implicitDefault）與 waitForWriteConcernDuration（profile 文件用這個 key，不帶 Millis）；只有 level 1 記到的那筆有 storage（{}）"
+        versions: ["MongoDB 8.0.34"]
+        method: "D3（m1 的 app 庫）：profile 1 後做一次 collection scan 與一次 $where sleep(150)；profile 2 後做 scan、_id 查詢、insert、update；profile 0；讀 system.profile 各文件的 key"
+        expect:
+          appear: ["level 1 下 system.profile 的筆數：p1_fast_scan 0、p1_where_150ms 1", "\"op\":\"query\",\"ns\":\"app.items\",\"planSummary\":\"COLLSCAN\",\"keysExamined\":0,\"docsExamined\":5005,\"nreturned\":10", "\"writeConcern\":{\"w\":\"majority\",\"wtimeout\":0,\"provenance\":\"implicitDefault\"},\"waitForWriteConcernDuration\":1", "\"planSummary\":\"EXPRESS_IXSCAN { _id: 1 }\"", "planSummary, planningTimeMicros, execStats, ts, client, appName, allUsers, user"]
+        result: pass
+        limits: "waitForWriteConcernDuration 的值是毫秒數，會隨執行變動；_id 等值查詢的 planSummary 是 EXPRESS_IXSCAN，不是 IXSCAN；沒有試 filter 或 sampleRate"
+      - id: d3-system-profile-capped
+        claim: "system.profile 是 capped collection，options 是 {\"capped\":true,\"size\":1048576}（1 MiB），storageStats 的 maxSize 1048576"
+        versions: ["MongoDB 8.0.34"]
+        method: "D3（m1）：getCollectionInfos 取 system.profile 的 options，$collStats 取 storageStats"
+        expect:
+          appear: ["system.profile 的 options：{\"capped\":true,\"size\":1048576}", "system.profile 的 storageStats：capped true, maxSize 1048576"]
+        result: pass
+        limits: "是 profiler 自動建立的 system.profile；自己先建一個不同大小的 system.profile 沒有試；寫滿 1 MiB 後的覆蓋沒有試"
+      - id: d4-idle-transaction-currentop
+        claim: "insert 之後閒置的交易在 $currentOp（預設參數）裡是一筆 desc inactive transaction、active false、type idleSession，transaction 子文件有 parameters、readTimestamp、startWallClockTime、timeOpenMicros、timeActiveMicros、timeInactiveMicros、expiryTime；expiryTime − startWallClockTime 是 60 秒；idleSessions: false 或加 active: true 條件時這筆不出現；currentOp 指令（預設）也列出它"
+        versions: ["MongoDB 8.0.34"]
+        method: "D4（m1）：mongosh 開交易、insert 一筆後在 client 端 sleep 8 秒；3 秒時查 $currentOp 與 currentOp 指令"
+        expect:
+          appear: ["desc inactive transaction, active false, type idleSession", "transaction 的 key：parameters, readTimestamp, startWallClockTime, timeOpenMicros, timeActiveMicros, timeInactiveMicros, expiryTime", "expiryTime − startWallClockTime（秒）：60", "$currentOp idleSessions:false 的筆數：0", "$currentOp 加 active:true 條件的筆數：0", "currentOp 指令（預設）的筆數：1"]
+        result: pass
+        limits: "閒置交易的 top-level 沒有 command、secs_running、ns；只有一個閒置交易"
+      - id: d4-lifetime-limit-abort
+        claim: "transactionLifetimeLimitSeconds 改成 5 之後開始的交易 expiryTime − startWallClockTime 是 5 秒；到期後交易從 $currentOp 消失，log 寫一行 id 20707、msg Aborting transaction because it has been running for longer than 'transactionLifetimeLimitSeconds'（attr 有 sessionId、txnNumberAndRetryCounter），client 之後的 commit 收到 NoSuchTransaction（code 251），交易寫入的文件不在 collection 裡"
+        versions: ["MongoDB 8.0.34"]
+        method: "D4（m1）：setParameter transactionLifetimeLimitSeconds=5，開第二個交易、insert 後 client 端 sleep 20 秒再 commit；每秒查 $currentOp，取這段 log 的行數差"
+        expect:
+          appear: ["txn_b 開始 2 秒後：expiryTime − startWallClockTime（秒）5", "\"id\": 20707, \"msg\": \"Aborting transaction because it has been running for longer than 'transactionLifetimeLimitSeconds'\"", "\"attr_keys\": [\"sessionId\", \"txnNumberAndRetryCounter\"]", "txn_b commit 錯誤 NoSuchTransaction code 251", "app.tx 裡的文件（n 欄）：[\"txn_a\"]"]
+        result: pass
+        limits: "log 那一行只有 session id 與 txnNumber，沒有交易做過的操作；從到期到被中止隔多久只量到秒級（host 時鐘），沒有寫成結論；改參數前已開始的交易用哪個期限沒有試"
+      - id: d5-ftdc-files-and-sections
+        claim: "diagnostic.data 目錄有 metrics.<時間>-00000 與 metrics.interim 兩個檔；getDiagnosticData 的頂層是 data，data 的 key 是 start、replSetGetStatus、local.oplog.rs.stats、config.transactions.stats、config.image_collection.stats、serverStatus、transportLayerStats、systemMetrics、end，其中 serverStatus 有 oplog、沒有 sharding；約 1 分鐘的執行裡 log 沒有 Cleaning file over full-time diagnostic data capture quota 的行"
+        versions: ["MongoDB 8.0.34"]
+        method: "D5（m1）：列出 /data/db/diagnostic.data 的檔名與大小，送 getDiagnosticData，數 docker log 裡清檔訊息的行數"
+        expect:
+          appear: ["metrics.<ts>-00000", "metrics.interim", "data 的 key：start, replSetGetStatus, local.oplog.rs.stats, config.transactions.stats, config.image_collection.stats, serverStatus, transportLayerStats, systemMetrics, end", "data.serverStatus 有 oplog：true", "有 sharding：false", "含 Cleaning file over full-time diagnostic data capture quota 的 0 行"]
+        result: pass
+        limits: "目錄遠低於 250 MiB，清檔沒有發生，所以清檔那一行在預設 verbosity 下會不會出現沒有驗證；檔案內容沒有解碼"
+      - id: d6-cmdline-config-string
+        claim: "getCmdLineOpts 的 parsed 列出 storage.wiredTiger.engineConfig 的 cacheSizeGB 0.25 與 configString cache_size=200M（argv 也有）；兩者都給時，serverStatus 的 wiredTiger.cache maximum bytes configured 是 209715200（configString 的值），只給 cacheSizeGB 0.25 的 member 是 268435456"
+        versions: ["MongoDB 8.0.34"]
+        method: "D6：m3 啟動時加 --wiredTigerCacheSizeGB 0.25 --wiredTigerEngineConfigString cache_size=200M，送 getCmdLineOpts；比較 m2 與 m3 的 serverStatus"
+        expect:
+          appear: ["\"storage\":{\"wiredTiger\":{\"engineConfig\":{\"cacheSizeGB\":0.25,\"configString\":\"cache_size=200M\"}}}", "maximum bytes configured\"]：m2 268435456、m3 209715200"]
+        result: pass
+        limits: "只試 cache_size 比 cacheSizeGB 小的組合；用設定檔給 configString 沒有試"
+      - id: d7-indexstats-collscan-restart
+        claim: "在 secondary 上用 k 查 3 次後，$indexStats 的 k_1 accesses.ops 3、_id_ 0，每筆有 name、key、host、accesses、spec；一次沒有 index 的範圍查詢後 $collStats 的 queryExecStats 是 collectionScans total 1、nonTailable 1；docker compose restart 之後 k_1 的 ops 回到 0、accesses.since 比重啟前晚，collectionScans 也回到 0"
+        versions: ["MongoDB 8.0.34"]
+        method: "D7：primary 建 k_1，在 m2（secondary，直接連線）上查詢，查 $indexStats 與 $collStats；docker compose restart m2 後再查"
+        expect:
+          appear: ["{\"name\":\"k_1\",\"ops\":3,\"since_is_date\":true,\"key\":\"name|key|host|accesses|spec\"}", "查詢後 $collStats queryExecStats：{\"collectionScans\":{\"total\":1,\"nonTailable\":1}}", "k_1 的 since 比重啟前晚：yes；$collStats queryExecStats：{\"collectionScans\":{\"total\":0,\"nonTailable\":0}}"]
+        result: pass
+        limits: "計數是每個 member 各自的；只試正常重啟；explain 會不會增加 ops 沒有單獨試；planner 考慮過但沒有選的 index 是否計入沒有試"
+      - id: d8-querystats-default-and-shape
+        claim: "預設（internalQueryStatsRateLimit 0）$queryStats 執行成功但 0 筆；設成 -1 後每個查詢形狀一筆，key 有 queryShape、$readPreference、client、collectionType，queryShape 有 cmdNs（db、coll）、command 與參數換成型別的 filter；metrics 有 execCount、keysExamined、docsExamined、docsReturned、totalExecMicros 等，keysExamined 有 sum、max、min、sumOfSquares"
+        versions: ["MongoDB 8.0.34"]
+        method: "D8（m1）：預設下跑 $queryStats；setParameter internalQueryStatsRateLimit=-1 後用 k 查 3 次、v 範圍查 1 次，取 cmdNs.coll 是 items 的筆"
+        expect:
+          appear: ["預設：成功，筆數 0", "key 的 key：queryShape, $readPreference, client, collectionType", "\"cmdNs\":{\"db\":\"app\",\"coll\":\"items\"},\"command\":\"find\",\"filter\":{\"k\":{\"$eq\":\"?number\"}}", "execCount 3；keysExamined 的 key：sum, max, min, sumOfSquares；docsExamined.sum 150", "metrics 的 key：lastExecutionMicros, execCount, totalExecMicros, firstResponseExecMicros, docsReturned, keysExamined, docsExamined"]
+        result: pass
+        limits: "metrics 沒有 planSummary；只試 find；internalQueryStatsSampleRate 沒有改"
+      - id: d9-replsetgetstatus-and-oplog
+        claim: "replSetGetStatus 回應有 writeMajorityCount（3 member 時 2）與 optimes.lastCommittedOpTime；secondary 的 member 有 optimeDurable、pingMs、syncSourceHost（例如 m1:27017），primary 自己那一筆沒有 optimeDurable、pingMs，infoMessage 是 Could not find member to sync from；serverStatus() 預設沒有 oplog 區段，serverStatus({oplog: 1}) 才有 latestOptime、earliestOptime；local.oplog.rs 的 $collStats storageStats 有 capped true、maxSize、size、max"
+        versions: ["MongoDB 8.0.34"]
+        method: "D9（m1）：replSetGetStatus 逐個 member 列欄位是否存在與字串值；serverStatus 有無 oplog: 1；local.oplog.rs 的 $collStats"
+        expect:
+          appear: ["writeMajorityCount 2；optimes 的 key：lastCommittedOpTime", "m1:27017 PRIMARY：optimeDurable false、lastHeartbeatMessage \"\"、syncSourceHost \"\"、pingMs false、infoMessage \"Could not find member to sync from\"", "optimeDurable true、lastHeartbeatMessage \"\"", "pingMs true", "serverStatus() 預設有 oplog 區段：false", "serverStatus({oplog: 1}).oplog 的 key：latestOptime, earliestOptime", "local.oplog.rs 的 storageStats：capped true、maxSize > 0 true、size > 0 true、有 max 這個 key true"]
+        result: pass
+        limits: "健康的 replica set，lastHeartbeatMessage 都是空字串；secondary 的 syncSourceHost 會隨執行不同；oplog 大小用預設（依磁碟），數值沒有記"
+      - id: d10-pt-query-digest-on-80
+        claim: "pt-mongodb-query-digest 3.7.2 沒有 --database 時結束碼 2 並報 must indicate a database to profile with the --database parameter；對 profiler 已關、system.profile 有 5 筆的 app 庫結束碼 0，先印 Profiler is disabled ... but there are 5 documents，輸出 42 行，每段有 Query ID、Ratio、Count、Exec Time，但每段停在 # Docs Scanned 一行，沒有 Namespace 與 Fingerprint 的行；對 profiler 關、沒有文件的 admin 庫結束碼 5（Profiler is not enabled）"
+        versions: ["MongoDB 8.0.34"]
+        method: "D10：tool 容器（percona/percona-toolkit:3.7.2）對 m1 執行 pt-mongodb-query-digest -c，分別不給 -d、-d app、-d admin"
+        expect:
+          appear: ["沒有 --database：exit=2 out_lines=2", "must indicate a database to profile with the --database parameter", "-d app：exit=0 out_lines=42", "Profiler is disabled for the \"app\" database but there are 5 documents in the system.profile collection.", "(docs scanned/returned)", "-d app 的輸出裡含 Namespace 的行數 0、含 Fingerprint 的行數 0、含 # Query 的行數 4、最後一行：# Docs Scanned", "-d admin：exit=5 out_lines=1", "Profiler is not enabled"]
+        result: pass
+        limits: "輸出在 # Docs Scanned 之後中斷的原因沒有查；只試 text 格式（-f json 沒有試）；system.profile 只有 5 筆"
+      - id: d11-getlog-global-limits
+        claim: "getLog: \"*\" 的 names 是 global 與 startupWarnings；global 的 log 是字串陣列，寫過的行數超過 1024 時回傳 1023 筆；每行很長時（slowms 0 的 Slow query 行）回傳的筆數少於 1023、字串總長度超過 1000000，初次選舉的 Election succeeded 那一行已不在裡面"
+        versions: ["MongoDB 8.0.34"]
+        method: "D11（m1）：前面情境做完後送 getLog；再用 slowms 0 做 1100 次 findOne 讓 log 寫入長行，再送一次"
+        expect:
+          appear: ["getLog * 的 names：[\"global\",\"startupWarnings\"]", "global：totalLinesWritten > 1024，log 的筆數 1023，每筆的型別 string", "之後 global：totalLinesWritten > 1024 true，log 的筆數 9", "（> 1000000：true）", "global 裡含 Election succeeded, assuming primary role 的筆數：0"]
+        result: pass
+        limits: "長行時的筆數與總長度取決於每行的長度，會隨執行變動；重啟後 global 的內容沒有比對（記憶體裡的，重啟的 member 只有重啟後的行）"
+      - id: d11-majority-loss-stepdown-election
+        claim: "停掉兩個 secondary 後，primary 上的 majority insert 在 $currentOp 裡 active true、有 waitForWriteConcernDurationMillis（大於 0）、waitingForLock false；wtimeout 4000 的那一筆收到 WriteConcernFailed（code 64），不指定 write concern 的那一筆一直等到 primary 退位，收到 NotWritablePrimary（code 10107）；兩筆的 Slow query 行都有 writeConcern 與 waitForWriteConcernDurationMillis，沒有 errName；退位時 log 寫 Can't see a majority of the set, relinquishing primary，這一行也在 getLog global 裡；兩台啟動後 m1 再當選，Election succeeded, assuming primary role（c ELECTION、id 21450）在 m1 的 getLog global 裡"
+        versions: ["MongoDB 8.0.34"]
+        method: "D11：docker compose stop m2 m3，背景送兩個 insert（不指定 write concern、w majority wtimeout 4000），2 秒後查 $currentOp；等 m1 不再是 primary，查 docker log 與 getLog；docker compose start m2 m3，等 m1 成為 primary 後查三台的 getLog"
+        expect:
+          appear: ["[maj_default_wc] active true、waitForWriteConcernDurationMillis N>0、msg null、waitingForLock false", "w majority wtimeout 4000：錯誤 WriteConcernFailed code 64", "default wc：錯誤 NotWritablePrimary code 10107", "writeConcern: {\"w\":\"majority\",\"wtimeout\":0,\"provenance\":\"implicitDefault\"}", "含 Can't see a majority of the set, relinquishing primary 的 1 行", "m1 的 getLog global 裡含 Can't see a majority of the set, relinquishing primary 的筆數：1", "Election succeeded, assuming primary role 的筆數：m1 1、m2 0、m3 0", "{\"c\":\"ELECTION\",\"id\":21450,\"msg\":\"Election succeeded, assuming primary role\"}"]
+        result: pass
+        limits: "停掉 secondary 到退位約 10 秒（host 時鐘，只當參考）；electionTimeoutMillis 用預設；不指定 write concern 的 insert 在 primary 不退位時會等多久沒有試；Slow query 行裡沒有記錄 client 收到的錯誤"

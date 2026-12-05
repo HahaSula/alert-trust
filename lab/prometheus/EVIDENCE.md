@@ -95,7 +95,9 @@ Replay 只有 8–13 秒，所以這裡無法驗證大型環境 replay 時的記
 | 145s／150s | `compactions_failed_total` 增加 |
 | 360s／370s | `wal_writes_failed_total` 增加 |
 | 565s／575s | `reloads_total` 5 分鐘為 0 |
-| 765s／770s | 最舊資料超過 retention |
+| 765s／770s | 最舊資料比現在早超過 1500 秒（`M_RetentionBehind`） |
+
+時間是各 alert 第一次 firing 的秒數（從該階段開始算；規則在 `config/meta-rules.yml`、`config/meta-block-rules.yml`）。`M_ReloadStalled` 看 `[5m]` 且有 `for: 3m`，所以最後一次 reload 由此倒推約在 85s／95s。`M_RetentionBehind`（`time() - prometheus_tsdb_lowest_timestamp_seconds > 1500`，`for: 1m`）的時間也包含這個 `for`。
 
 ## 7. 升級
 

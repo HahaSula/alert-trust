@@ -1,0 +1,153 @@
+# 診斷方法的輕量實驗（lab/targets/postgres/diag）：告警響了之後，在 PostgreSQL 上查不查得出成因。
+# 一次執行：PostgreSQL 17.11 兩台（pg 維持官方映像預設；pgx 加 shared_preload_libraries 與 wal_level=logical）、pgbadger v13.4（perl 5.40.5，沒有網路）。
+# 每個假設的字串都取自 results/run-20261205.md 的同名小節（D0～D11）。pid、時間、XID 會隨執行變動，不寫進假設。
+refs:
+  exp-pg-diag:
+    kind: experiment
+    title: "PostgreSQL 17.11 診斷方法實驗：誰擋誰（pg_blocking_pids、pg_locks、log_lock_waits）、暫存檔、慢語句、autovacuum 摘要、checkpoint、統計 view、crash log、pg_stat_statements、auto_explain、replication slot、pgbadger v13.4"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/postgres/diag/results/run-20261205.md"
+    hypotheses:
+      - id: d0-pg-defaults
+        claim: "PostgreSQL 17.11 官方映像啟動後沒有改設定時：log_lock_waits off、deadlock_timeout 1000 ms、log_autovacuum_min_duration 600000 ms、log_checkpoints on、log_temp_files -1、log_min_duration_statement -1、log_statement none、track_io_timing off、track_activity_query_size 1024、shared_preload_libraries 與 session_preload_libraries 空的、max_slot_wal_keep_size -1、compute_query_id auto、logical_decoding_work_mem 65536 kB、wal_level replica、log_line_prefix 是 %m [%p]，log 寫到 stderr（logging_collector off）；沒有載入模組時 pg_settings 裡沒有 auto_explain.* 與 pg_stat_statements.* 的參數"
+        versions: ["PostgreSQL 17.11"]
+        method: "D0（pg）：啟動後、還沒改任何設定時查 pg_settings 的 setting、boot_val、source"
+        expect:
+          appear: ["log_lock_waits              | off      |      | off      | default", "log_autovacuum_min_duration | 600000   | ms   | 600000   | default", "log_checkpoints             | on       |      | on       | default", "track_io_timing             | off      |      | off      | default", "max_slot_wal_keep_size      | -1       | MB   | -1       | default", "log_line_prefix             | %m [%p]  |      | %m [%p]  | default", "auto_explain、pg_stat_statements 的參數在 pg 上（沒有載入模組）的列數：0"]
+        result: pass
+        limits: "只看 docker 官方映像 postgres:17.11-alpine；max_wal_size 的 source 是 configuration file（1024 MB），其他列的 source 都是 default；套件安裝的預設沒有試"
+      - id: d0-pgx-module-defaults
+        claim: "用 shared_preload_libraries 載入 pg_stat_statements 與 auto_explain 後，模組參數的預設是 pg_stat_statements.max 5000、pg_stat_statements.save on、pg_stat_statements.track top、auto_explain.log_min_duration -1、auto_explain.log_analyze off；compute_query_id 仍是 auto"
+        versions: ["PostgreSQL 17.11"]
+        method: "D0（pgx）：啟動參數 -c shared_preload_libraries=pg_stat_statements,auto_explain -c wal_level=logical，查 pg_settings"
+        expect:
+          appear: ["pg_stat_statements.max        | 5000", "pg_stat_statements.save       | on", "auto_explain.log_min_duration | -1", "auto_explain.log_analyze      | off"]
+        result: pass
+        limits: "auto_explain 用 shared_preload_libraries 載入，沒有試 session_preload_libraries 或 LOAD"
+      - id: d1-blocking-pids-locks-activity
+        claim: "閒置交易（UPDATE 後沒有 commit）擋住另一條連線的 UPDATE 時，pg_blocking_pids 對等待者回傳持有者的 pid；pg_locks 同時列出持有中（granted t）與等待中（granted f）的鎖，等待中的 transactionid ShareLock 的 waitstart 有值，持有中的列 waitstart 都是 null；pg_stat_activity 的持有者是 idle in transaction、wait_event ClientRead，query 欄是它最後一句 UPDATE"
+        versions: ["PostgreSQL 17.11"]
+        method: "D1（pg，預設設定）：一條連線 BEGIN; UPDATE hot id=1 後閒置，另一條連線 UPDATE 同一列，3 秒後查三個來源（用 application_name 區分）"
+        expect:
+          appear: [" waiter           | {", "| holder", " holder | transactionid |          | ExclusiveLock    | t       | t", " waiter | transactionid |          | ShareLock        | f       | f", " holder | idle in transaction | Client          | ClientRead    | t       | f        | t              | UPDATE hot SET v=v+1 WHERE id=1;"]
+        result: pass
+        limits: "只有一個等待者、一個持有者；持有者的交易只有一句，交易裡有多句時 query 欄只是最後一句（沒有試）；這個讀已提交的持有者 backend_xmin 是 null、backend_xid 有值"
+      - id: d1-defaults-leave-no-log
+        claim: "預設設定下（log_lock_waits off、log_temp_files -1、log_min_duration_statement -1），一次鎖等待與一次寫暫存檔的排序都沒有在 server log 留下任何一行；pg_stat_database 的 temp_files 從 0 變 1"
+        versions: ["PostgreSQL 17.11"]
+        method: "D1（pg）：記下情境前的 log 行數，做完鎖等待與一次 work_mem=64kB 的排序後取差"
+        expect:
+          appear: ["pg_stat_database（app）的 temp_files：情境前 0，溢出後 1", "這段期間 pg 的 log 新增 0 行；含 still waiting 的 0 行、含 temporary file 的 0 行、含 duration: 的 0 行"]
+        result: pass
+        limits: "log 取自 docker logs（stderr）；log_min_messages 等其他 log 參數都是預設"
+      - id: d2-log-lock-waits-pids
+        claim: "log_lock_waits=on 時，等待超過 deadlock_timeout（1s）後寫 still waiting for ... after N ms，DETAIL 是 Process holding the lock 與 Wait queue，兩者都是 pid（與 pg_stat_activity 查到的持有者、等待者 pid 相同）；等待結束時另寫一行 acquired ... after N ms；每一行後面跟著同一個 pid 的 STATEMENT"
+        versions: ["PostgreSQL 17.11"]
+        method: "D2（pg）：ALTER SYSTEM SET log_lock_waits=on 並 reload，重做 D1 的 row lock；腳本比對 log 裡的 pid 與 pg_stat_activity 的 pid"
+        expect:
+          appear: ["log 裡的 holder pid 是否等於 holder：yes", "still waiting for ShareLock on transaction", "DETAIL:  Process holding the lock:", "acquired ShareLock on transaction", "STATEMENT:  UPDATE hot SET v=v+10 WHERE id=2"]
+        result: pass
+        limits: "log 只有 pid，沒有持有者的語句；持有者已閒置時它做過什麼要靠當下的 pg_stat_activity"
+      - id: d2-ddl-queue-soft-block
+        claim: "閒置交易讀過 t2、ALTER TABLE 排在後面、SELECT 再排在 ALTER 後面時，pg_blocking_pids 對 SELECT 回傳的是 ALTER（排在前面的請求者），對 ALTER 回傳閒置交易；pg_locks 有閒置交易 AccessShareLock granted、ALTER 的 AccessExclusiveLock 與 SELECT 的 AccessShareLock 都是 granted f；log_lock_waits 的 SELECT 那一行 Process holding the lock 是閒置交易，Wait queue 依序是 ALTER、SELECT"
+        versions: ["PostgreSQL 17.11"]
+        method: "D2（pg）：log_lock_waits=on；三條連線依序 BEGIN; SELECT t2（閒置）、ALTER TABLE t2 ADD COLUMN、SELECT t2，3 秒後查 pg_blocking_pids、pg_locks，6 秒後取 log"
+        expect:
+          appear: [" reader      | active              | Lock            | relation   | alter", " alter       | active              | Lock            | relation   | idle_reader", " alter       | AccessExclusiveLock | f       | f", " idle_reader | AccessShareLock     | t       | t", "reader 那一行的 holder 是 idle_reader：yes；Wait queue 依序是 alter、reader：yes"]
+        result: pass
+        limits: "log 的 relation 是 OID（relation 16391 of database 16384），不是表名；pg_blocking_pids 與 log 對 SELECT 給的「擋住者」不同（前者是 ALTER，後者的 holding 是閒置交易）"
+      - id: d3-log-temp-files-line
+        claim: "log_temp_files=0 時，每個暫存檔寫一行 temporary file: path \"base/pgsql_tmp/...\", size N（bytes），行首有 log_line_prefix 的 pid，下一行是同一個 pid 的 STATEMENT（語句原文）；pg_stat_database.temp_files 是累計值（0、1、3）"
+        versions: ["PostgreSQL 17.11"]
+        method: "D3（pg）：ALTER SYSTEM SET log_temp_files=0 並 reload，再做兩次 work_mem=64kB 的排序；比較 D1 前、D1 後、這兩次之後的 temp_files"
+        expect:
+          appear: ["temp_files：D1 前 0、D1 後 1、這兩次之後 3", "LOG:  temporary file: path \"base/pgsql_tmp/pgsql_tmp", "size 360448", "每個 temporary file 行的下一行是同一個 pid 的 STATEMENT：yes (2 組)", "STATEMENT:  SELECT count(*) FROM (SELECT pad FROM big ORDER BY pad) s;"]
+        result: pass
+        limits: "每次排序只產生一個暫存檔；log_line_prefix 是預設的 %m [%p]，改掉 %p 時能不能配對沒有試"
+      - id: d4-log-min-duration-statement
+        claim: "log_min_duration_statement=250 時，0.05 秒的語句不記，0.3 秒的語句記成一行 duration: N ms  statement: ...；同一條連線再開 log_statement='all' 後，語句先由 log_statement 記一行 statement: ...，耗時那一行只剩 duration: N ms，沒有語句文字"
+        versions: ["PostgreSQL 17.11"]
+        method: "D4（pg）：同一條連線依序 SET log_min_duration_statement=250、pg_sleep(0.05)、pg_sleep(0.3)、SET log_statement='all'、pg_sleep(0.3)"
+        expect:
+          appear: ["statement: SELECT pg_sleep(0.3) AS above_threshold;", "LOG:  statement: SELECT pg_sleep(0.3) AS above_with_log_statement;", "含 below_threshold 的 0 行", "含 duration: 的行裡同時有 statement: 的 1 行、沒有的 1 行"]
+        result: pass
+        limits: "只試 simple query protocol；extended protocol（bind／execute）的格式沒有試"
+      - id: d5-autovacuum-summary-threshold
+        claim: "閒置的 REPEATABLE READ 交易持有 backend_xmin 時，DELETE 掉的列 autovacuum 回收不了；log_autovacuum_min_duration 是預設 600000 時 autovacuum 跑了好幾次（autovacuum_count 增加）但 log 沒有任何 automatic vacuum 行；改成 0 後每次都寫摘要，tuples 行有 are dead but not yet removable 的筆數，另有 removable cutoff ... XIDs old when operation ended"
+        versions: ["PostgreSQL 17.11"]
+        method: "D5（pg）：autovacuum_naptime=1s，av 表 autovacuum_vacuum_threshold=10、scale_factor=0；閒置的 REPEATABLE READ 交易讀過 av 後 DELETE 1000 列，等 autovacuum_count 增加；再 SET log_autovacuum_min_duration=0、DELETE 200 列"
+        expect:
+          appear: ["rr_holder 的 pg_stat_activity：idle in transaction, backend_xmin set", "這段 log 新增的行裡含 automatic vacuum 的 0 行", "LOG:  automatic vacuum of table \"app.public.av\": index scans: 0", "tuples: 0 removed, 2000 remain, 1200 are dead but not yet removable", "removable cutoff: X, which was N XIDs old when operation ended"]
+        result: pass
+        limits: "每次 vacuum 的耗時都遠低於 600000 ms，沒有試耗時剛好跨過門檻的情況；擋住回收的只試了閒置交易（slot 與 prepared transaction 沒有試）；摘要不顯示是誰擋住"
+      - id: d5-manual-vacuum-verbose-client-only
+        claim: "手動 VACUUM 不加 VERBOSE 時 client 只收到 VACUUM，沒有摘要；加 VERBOSE 時摘要以 INFO 送到 client（同樣有 are dead but not yet removable 與 removable cutoff），預設設定下 server log 沒有新增這些行"
+        versions: ["PostgreSQL 17.11"]
+        method: "D5（pg）：閒置交易仍持有 xmin 時，各跑一次 VACUUM av 與 VACUUM (VERBOSE) av，比對 client 輸出與 server log 的行數差"
+        expect:
+          appear: ["INFO:  vacuuming \"app.public.av\"", "tuples: 0 removed, 2000 remain, 1000 are dead but not yet removable", "兩次手動 VACUUM 期間 server log 新增的行裡，含 dead but not yet removable 的 0 行、含 vacuuming 的 0 行"]
+        result: pass
+        limits: "log_min_messages、client_min_messages 都是預設；改這兩個參數後 INFO 會不會進 server log 沒有試"
+      - id: d6-checkpoint-log-flags
+        claim: "log_checkpoints 預設開；CHECKPOINT 指令記成 checkpoint starting: immediate force wait，max_wal_size=32MB 下 pg_switch_wal 造成的 checkpoint 記成 checkpoint starting: wal，結束時都有 checkpoint complete: wrote N buffers；這段期間 pg_stat_checkpointer 的 num_requested 從 1 變 8（log 有 4 行 checkpoint starting），num_timed 維持 0"
+        versions: ["PostgreSQL 17.11"]
+        method: "D6（pg）：CHECKPOINT；ALTER SYSTEM SET max_wal_size='32MB' 並 reload；INSERT 一列後 pg_switch_wal() 做 6 次；取 log 的 checkpoint 行與前後的 pg_stat_checkpointer"
+        expect:
+          appear: ["LOG:  checkpoint starting: immediate force wait", "LOG:  checkpoint starting: wal", "LOG:  checkpoint complete: wrote", "pg_stat_checkpointer 的 num_timed num_requested：前 0 1，後 0 8"]
+        result: pass
+        limits: "num_requested 增加 7 而 log 只有 4 次 checkpoint，原因沒有查；沒有等到 checkpoint_timeout，time 旗標沒有出現"
+      - id: d6-stat-views-columns
+        claim: "PostgreSQL 17.11 的 pg_stat_checkpointer 有 num_timed、num_requested、restartpoints_*、write_time、sync_time、buffers_written、stats_reset；pg_stat_bgwriter 只剩 buffers_clean、maxwritten_clean、buffers_alloc、stats_reset；pg_stat_wal 有 wal_records、wal_fpi、wal_bytes、wal_buffers_full 等；pg_stat_io 有 35 列，track_io_timing off 時 read_time、write_time、fsync_time 全部是 0，fsyncs 只有 checkpointer 的 relation／normal 那一列有值；pg_stat_slru 有 8 列（含 subtransaction），notify、other、serializable 三列全為 0，其他列有計數"
+        versions: ["PostgreSQL 17.11"]
+        method: "D6（pg）：D1～D6 做完後查各 view 的欄位（pg_attribute）與列數、pg_stat_io 的時間欄、pg_stat_slru 全部列"
+        expect:
+          appear: ["pg_stat_checkpointer 的欄位：num_timed, num_requested, restartpoints_timed, restartpoints_req, restartpoints_done, write_time, sync_time, buffers_written, stats_reset；列數 1", "pg_stat_bgwriter 的欄位：buffers_clean, maxwritten_clean, buffers_alloc, stats_reset；列數 1", "fsync_time, stats_reset；列數 35", "track_io_timing=off 時，read_time、write_time、fsync_time 任一大於 0 的列數 0", " checkpointer | relation | normal  |", "pg_stat_slru 的欄位：name, blks_zeroed, blks_hit, blks_read, blks_written, blks_exists, flushes, truncates, stats_reset；列數 8", " notify           |           0 |        0 |         0 |            0 |           0 |       0 |         0"]
+        result: pass
+        limits: "計數是這個小 lab 的數字，沒有製造 subtransaction 或 SLRU 的競爭；沒有開 track_io_timing 看時間欄"
+      - id: d7-crash-log-lines
+        claim: "backend 被 kill -9 後，server log 依序寫 server process (PID N) was terminated by signal 9: Killed、DETAIL:  Failed process was running: 當時的查詢文字、terminating any other active server processes，接著 all server processes terminated; reinitializing 與自動 recovery；之後可以再連線"
+        versions: ["PostgreSQL 17.11"]
+        method: "D7（pg）：一條連線執行 pg_sleep(30)，用 docker exec 對它的 pid 送 kill -9；腳本比對 log 裡的 PID 與被 kill 的 pid"
+        expect:
+          appear: ["kill 的 pid 是不是 log 裡 terminated 那一行的 PID：yes", "LOG:  server process (PID N) was terminated by signal 9: Killed", "DETAIL:  Failed process was running: SELECT pg_sleep(30) AS victim_query", "LOG:  terminating any other active server processes", "LOG:  all server processes terminated; reinitializing", "之後 pg 可以連線：1"]
+        result: pass
+        limits: "信號是手動送的，不是 OOM killer；log 本身看不出送信號的是誰"
+      - id: d8-pg-stat-statements-temp-and-restart
+        claim: "沒有 preload 時 CREATE EXTENSION pg_stat_statements 成功但查詢報 must be loaded via \"shared_preload_libraries\"；preload 後同一句排序跑 3 次，pg_stat_statements 一列 calls 3、temp_blks_written 大於 0，view 有 userid、dbid、toplevel、queryid、temp_blks_written、wal_bytes 等 49 欄；pg_stat_statements.save=on 時 docker compose restart 之後同一個 queryid 與 calls 3 還在"
+        versions: ["PostgreSQL 17.11"]
+        method: "D8：pg 上 CREATE EXTENSION 後查詢；pgx 上 CREATE EXTENSION，work_mem=64kB 的排序跑 3 次，查 pg_stat_statements，docker compose restart pgx 後再查"
+        expect:
+          appear: ["ERROR:  pg_stat_statements must be loaded via \"shared_preload_libraries\"", " t           |     3 |    3 | t                     | SELECT count(*) FROM (SELECT pad FROM big ORDER BY pad) s", "pg_stat_statements 的欄位數 49；含 userid、dbid、toplevel、queryid、temp_blks_written、wal_bytes：6 個", "pg_stat_statements.save=on；同一個 queryid：yes"]
+        result: pass
+        limits: "重啟是正常停止（docker compose restart）；crash 之後是否保留沒有試；pg_stat_statements.save=off 沒有試"
+      - id: d9-auto-explain-threshold
+        claim: "auto_explain 預設 log_min_duration -1 時不寫計畫；SET 成 200 後 0.05 秒的語句不寫、0.3 秒的語句寫一筆 duration: N ms  plan:，內容有 Query Text 與計畫（log_analyze off，只有估計的 cost）"
+        versions: ["PostgreSQL 17.11"]
+        method: "D9（pgx）：同一條連線依序 pg_sleep(0.3)（預設）、SET auto_explain.log_min_duration=200、pg_sleep(0.05)、pg_sleep(0.3)，取 log 的行數差"
+        expect:
+          appear: ["含 plan: 的 1 行，含 default_minus1 的 0 行，含 below_threshold 的 0 行", "plan:", "Query Text: SELECT pg_sleep(0.3) AS above_threshold;", "Result  (cost=0.00..0.01 rows=1 width=4)"]
+        result: pass
+        limits: "只試單一 Result 節點的語句；log_analyze、log_buffers 等選項沒有試"
+      - id: d10-replication-slots-columns-and-drop
+        claim: "剛建立、沒有 consumer 的 physical 與 logical slot 在 pg_replication_slots 都是 active f、wal_status reserved、safe_wal_size 空（max_slot_wal_keep_size -1）、xmin 空，logical slot 有 catalog_xmin；drop 之後 pg_replication_slots 與 pg_stat_replication_slots 都是 0 列"
+        versions: ["PostgreSQL 17.11"]
+        method: "D10（pgx，wal_level=logical）：pg_create_physical_replication_slot('phys1', true)、pg_create_logical_replication_slot('logi1','test_decoding')，查 pg_replication_slots；最後兩個都 pg_drop_replication_slot"
+        expect:
+          appear: ["wal_status          | reserved", "has_catalog_xmin    | t", "has_inactive_since  | t", "兩個 slot drop 之後：pg_replication_slots 列數 0、pg_stat_replication_slots 列數 0"]
+        result: pass
+        limits: "沒有 standby；WAL 保留量、wal_status 變成 unreserved 或 lost 的轉換沒有試"
+      - id: d10-logical-spill-stats
+        claim: "logical_decoding_work_mem=64kB 的連線用 pg_logical_slot_get_changes 解碼一個 5000 列的交易後，pg_stat_replication_slots 的 spill_txns 1、spill_count 13、spill_bytes 大於 0；解碼結束後 pg_ls_replslotdir 只列出 state 一個檔（name、size、modification 三欄），沒有 .spill 檔"
+        versions: ["PostgreSQL 17.11"]
+        method: "D10（pgx）：INSERT sp 5000 列（一個交易），SET logical_decoding_work_mem='64kB' 後 pg_logical_slot_get_changes('logi1', NULL, NULL)；查 pg_stat_replication_slots、pg_ls_replslotdir('logi1')"
+        expect:
+          appear: ["spill_txns      | 1", "spill_count     | 13", "spill_bytes_gt0 | t", " state |  200 | t", "pg_ls_replslotdir 的輸出欄位：slot_name, name, size, modification"]
+        result: pass
+        limits: "只在解碼結束後查目錄，解碼進行中有沒有 .spill 檔沒有試；用 SQL 函式解碼，沒有 walsender 的情形"
+      - id: d11-pgbadger-offline-sections
+        claim: "pgbadger v13.4 在沒有網路介面（只有 lo）、沒有 DBD::Pg 的容器裡讀 docker log（-f stderr --prefix '%m [%p] '），text 與 html 都結束碼 0；只含預設設定期間的 log 時，鎖等待與暫存檔的區段是 NO DATASET；整段 log 的 text 報告列出 3 筆等待的查詢（ALTER、SELECT、UPDATE）與 2 個暫存檔，html 報告的 Checkpoint causes 表依 starting 旗標分列（wal 3、immediate force wait 1 等）；text 報告沒有 checkpoint 的內容"
+        versions: ["PostgreSQL 17.11"]
+        method: "D11：把 pg 的 docker log 存成兩份（D1 結束時的前段、整段），docker compose cp 到 network_mode none 的 tool 容器，各跑 pgbadger -x text 與 -x html"
+        expect:
+          appear: ["tool 容器的網路介面：lo ；有沒有 DBD::Pg：no", "text: exit=0 out_lines=0", "html: exit=0 out_lines=0", "Type Object Count Total Duration Average Duration (s) NO DATASET", "1)   1 - ", "alter table t2 add column c int;", "Number temporary files: 2", "Cause Number of checkpoints wal 3", "text 報告裡含 checkpoint 的行數：0"]
+        result: pass
+        limits: "只有時間旗標 time 沒有出現在這次的 log（沒有 timed checkpoint）；-x json 要 JSON::XS（容器裡沒有），沒有試；log 很小，沒有量處理大型 log 的時間；pgbadger 有沒有解析 Process holding the lock 沒有看"

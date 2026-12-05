@@ -1,0 +1,24 @@
+# 診斷方法的輕量實驗：告警響了之後，在 MongoDB 上查不查得出成因。
+#   m1～m3：MongoDB 8.0.34，一個 replica set（rs0）；每台 --wiredTigerCacheSizeGB 0.25、mem_limit 512m、沒有開認證
+#     m1：另加 enableTestCommands=1（sleep 指令拿鎖用）；rs 設定裡 priority 2，是第一個 primary
+#     m3：另加 --wiredTigerEngineConfigString cache_size=200M（看 getCmdLineOpts 與實際的 cache 上限）
+#   tool：percona-toolkit 3.7.2，只當 client 跑 pt-mongodb-query-digest
+# 不開任何 host port、不起 exporter 與 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-mgdiag
+x-m: &m
+  image: mongo:8.0.34
+  mem_limit: 512m
+services:
+  m1:
+    <<: *m
+    command: [mongod, --replSet, rs0, --bind_ip_all, --wiredTigerCacheSizeGB, "0.25", --setParameter, enableTestCommands=1]
+  m2:
+    <<: *m
+    command: [mongod, --replSet, rs0, --bind_ip_all, --wiredTigerCacheSizeGB, "0.25"]
+  m3:
+    <<: *m
+    command: [mongod, --replSet, rs0, --bind_ip_all, --wiredTigerCacheSizeGB, "0.25", --wiredTigerEngineConfigString, cache_size=200M]
+  tool:
+    image: percona/percona-toolkit:3.7.2
+    entrypoint: ["sleep", "3600"]
+    mem_limit: 128m

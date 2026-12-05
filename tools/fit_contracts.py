@@ -101,6 +101,7 @@ import yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 import check_metric_sources as MS  # noqa: E402 - shared PromQL selector parser
+import rulefile as RF  # noqa: E402
 
 _DUR = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h|d|w|y)")
 _UNIT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800, "y": 31536000}
@@ -376,7 +377,10 @@ def need_window(a, I: float, d: float, offset: float, k: int | None = None, n: i
 
 
 def load(files: list[str]) -> list[tuple[str, dict]]:
-    return [(p, C._load(p) or {}) for p in files]
+    """[(file, {"groups", "source"})], one per rule document (rulefile.load: plain files, PrometheusRule / VMRule,
+    *List, multi-document YAML, ConfigMap)."""
+    docs, _ = RF.load(files)
+    return [(d["source"]["file"], d) for d in docs]
 
 
 # ---------- exporter deadlines (docs/tools/baseline.md「Exporter 怎麼用這個期限」) ----------
@@ -682,6 +686,7 @@ def analyze(a, docs):
 
     for path, doc in docs:
         new = copy.deepcopy(doc)
+        obj = RF.object_of(doc.get("source"))
         for gi, g in enumerate(doc.get("groups", []) or []):
             if g.get("type") not in (None, "", "prometheus"):
                 continue
@@ -747,7 +752,7 @@ def analyze(a, docs):
                            "R": R, "S": S, "d": d, "I": I, "offset": off, "need": need, "src": src,
                            "ok": R >= need and not nodata, "nodata": nodata,
                            "job": job, "defaults": defaults, "notes": notes, "params": P, "k": k,
-                           "contract": range_contract(a, n), "keep": keep,
+                           "contract": range_contract(a, n), "keep": keep, **({"object": obj} if obj else {}),
                            "short": window_short(R, need, I) and not nodata,
                            "keep_declined": name in (getattr(a, "keep_declined", None) or []),
                            "semantic_changed": changed and keep is not False,
@@ -2100,6 +2105,9 @@ def main(argv=None) -> int:
         f.write(report(a, rows, checks, assumptions_for(a, rows, fors), fors, skipped) if a.rules else "# 基準值\n")
         if a.notify_within and a.rules:
             f.write("\n".join(notify_section(a, nrows, dms)) + "\n")
+        objs = RF.objects_md([(r["rule"], r.get("object")) for r in rows])
+        if objs:
+            f.write("\n" + "\n".join(objs) + "\n")
         if a.baseline:
             f.write("\n" + baseline(a))
     with open(os.path.join(a.out, "contracts-fit.json"), "w", encoding="utf-8") as f:
@@ -2109,7 +2117,7 @@ def main(argv=None) -> int:
                    "rows": [{k: r.get(k) for k in ("file", "group", "rule", "metric", "func", "R", "need", "ok", "nodata",
                                                     "job", "contract", "fit_R", "keep", "short", "semantic_changed",
                                                     "original", "n", "I", "k", "keep_declined")}
-                            | {"status": status_of(r)} for r in rows],
+                            | {"status": status_of(r)} | ({"object": r["object"]} if r.get("object") else {}) for r in rows],
                    "keep_unknown": sorted({r["rule"] for r in rows if r.get("short") and r.get("keep") is None
                                            and not r.get("nodata")}),
                    "keep_declined": sorted({r["rule"] for r in rows if r.get("keep_declined") and r.get("keep") is True}),
@@ -2124,7 +2132,13 @@ def main(argv=None) -> int:
                    "dms": {k: dms[k] for k in ("dms_min_wait", "dms_min_wait_seconds", "ok", "dedicated", "path", "basis")}
                    if dms else None},
                   f, ensure_ascii=False, indent=1)
-    if a.write_fitted:
+    if a.write_fitted and RF.wrapped([doc for _, doc in fitted]):
+        # rules inside objects / multi-document files: keep every document and the object around the rules
+        with open(a.write_fitted, "w", encoding="utf-8") as f:
+            f.write("# 由 tools/fit_contracts.py 依目前環境調整視窗（方案 A）；原檔未改動；保留原本的物件外層與每份文件，只換 groups。\n"
+                    f"# 只有使用者確認「不是刻意的」視窗才改，改過的 rule 有 annotation {ORIGINAL_RANGE_ANN}；還沒問過的短視窗標 keep_range: unknown。\n")
+            RF.dump_all(RF.rewrite(a.rules, [doc for _, doc in fitted]), f)
+    elif a.write_fitted:
         groups = [g for _, doc in fitted for g in doc.get("groups", []) or []]
         with open(a.write_fitted, "w", encoding="utf-8") as f:
             f.write("# 由 tools/fit_contracts.py 依目前環境調整視窗（方案 A）；原檔未改動；第 5 節（for 與 scrape 失敗）的改法沒有寫入。\n"

@@ -84,7 +84,7 @@ Prometheus 大部分工作都是並行的，但每條路徑上都有單序的環
 | **TSDB 維護** | 單一 goroutine。2.55 起可選 `delayed-compaction`，用於錯開多台同時 compaction | 單一 goroutine | 單一 goroutine。3.9 起 reload 間隔可設定；3.10 起有可選的 stale series compaction。**reload timer 被重置的問題仍在**，實測 3.13.5 同樣會歸零[^exp-prom-storage] |
 | **Go 執行緒** | 預設不對齊 limit，要開 feature flag | 3.0 起預設對齊 `GOMAXPROCS` 和 `GOMEMLIMIT` | 同左 |
 
-比對 v2.51.2、v2.55.1、v3.0.0、v3.5.0、v3.13.5、v3.15.1 的原始碼；各功能的起始版本取自 repo tag。Reload ticker 修正截至 2026-11 只在 main，還沒有正式版。Alertmanager 本身的版本不在此表，見 [Alertmanager 監控指南](alertmanager.md)。
+比對 v2.51.2、v2.55.1、v3.0.0、v3.5.0、v3.13.5、v3.15.1 的原始碼；各功能的起始版本取自 repo tag。Reload ticker 修正截至 2026-12-05 只含於 v3.17.0-rc.0（預發布），正式版 v3.16.0 仍是 `time.After`。[^p3-rb-v3170rc0-ticker][^p3-rb-v3160-run-timer]Alertmanager 本身的版本不在此表，見 [Alertmanager 監控指南](alertmanager.md)。
 
 **對選版的意義：**只想解決 notifier 互相拖累，要升到 3.10 以上，3.5 不夠；3.13 LTS 是同時滿足 LTS 與 3.10 以上的版本。2.55 這一步不會改變任何執行模型，適合當中繼站，風險也較低。
 
@@ -188,7 +188,7 @@ Prometheus 大部分工作都是並行的，但每條路徑上都有單序的環
 | 查詢飽和（`max-concurrency=2`、6 條重查詢）[^exp-prom-query] | `queries / concurrent_max` 與 `iterations_missed` 65s → `last_duration` 90s → `queue_time` 105s → group 未完成 285s | `up`、scrape、`rule_evaluation_failures_total`、heartbeat |
 | 寫入限制 50 → 10 IOPS（探測確認：寫 16MB 從 0 秒變 7 秒、98 秒）[^exp-prom-storage] | 50 IOPS：WAL fsync 變慢 645s → 10 IOPS：最舊資料超過預期 110s → Head 未落成 block 615s；reload 頻率約減半 | `up`、scrape、rule 耗時、`iterations_missed`、失敗計數、heartbeat |
 | 磁碟完全寫滿（4 個版本）[^exp-prom-storage] | `wal_writes_failed` 與 rule 失敗 10–15s → 帶 `for` 的 canary 中斷 145–175s → 資料 heartbeat 中斷 165–170s | `Watchdog`、`reloads_total`、`compactions_failed_total` |
-| 可用空間快被 compaction 用完[^exp-prom-storage] | `compactions_failed_total` 145s → Head 堆積與 WAL 寫入失敗 360s → canary 中斷 525s → reload 停止 565s | `Watchdog`；failed 指標在 WAL 失敗前都沒有變化 |
+| 可用空間快被 compaction 用完[^exp-prom-storage] | `compactions_failed_total` 145s → Head 堆積與 WAL 寫入失敗 360s → canary 中斷 525s → reload 停止的 alert firing 565s | `Watchdog`；failed 指標在 WAL 失敗前都沒有變化 |
 | 記憶體壓到 working set 以下[^exp-prom-mem] | 重啟 10s → WAL 修復 205s → 通知中斷 325s | `iterations_missed`、`Watchdog`、資料 heartbeat |
 
 - **Rule 比 scrape 更早受影響。**CPU 降到 0.3 核時，rule group 耗時已是 interval 的 2 倍以上，scrape 間隔卻還維持 15 秒。只看 `up` 或 scrape 會太晚發現。<span class="at-chip at-ev-tested">實測</span>[^exp-prom-cpu]
@@ -276,8 +276,10 @@ Prometheus 大部分工作都是並行的，但每條路徑上都有單序的環
 | 360s／360s | Head 超過門檻未落成 block | Head 開始堆積 |
 | 360s／370s | `wal_writes_failed_total` 增加 | 空間用完，資料開始遺失 |
 | 525s／515–530s | Heartbeat 與 canary 中斷 | `Watchdog` 仍正常（最大間隔 35s） |
-| 565s／575s | `reloads_total` 5 分鐘內為 0 | **Reload 被餓死**，retention 不會執行 |
-| 765s／770s | 最舊資料超過 retention | Retention 已實際落後 |
+| 565s／575s | `M_ReloadStalled`：`reloads_total` 的 `[5m]` 增量為 0，且持續 `for: 3m` | **Reload 被餓死**，retention 不會執行；由 alert 定義倒推，最後一次 reload 約在 85s／95s |
+| 765s／770s | 最舊資料比現在早超過 1500 秒（`M_RetentionBehind`，`for: 1m`） | Retention 已實際落後 |
+
+表中時間是各 alert 第一次 firing 的秒數（從該階段開始算）；有 `for` 的 alert 比事件晚。
 
 **Retention 卡住有兩種路徑，要分開看。**
 
@@ -699,8 +701,8 @@ groups:
 | `retention.percentage` | 只能用固定大小，PVC 擴容後要跟著改 | 可以設成磁碟的百分比 | 3.11 | 中：較不容易忘記留空間 |
 | 新的 rule metric | 看不到恢復花多久、group 內是否真的併行 | `rule_group_last_restore_duration_seconds`（2.53）、`rule_group_last_rule_duration_sum_seconds`（3.1） | 2.53、3.1 | 低：方便觀察 |
 | LTS 支援 | 2.51 不再修 bug，連 2.53 LTS 也已結束 | 3.13 LTS 支援到 2027-07-31 | 3.13 | 高：之後有問題才有修補可用 |
-| `wal_corruptions_total` 修正 | Runtime 損毀時這個 metric 仍是 0 | Checkpoint 遇到損毀時也會計入 | 3.16 rc，3.13 沒有 | 中：升級前先看 checkpoint 失敗 |
-| Reload ticker | Compaction 訊號不斷重置 timer，reload 被餓死 | 固定間隔，不會被重置 | 只在 main，尚無 tag | 中：要等之後的版本 |
+| `wal_corruptions_total` 修正 | Runtime 損毀時這個 metric 仍是 0 | Checkpoint 遇到損毀時也會計入 | 3.16.0 起（截至 2026-12-05）；3.13.6、3.15.1 沒有[^p3-rb-v3160-cp-corruption][^p3-rb-v3151-cp-corruption][^p3-rb-v3136-cp-corruption] | 中：升級前先看 checkpoint 失敗 |
+| Reload ticker | Compaction 訊號不斷重置 timer，reload 被餓死 | 固定間隔，不會被重置 | 截至 2026-12-05 只含於 v3.17.0-rc.0（預發布），v3.16.0 沒有[^p3-rb-v3170rc0-ticker][^p3-rb-v3160-run-timer] | 中：要等正式版 |
 
 版本依 changelog 與 repo tag 確認。實測過的只有 `query_offset`、2.51 的 `auto-gomaxprocs`，其餘多數項目只確認了原始碼或 changelog。
 
@@ -786,7 +788,7 @@ Prometheus 每分鐘要 reload 一次 block，**retention 也是在這時候執�
 
 - **好處：**Retention 和 head chunk 的 mmap 都能按時執行，後者是這個 PR 原本要解決的記憶體堆積問題。
 - **舊寫法確實會出事：**Compaction 用完磁碟時，2.51.2 和 3.13.5 的 reload 都歸零。<span class="at-chip at-ev-tested">實測</span>[^exp-prom-storage]
-- **限制：**已合併到 main，但截至 2026-11 的 tag 都還沒有，3.13.5 和 3.16 rc 也沒有。修正版本身沒有實測。磁碟完全寫滿時 reload 本來就正常，這個修正幫不上忙。
+- **限制：**已合併到 main；截至 2026-12-05，只有 v3.17.0-rc.0（預發布）含它，v3.16.0 和 3.13.6 沒有。[^p3-rb-v3170rc0-ticker][^p3-rb-v3160-run-timer][^p3-rb-v3136-run-timer]修正版本身沒有實測。磁碟完全寫滿時 reload 本來就正常，這個修正幫不上忙。
 - **現在怎麼辦：**監控 `prometheus_tsdb_compactions_failed_total` 和 `prometheus_tsdb_reloads_total`，發現後釋放空間即可恢復。
 
 ### 升級時要注意
