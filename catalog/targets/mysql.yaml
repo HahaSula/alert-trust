@@ -141,36 +141,42 @@ silent_failures:
 # 五段框架 2：正確使用。只寫原始碼推理（code）、本機小實驗（tested）或標明的官方文件（doc）。
 usage:
   - id: exporter-account-grants
+    kind: monitoring
     text: >-
       exporter 帳號 GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3（README 的建議）；
       沒有 PROCESS 時 innodb_trx、processlist 只看得到自己的連線，數字偏低但 collector 回報成功
     evidence: doc
     refs: [ver-ex-readme-grants, my-innodb-trx-query, my-processlist-query]
   - id: exporter-auth-plugin
+    kind: monitoring
     text: >-
       exporter 帳號用 caching_sha2_password 建立。mysql_native_password 在 8.4 預設停用、9.7 不在內建 plugin 裡，
       8.0 上用它建的帳號升版後登不進去（mysql_up 0）；exporter 的 driver 支援 caching_sha2_password
     evidence: code
     refs: [ver-my84-native-pw-cached, ver-my97-no-native-pw, ver-ex-gsd-sha2]
   - id: exporter-connection-budget
+    kind: monitoring
     text: >-
       exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數），
       否則 mysql_up 間歇變 0
     evidence: code
     refs: [my-pool-default, ver-ex-readme-grants]
   - id: timeout-offset
+    kind: monitoring
     text: >-
       exporter 用 Prometheus 送的 scrape timeout header 減 --timeout-offset（預設 0.25s）當查詢期限；
       --timeout-offset 要小於 scrape_timeout，否則 exporter 不設期限，Prometheus 先逾時、所有 mysql_* 消失
     evidence: code
     refs: [my-offset, bl-my-offset-default]
   - id: exporter-lock-wait-timeout
+    kind: monitoring
     text: >-
       保留 --exporter.lock_wait_timeout（預設開、2 秒），exporter 的 session 不會被 metadata lock 卡住；
       --exporter.query_timeout 限制單一 collector，慢的那個失敗、其他照常
     evidence: code
     refs: [my-lock-wait-timeout, my-trace-ex-lockwait, my-querytimeout]
   - id: collectors-to-enable
+    kind: monitoring
     text: >-
       預設只開 global_status、global_variables、slave_status、innodb_cmp、innodb_cmpmem、query_response_time。
       要明確打開：info_schema.innodb_trx（長交易）、info_schema.innodb_metrics（MySQL 的 deadlock 與 history length 只在這裡）、
@@ -178,58 +184,68 @@ usage:
     evidence: tested
     refs: [my-default-collectors, exp-mysql-ha, exp-mysql-perf, my-innodb-metrics-name]
   - id: connection-admin-tradeoff
+    kind: monitoring
     text: >-
       給 exporter CONNECTION_ADMIN 只換到 max_connections + 1 那一條保留連線；exporter 要兩條，打滿時第二條仍被拒、7 個 collector 失敗。
       要打滿時還看得到連線數，讓 query-exporter 走 admin port（admin_address／admin_port，帳號要 SERVICE_CONNECTION_ADMIN）
     evidence: tested
     refs: [exp-mysql-ha, mysql-conn-reserved, my-q-exp, my-q-my-admin-bypass, my-q-my-admin-priv, ver-my80-admin-port]
   - id: gr-offline-mode
+    kind: monitoring
     text: >-
       8.4 起 Group Replication 被踢出的成員預設進 offline_mode，沒有 CONNECTION_ADMIN 的 exporter 連不上那台；
       GR 節點要把「成員的 mysql_up 0」算進成員狀態，或給 exporter CONNECTION_ADMIN（8.0 的預設是 READ_ONLY）
     evidence: code
     refs: [ver-my80-gr-exit-readonly, ver-my84-gr-exit-offline]
   - id: replication-metric-names
+    kind: monitoring
     text: >-
       replication 規則同時寫 8.0 的 slave_*／seconds_behind_master 與 8.4 起的 replica_*／seconds_behind_source；
       exporter 依序試 SHOW SLAVE STATUS、SHOW REPLICA STATUS，名稱跟著伺服器版本換
     evidence: code
     refs: [ver-my80-old-names, ver-my84-sbs-col, ver-ex-slave-loop]
   - id: heartbeat-writer
+    kind: monitoring
     text: >-
       延遲用 heartbeat 表（--collect.heartbeat，pt-heartbeat 格式）；寫入程式要跟著 primary 角色走（例如由 HA 工具啟動 pt-heartbeat），
       primary 上的 EVENT 在 failover 後的新 primary 是 SLAVESIDE_DISABLED，heartbeat 停住
     evidence: tested
     refs: [exp-mysql-ha, my-heartbeat-query]
   - id: cluster-label
+    kind: monitoring
     text: 同一組 primary／replica 的 target 加同一個 cluster label；角色由 read_only 與 slave_status 推，不用靜態 role label
     evidence: tested
     refs: [exp-mysql-ha]
   - id: long-query-time
+    kind: monitoring
     text: >-
       Slow_queries 依 long_query_time（預設 10 秒）計數，不管 slow log 有沒有開；要讓 MySQLSlowQueries 有意義，
       long_query_time 要設成應用能接受的上限（實驗 0.5 秒時 30 秒 +38）
     evidence: tested
     refs: [exp-mysql-perf, my-trace-my-slow]
   - id: statements-digest-limit
+    kind: monitoring
     text: >-
       eventsstatements 只輸出依總耗時排序的前 --collect.perf_schema.eventsstatements.limit（預設 250）個 digest，
       每個 digest 19 條 series；用 limit 控制 cardinality（實驗 250 個 digest 是 4,771 條）。不受前 N 限制的總數用 eventsstatementssum
     evidence: tested
     refs: [exp-mysql-perf, my-perf-ex-stmt-topn, my-perf-ex-stmt-defaults, my-perf-ex-stmt-labels, my-perf-ex-stmtsum-query]
   - id: ddl-lock-wait-timeout
+    mechanism: metadata-lock
     text: >-
       跑 DDL 的 session 先 SET lock_wait_timeout（預設 31,536,000 秒，一年）。沒設時 ALTER 排在未 commit 的交易後面不放棄，
       之後用到這張表的語句全部排隊（實驗 commit 從 320/s 掉到 0）
     evidence: tested
     refs: [exp-mysql-perf, my-perf-my-lock-wait-timeout]
   - id: query-exporter-account
+    kind: monitoring
     text: >-
       query-exporter 帳號 MAX_USER_CONNECTIONS 2、GRANT PROCESS 與 SELECT ON performance_schema.*；
       connect-sql 設 lock_wait_timeout=2、max_execution_time=4000，每個查詢 timeout 5 秒
     evidence: tested
     refs: [my-q-exp]
   - id: query-exporter-expiration
+    kind: monitoring
     text: >-
       自訂 metric 都設 expiration：查詢失敗時 series 在 expiration 後消失，沒設時停在最後一個值；
       值規則要搭配 queries_total{status!="success"} 與 query_timestamp
@@ -250,16 +266,19 @@ usage:
     evidence: code
     refs: [my84-gr-compare-transaction-sets, my84-gr-joiner-not-subset]
   - id: temptable-no-mmap
+    mechanism: temp-tables
     text: >-
       8.4.7 的 TempTable 預設不用 mmap 檔（`temptable_use_mmap` 預設關）：記憶體用到 `temptable_max_ram` 時配置器回報表滿，
       由執行端把暫存表搬到磁碟再重試；`temptable_max_ram` 太小時暫存表會頻繁落到磁碟
     evidence: code
     refs: [my84-temptable-use-mmap-default, my84-temptable-mmap-threshold, my84-temptable-agg-file-full, my84-temptable-agg-move-to-disk]
   - id: redo-log-capacity
+    mechanism: redo-checkpoint
     text: "`innodb_redo_log_capacity` 的預設是固定的 100 MiB，可以用 SET GLOBAL 線上調整；要多大得自己設"
     evidence: code
     refs: [my84-redo-log-capacity-default]
   - id: dedicated-server-only-when-unset
+    mechanism: redo-checkpoint
     text: >-
       `innodb_dedicated_server` 只在 `innodb_redo_log_capacity` 沒有明確設定時才套用它算出來的值，並把那個值當成該變數的預設；
       已經明寫設定的變數不會被它覆蓋
@@ -1359,37 +1378,43 @@ signals:
 # 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
 mechanisms:
   - id: purge
+    theme: mvcc
     name: Undo purge
     resource: undo log（history list）
     text: 每個寫入交易留下 undo 紀錄，purge 清掉沒有任何 read view 還需要的部分；清不掉的長度在 MySQL 沒有 status 變數，要從 innodb_metrics 的 trx_rseg_history_len 讀
     evidence: code
     refs: [my-trace-my-histlen-val]
-  - {id: redo-checkpoint, name: Redo log 與 checkpoint, resource: redo log 空間、頁面寫出的 IO, text: 'redo 空間用完前 checkpoint 要往前推，髒頁要先寫出去；這段說明來自 Bug #112608 與 8.4 手冊對 redo 容量的描述，沒有另外讀碼', evidence: inferred}
+  - {id: redo-checkpoint, theme: log-storage, name: Redo log 與 checkpoint, resource: redo log 空間、頁面寫出的 IO, text: 'redo 空間用完前 checkpoint 要往前推，髒頁要先寫出去；這段說明來自 Bug #112608 與 8.4 手冊對 redo 容量的描述，沒有另外讀碼', evidence: inferred}
   - id: row-lock
+    theme: locks
     name: InnoDB row lock
     resource: 列鎖（等待佇列、deadlock 偵測）
     text: 交易持有的列鎖到 commit 或 rollback 才放；等待者計入 Innodb_row_lock_current_waits，等太久回 1205，形成環時選一個 victim rollback
     evidence: code
     refs: [my-trace-my-rowlock-var, my-trace-my-rowlock-inc, my-trace-my-deadlock-inc]
   - id: metadata-lock
+    theme: locks
     name: Metadata lock（MDL）
     resource: 每張表的 MDL 等待佇列
     text: 語句對表持有共享 MDL 到交易結束；DDL 要排他 MDL，等待期間後到的語句排在它後面，state 是 Waiting for table metadata lock
     evidence: code
     refs: [my-perf-my-mdl-state, my-perf-my-lock-wait-timeout]
   - id: replication-apply
+    theme: replication
     name: 複寫套用（SQL thread 與平行 applier）
     resource: relay log 的套用進度、worker 之間的鎖衝突
     text: applier 依序（或平行）套用 relay log；遇到錯誤就停下並記在 Last_SQL_Errno，套用比 source 寫入慢就是延遲
     evidence: code
     refs: [my-trace-my-last-sql-errno, mysql-sbs-null]
   - id: connections
+    theme: connections
     name: 連線與 thread
     resource: max_connections 名額、每帳號連線上限
     text: 每條連線佔一個 max_connections 名額，滿了新連線被拒並計入 Connection_errors_max_connections；MySQL 只留一條 CONNECTION_ADMIN 的保留連線
     evidence: code
     refs: [my-trace-my-connerr-var, my-trace-my-connerr-inc, mysql-conn-reserved]
   - id: temp-tables
+    theme: memory
     name: 暫存表（TempTable 引擎）
     resource: temptable_max_ram、磁碟上的內部暫存表
     text: 查詢的內部暫存表先放 TempTable 的記憶體，超過 temptable_max_ram 後溢出（8.4.7 預設轉成磁碟上的 InnoDB 暫存表，不用 mmap 檔），並計入 Created_tmp_disk_tables

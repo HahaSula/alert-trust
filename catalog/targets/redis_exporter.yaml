@@ -79,61 +79,73 @@ silent_failures:
 # 五段框架 2：正確使用。只寫原始碼推理（code）、本機小實驗（tested）或標明的官方文件（doc）。
 usage:
   - id: connection-timeout
+    kind: monitoring
     text: >-
       --connection-timeout（連線、讀、寫共用，預設 15s）設得比 scrape_timeout 短。實測 2s：伺服器忙 7 秒時 exporter 2.2 秒回應、up=1、redis_up=0、
       err label 帶原因；預設值時 Prometheus 先放棄，up=0、redis_up 消失
     evidence: tested
     refs: [vk-exp, rx-flag-timeout, rx-dial-timeouts]
   - id: exporter-acl-config
+    kind: monitoring
     text: >-
       exporter 帳號的 ACL 要允許 CONFIG（CONFIG GET）；沒有時不報錯，redis_up=1、last_scrape_error=0，所有 redis_config_*（maxclients、maxmemory…）消失
     evidence: tested
     refs: [vk-exp2, rx-config-get, rx-config-get-silent]
   - id: script-read-only
+    kind: monitoring
     text: >-
       --script 搭配 --lua-script-read-only；script 出錯時 exporter 把 redis_up 設成 0，要另看 redis_script_result（1 成功、0 錯誤、2 空結果）
     evidence: tested
     refs: [vk-exp, rx-lua-err-up, rx-lua-result0, rx-lua-ro]
   - id: heartbeat-key
+    kind: monitoring
     text: >-
       要秒數的複寫延遲：主節點每秒 SET at:heartbeat <unix 秒>，複本端 exporter 加 --check-single-keys=db0=at:heartbeat
     evidence: tested
     refs: [vk-exp2]
   - id: key-groups-separate-job
+    kind: monitoring
     text: >-
       --check-key-groups 每次 scrape 掃整個 keyspace（每批 1000 個 key 一個不可中斷的 EVALSHA），只放在長 scrape_interval 的獨立 job 或複本上；
       --skip-checkkeys-for-role-master 不跳過 key group。實測 40 萬個 key 時 slowlog 128 筆全被它佔滿
     evidence: tested
     refs: [vk-exp, rx-kg-loop, rx-kg-scan, rx-flag-skip-master, rx-flag-batch]
   - id: cluster-label
+    kind: monitoring
     text: >-
       同一組主從的 target 加同一個 cluster label，主節點計數依它分組、依 run_id 去重；awesome 的 count() 不分組，同一台被三個 job 抓時算成 3
     evidence: tested
     refs: [vk-exp, awe-missing-master, awe-multi-master]
   - id: sentinel-exporter
+    kind: monitoring
     text: 每台 Sentinel 各一個 exporter（redis.addr 指向 26379，job="sentinel"），才有 CKQUORUM、ok_sentinels 與 sentinel_tilt
     evidence: tested
     refs: [vk-exp, vk-exp2, rx-sen-section, rx-sen-ckquorum]
   - id: latency-monitor-threshold
+    kind: monitoring
     text: latency-monitor-threshold 預設 0（關閉），不打開就沒有 redis_latency_spike_* series
     evidence: tested
     refs: [vk-exp, vk-cfg-latency-threshold, r72-conf-latency, vdoc-latmon-enable]
   - id: maxmemory-policy
+    mechanism: memory-limit
     text: >-
       設 maxmemory（預設 0，比例規則會除以 0）並選政策：noeviction 與「沒有 TTL key 的 volatile-*」不淘汰，碰到上限直接拒絕寫入；
       實測 allkeys-lru 才淘汰
     evidence: tested
     refs: [vk-exp, vk-evict-noeviction, vk-evict-nothing, vdoc-lru-volatile, rx-map-maxmemory]
   - id: repl-backlog-size
+    mechanism: replication-backlog
     text: >-
       repl-backlog-size 依「斷線多久 × 寫入速率」設；預設 Valkey 10MB、Redis 7.2／8.10 1MB。實測 1MB backlog、斷線 25 秒寫 3MB 就 full resync
     evidence: tested
     refs: [vk-exp, vk-cfg-backlog, r72-cfg-backlog, r8-cfg-backlog]
   - id: maxclients-headroom
+    mechanism: client-connections
     text: maxclients 要留餘裕：Valkey 沒有保留給監控的連線，額滿時 exporter 也被拒，連線數 metric 正好在那段時間沒有資料
     evidence: tested
     refs: [vk-exp, vk-maxclients-reject, vk-cfg-maxclients]
   - id: stop-writes-on-bgsave-error
+    mechanism: rdb-aof-fork
     text: >-
       stop-writes-on-bgsave-error 預設 yes：BGSAVE 失敗後寫入與 PING 都回 MISCONF，redis_up 仍是 1；要知道這個行為，並監控 redis_rdb_last_bgsave_status
     evidence: tested
@@ -145,17 +157,20 @@ usage:
 
   # 從 issue 試點來的用法；只寫原始碼或隨附的 valkey.conf（Valkey 9.1.3，另註明的除外）能證明的部分
   - id: maxmemory-below-used
+    mechanism: memory-limit
     text: >-
       `CONFIG SET maxmemory` 設得比目前用量低時照樣接受，只記一行警告；`maxmemory-policy` 預設 noeviction，
       超過上限後會佔記憶體的指令直接被拒，不會自動淘汰
     evidence: code
     refs: [vk91-maxmemory-below-used-warning, vk91-maxmemory-policy-config, vk91-denyoom-rejected]
   - id: dual-channel-needs-diskless
+    mechanism: replication-backlog
     text: >-
       `dual-channel-replication-enabled yes` 要 primary 同時開 `repl-diskless-sync` 才有作用；沒開時 primary 忽略這個能力，走一般的 full sync
     evidence: code
     refs: [vk91-dual-channel-capa, vk91-dual-channel-ignored-no-diskless, vk91-conf-dual-channel-requires]
   - id: replica-output-buffer-vs-backlog
+    mechanism: output-buffers
     text: >-
       replica 的 output buffer 上限低於 `repl-backlog-size` 時會被抬到和 backlog 一樣大：9.1.3 的 hard、soft 兩個上限都抬，
       Valkey 8.1.9 與 Redis 7.2.9 只抬 hard。9.1 以前要自己把 soft 上限設成不小於 backlog，否則 replica 會先被 soft 上限斷線
@@ -166,11 +181,13 @@ usage:
     evidence: code
     refs: [vk91-failover-wait-for-sync, vk91-failover-pause-actions]
   - id: repl-timeout-above-ping-period
+    mechanism: replication-backlog
     text: >-
       `repl-timeout` 也管複寫傳輸階段多久沒有資料算逾時；它要大於 `repl-ping-replica-period`，否則流量低時會被誤判成逾時
     evidence: code
     refs: [vk91-repl-timeout-config, vk91-repl-timeout-transfer, vk91-conf-repl-timeout-gt-ping]
   - id: save-points-default
+    mechanism: rdb-aof-fork
     text: >-
       沒有設定 `save` 時，預設的 RDB 存檔點是 3600 秒 1 次變更、300 秒 100 次、60 秒 10000 次；要關掉 RDB 快照得明寫 `save ""`
     evidence: code
@@ -809,6 +826,7 @@ not_applicable_aspects:
 # 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
 mechanisms:
   - id: command-loop
+    theme: execution
     name: 單執行緒指令迴圈
     resource: 主執行緒的時間（一次只執行一個指令，其他 client 與 exporter 排隊）
     text: 指令（含 Lua script、DEBUG SLEEP、掃描 keyspace 的 EVALSHA）在主執行緒上一個接一個執行；一個長指令佔住時，後面的 INFO 與 client 都等。
@@ -816,6 +834,7 @@ mechanisms:
     tested_by: [vk-exp#e-sleep-blocks-exporter]
     refs: [vk-exp]
   - id: memory-limit
+    theme: memory
     name: maxmemory 與淘汰
     resource: maxmemory 之下的可用記憶體
     text: 用量碰到 maxmemory 時依 maxmemory-policy 處理：noeviction 拒絕帶 denyoom 的寫入，volatile-* 只淘汰有 TTL 的 key，allkeys-* 淘汰任何 key。
@@ -823,6 +842,7 @@ mechanisms:
     tested_by: [vk-exp#d-noeviction-and-volatile-reject, vk-exp#d-allkeys-lru-evicts]
     refs: [vk-exp]
   - id: rdb-aof-fork
+    theme: log-storage
     name: RDB／AOF 持久化與 fork
     resource: 磁碟寫入權限與空間、fork 時的 copy-on-write 記憶體
     text: BGSAVE 靠 fork 出子行程寫檔；失敗後 stop-writes-on-bgsave-error（預設 yes）讓寫入被拒。AOF 與頻繁的 save 另有磁碟與 fork 成本，這部分沒有實驗（README 第 53 行：AOF 沒做）。
@@ -830,6 +850,7 @@ mechanisms:
     tested_by: [vk-exp#h-bgsave-failure-misconf]
     refs: [vk-exp]
   - id: replication-backlog
+    theme: replication
     name: 複寫與 backlog
     resource: repl-backlog-size 大小的緩衝（斷線期間的寫入要放得下才能 partial resync）
     text: 複本斷線後重連，要主節點的 backlog 還留著斷線期間的寫入才能 partial resync；放不下就 full sync（主節點要再 fork 做 RDB）。
@@ -837,6 +858,7 @@ mechanisms:
     tested_by: [vk-exp#g-backlog-too-small-full-resync]
     refs: [vk-exp]
   - id: client-connections
+    theme: connections
     name: client 連線與 maxclients
     resource: maxclients 名額（含 exporter 自己的連線）
     text: 每條連線佔一個名額，額滿時新連線被拒；Valkey 沒有保留給監控的連線，exporter 也被拒。
@@ -844,12 +866,14 @@ mechanisms:
     tested_by: [vk-exp#f-maxclients-blinds-exporter]
     refs: [vk-exp]
   - id: output-buffers
+    theme: connections
     name: client output buffer 上限
     resource: 每個 client（含複本）的 output buffer 的 hard／soft limit
     text: 回應或複寫串流寫不出去而堆積時，超過 client-output-buffer-limit 就被斷線；複本的上限會被抬到至少 repl-backlog-size。
     evidence: code
     refs: [res-vk-cobl-stat, res-vk-cobl-incr, res-vk-cfg-cobl]
   - id: sentinel-judgement
+    theme: replication
     name: Sentinel 的狀態判斷與 TILT
     resource: Sentinel 自己的時間感（TILT 時暫停判斷）
     text: Sentinel 週期性檢查主節點，進入 TILT 時照常收資料但不判斷 sdown。lab 只測到 TILT 期間 status 不變；sdown、odown、failover 沒有發生過（README 第 50 行），只讀碼。

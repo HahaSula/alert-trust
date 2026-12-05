@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate site pages from the catalog.
 
-  python3 tools/build_pages.py        # writes docs/components/*.md, docs/reference/*.md, docs/targets/index.md, catalog/map.yaml
+  python3 tools/build_pages.py        # writes docs/components/*.md, docs/reference/*.md, docs/targets/index.md,
+                                      # docs/usage/*.md, catalog/map.yaml
 
 Generated files are not committed (see .gitignore); CI runs this before `mkdocs build`.
 Component pages follow the five sections (架構 #architecture, 正確使用 #usage, 正確觀測 #observe,
@@ -170,9 +171,10 @@ def component_page(card: dict, sources: dict, contracts: dict) -> str:
     # 依任務跳轉：只連到這一頁真的有的錨點（「會安靜壞掉的方式」只在卡片有 silent_failures 時產生）
     debug = (["[會安靜壞掉的方式](#silent-failures)"] if card.get("silent_failures") else []) + \
         [f"[{title['misuse']}](#misuse)"]
+    usage_link = f"｜怎麼用與診斷 → [資料庫使用](../usage/{DB_PAGES[card['id']][1]})" if card["id"] in DB_PAGES else ""
     out.append("依任務跳轉：了解它怎麼運作 → [架構](#architecture)｜要設定或升級 → [正確使用](#usage)｜"
                "該裝哪些告警 → [正確觀測](#observe)｜出事了在查 → " + "、".join(debug) +
-               "｜查不到 → [目前無法觀測的痕跡](#blind)\n")
+               "｜查不到 → [目前無法觀測的痕跡](#blind)" + usage_link + "\n")
 
     # 1 架構
     out.append(f"## 1 {title['architecture']} {{#architecture}}\n")
@@ -431,6 +433,290 @@ def targets_overview(cards: list[dict]) -> str:
     return "\n".join(out) + "\n"
 
 
+# 資料庫使用 (docs/usage/): one page per database card in DB_PAGES, grouped by mechanism, plus an overview.
+# Every fact comes from card fields (usage, mechanisms, failure_modes, bad_queries, blind_spots); the only
+# fixed text is the framing of each section. usage[].mechanism / usage[].kind and mechanisms[].theme decide the
+# grouping; with none of them set every usage item lands in #other.
+DISTINGUISH_TEXT = {True: "是", False: "否", "partial": "部分"}
+FM_LEVELS = ("tested", "code", "upstream", "inferred")
+MODELS_ANCHOR = {"mariadb.md": "mysql"}   # targets/models.md section per page file (default: the file's stem)
+UNTHEMED = "未分類"
+PERF_BOUNDARY = ("「怎麼用比較好」寫的是哪種用法會碰到哪個機制的極限、原始碼或本機小實驗怎麼證明；"
+                 "不寫「快幾成」這類數字，也不做跨資料庫的效能比較。從 issue 來的說法一律是推論。")
+
+
+def usage_slug(card: dict) -> str:
+    return DB_PAGES[card["id"]][1][:-3]
+
+
+def usage_groups(card: dict) -> tuple[dict[str, list[dict]], list[dict], list[dict]]:
+    """(usage by mechanism id, kind: monitoring, the rest). A dangling mechanism id falls into the rest."""
+    mech_ids = {m["id"] for m in card.get("mechanisms") or []}
+    by_mech: dict[str, list[dict]] = {m: [] for m in mech_ids}
+    monitoring, other = [], []
+    for u in card.get("usage") or []:
+        if u.get("kind") == "monitoring":
+            monitoring.append(u)
+        elif u.get("mechanism") in mech_ids:
+            by_mech[u["mechanism"]].append(u)
+        else:
+            other.append(u)
+    return by_mech, monitoring, other
+
+
+def fm_counts(modes: list[dict]) -> str:
+    """「3（實測 1／讀碼 1／推論 1）」; 上游 only when present."""
+    n = {lv: sum(1 for f in modes if f.get("evidence") == lv) for lv in FM_LEVELS}
+    parts = [f"{C.EVIDENCE[lv]} {n[lv]}" for lv in FM_LEVELS if lv != "upstream" or n[lv]]
+    return f"{len(modes)}（" + "／".join(parts) + "）"
+
+
+def not_distinguished(f: dict) -> bool:
+    return f.get("distinguishes") in (False, "partial")
+
+
+def sig_links(cid: str, ids) -> str:
+    return "、".join(f"[`{s}`](../components/{cid}.md#{s})" for s in ids)
+
+
+def usage_table(card: dict, items: list[dict], indent: str = "") -> list[str]:
+    cid = card["id"]
+    out = [indent + "| 做法 | 證據 |", indent + "|---|---|"]
+    for u in items:
+        out.append(indent + f"| [`{u['id']}`](../components/{cid}.md#usage-{u['id']})："
+                   f"{esc(codeify(' '.join(str(u['text']).split())))} | "
+                   f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)} |")
+    return out + [""]
+
+
+def fm_detect(card: dict, f: dict, blind: dict) -> str:
+    d = f.get("detected_by") or {}
+    cid = card["id"]
+    parts = []
+    if d.get("signals"):
+        parts.append(sig_links(cid, d["signals"]))
+    for bid in d.get("blind_spots") or []:
+        parts.append(f"看不到：[{esc(blind[bid]['what'])}](../components/{cid}.md#blind)" if bid in blind else f"看不到：`{bid}`")
+    if d.get("accepted"):
+        parts.append("不偵測：" + esc(codeify(" ".join(str(d["accepted"]).split()))))
+    return "；".join(parts)
+
+
+def fm_evidence(f: dict) -> str:
+    out = ev(f["evidence"]) + marks(f) + ver_chip(f.get("versions"))
+    if f.get("sources"):
+        out += "<br>issue " + "、".join(esc(s) for s in f["sources"]) + "（issue，不算證據）"
+    return out
+
+
+def usage_page(card: dict) -> str:
+    """One database: overview, by mechanism, bad queries, diagnosis, other usage, monitoring setup (collapsed)."""
+    cid, name = card["id"], DB_PAGES[card["id"]][0]
+    comp = f"../components/{cid}.md"
+    mechs = card.get("mechanisms") or []
+    modes = card.get("failure_modes") or []
+    blind = {b["id"]: b for b in card.get("blind_spots") or [] if b.get("id")}
+    by_mech, monitoring, other = usage_groups(card)
+    modes_of = {m["id"]: [f for f in modes if f.get("mechanism") == m["id"]] for m in mechs}
+    mech_name = {m["id"]: m["name"] for m in mechs}
+
+    out = [GENERATED, f"# {name}：怎麼用、怎麼監控、怎麼診斷\n", '<div class="at-brief" markdown>\n']
+    if card.get("versions_checked"):
+        out.append("- **驗證版本**：" + "、".join(f"`{v}`" for v in card["versions_checked"]))
+    out += [f"- **資料來自**：[{card['name']}]({comp}) 這張元件卡的欄位（`usage`、`mechanisms`、`failure_modes`、"
+            "`bad_queries`、`blind_spots`），這頁不加新的說法。",
+            "- **證據等級**：實測是本機實驗量到；讀碼是讀原始碼；文件是官方文件；上游是上游規則；推論是沒有單獨驗證。"
+            "註腳是依據；issue 編號只是線索，不算證據。",
+            f"- **「效能」的邊界**：{PERF_BOUNDARY}",
+            "\n</div>\n",
+            '<div class="at-route" markdown>\n',
+            "1. [依資源看](#by-resource)", "1. [寫得不好的查詢](#bad-queries)", "1. [出事當下怎麼診斷](#diagnose)",
+            "1. [監控要先設定的](#monitoring-setup)", "\n</div>\n"]
+
+    # 一覽
+    out.append("## 一覽 {#overview}\n")
+    if mechs:
+        out.append("每一列是一個機制和它用到的資源。數字是筆數。\n")
+        out.append("| 資源 | 怎麼用比較好 | 會怎麼壞（實測／讀碼／推論） | 看哪些訊號 | 訊號分不出成因的 |\n|---|---|---|---|---|")
+        for m in mechs:
+            fms = modes_of[m["id"]]
+            sigs = list(dict.fromkeys(s for f in fms for s in (f.get("detected_by") or {}).get("signals") or []))
+            nu = len(by_mech[m["id"]])
+            out.append(f"| [{esc(m['name'])}](#m-{m['id']})：{esc(codeify(m['resource']))} | {nu if nu else '—'} | "
+                       f"{fm_counts(fms) if fms else '—'} | {sig_links(cid, sigs) or '—'} | "
+                       f"{sum(1 for f in fms if not_distinguished(f))} |")
+        out.append("")
+    else:
+        out.append("這個資料庫的機制與失效模式還沒整理。\n")
+    out.append(f"另有 {len(other)} 筆[其他設定與限制](#other)、{len(monitoring)} 筆[監控要先設定的](#monitoring-setup)。\n")
+
+    # 依資源
+    out.append("## 依資源 {#by-resource}\n")
+    if not mechs:
+        out.append("這個資料庫的機制與失效模式還沒整理。\n")
+    else:
+        out.append("每一段先寫機制，再寫怎麼用比較好（有歸到這個機制的用法才列）、會怎麼壞。"
+                   "「分得出成因嗎」是卡片的 `distinguishes`：同一個訊號上，能不能和別的成因分開。\n")
+    for m in mechs:
+        out.append(f"### {m['name']}：{m['resource']} {{#m-{m['id']}}}\n")
+        out.append(f"{codeify(' '.join(str(m['text']).split()))} {ev(m['evidence'])}{marks(m)}\n")
+        if by_mech[m["id"]]:
+            out.append("**怎麼用比較好**\n")
+            out += usage_table(card, by_mech[m["id"]])
+        fms = modes_of[m["id"]]
+        if fms:
+            out.append("**會怎麼壞**\n")
+            out.append("| 用法或設定 | 內部結果 | 怎麼知道 | 分得出成因嗎 | 證據 |\n|---|---|---|---|---|")
+            for f in fms:
+                dist = DISTINGUISH_TEXT[f["distinguishes"]] if "distinguishes" in f else "沒有標"
+                out.append(f"| <span id=\"f-{f['id']}\"></span>{esc(codeify(' '.join(str(f['trigger']).split())))} | "
+                           f"{esc(codeify(' '.join(str(f['effect']).split())))} | {fm_detect(card, f, blind)} | {dist} | "
+                           f"{fm_evidence(f)} |")
+            out.append("")
+        if m.get("not_studied"):
+            out.append(f"還沒研究：{codeify(' '.join(str(m['not_studied']).split()))}\n")
+
+    # 寫得不好的查詢
+    out.append("## 寫得不好的查詢 {#bad-queries}\n")
+    bq = card.get("bad_queries") or []
+    if bq:
+        out.append("| 情況 | 看得到 | 看不到 | 訊號 |\n|---|---|---|---|")
+        for q in bq:
+            out.append(f"| {esc(q.get('case', ''))}{marks(q)} | {esc(codeify(' '.join(str(q.get('visible', '')).split())))} | "
+                       f"{esc(codeify(' '.join(str(q.get('not_visible', '')).split())))} | {sig_links(cid, q.get('signals') or [])} |")
+        out.append("")
+    else:
+        out.append("卡片還沒有整理寫得不好的查詢。\n")
+
+    # 出事當下怎麼診斷
+    out.append("## 出事當下怎麼診斷 {#diagnose}\n")
+    out.append("### 要靠診斷才知道成因的失效模式 {#diagnose-modes}\n")
+    rows = []
+    for f in modes:
+        d = f.get("detected_by") or {}
+        why = []
+        if not_distinguished(f):
+            why.append(f"訊號分不出成因（{DISTINGUISH_TEXT[f['distinguishes']]}）")
+        if d.get("blind_spots"):
+            why.append("有一塊 exporter 看不到")
+        if d.get("accepted") and not d.get("signals") and not d.get("blind_spots"):
+            why.append("沒有訊號")
+        if not why:
+            continue
+        lack = [f"[{esc(blind[b]['what'])}]({comp}#blind)" if b in blind else f"`{b}`" for b in d.get("blind_spots") or []]
+        if d.get("accepted"):
+            lack.append(esc(codeify(" ".join(str(d["accepted"]).split()))))
+        rows.append(f"| [{esc(mech_name.get(f['mechanism'], f['mechanism']))}](#m-{f['mechanism']})："
+                    f"[{esc(codeify(' '.join(str(f['trigger']).split())))}](#f-{f['id']}) | {'、'.join(why)} | "
+                    f"{sig_links(cid, d.get('signals') or []) or '—'} | {'；'.join(lack) or '—'} |")
+    if not mechs:
+        out.append("這個資料庫的失效模式還沒整理。\n")
+    elif rows:
+        out.append("三種情況：訊號分不出成因（`distinguishes` 是否或部分）、有一塊 exporter 看不到（缺的那一塊列在最後一欄）、"
+                   "沒有訊號（卡片寫明接受不偵測的理由）。\n")
+        out.append("| 失效模式 | 為什麼要診斷 | 訊號 | 缺什麼 |\n|---|---|---|---|")
+        out += rows + [""]
+    else:
+        out.append("沒有這類失效模式。\n")
+    out.append("### exporter 看不到、卡片有寫方案的 {#diagnose-blind}\n")
+    opts = [b for b in card.get("blind_spots") or [] if b.get("options")]
+    if opts:
+        out.append("| 範圍 | 為什麼 | 方案 |\n|---|---|---|")
+        for b in opts:
+            out.append(f"| [{esc(b['what'])}]({comp}#blind) | {esc(codeify(b.get('why', '')))} | {esc(codeify(b['options']))} |")
+        out.append("")
+    else:
+        out.append("卡片還沒有寫方案的項目。\n")
+    out.append(f"全部 {len(card.get('blind_spots') or [])} 項看不到的痕跡見元件卡的[目前無法觀測的痕跡]({comp}#blind)。\n")
+    out.append("### 資料庫內的歷史與診斷 {#diagnose-history}\n")
+    page = DB_PAGES[cid][1]
+    links = [f"[監控模型：{name} 那一節](../targets/models.md#{MODELS_ANCHOR.get(page, page[:-3])})"]
+    if cid == "mariadb":
+        links.append("[查詢與 session 分析](../targets/mariadb-ash.md)")
+    out.append("、".join(links) + "。\n")
+    if not card.get("diagnostics"):
+        out.append("診斷方法的整理還沒做。\n")
+
+    # 其他設定與限制
+    out.append("## 其他設定與限制 {#other}\n")
+    if other:
+        out.append("沒有歸到機制、也不是為了監控要做的設定。\n")
+        out += usage_table(card, other)
+    else:
+        out.append("沒有。\n")
+
+    # 監控要先設定的（放最後、收合）
+    out.append("## 監控要先設定的 {#monitoring-setup}\n")
+    if monitoring:
+        out.append(f"exporter、collector、帳號這類為了監控要做的設定，和元件卡的[正確使用]({comp}#usage)是同一批項目。\n")
+        out.append(f'??? note "展開：監控要先設定的（{len(monitoring)} 筆）"\n')
+        out += usage_table(card, monitoring, indent="    ")
+    else:
+        out.append(f"還沒有標成為了監控要做的設定的用法；全部用法見元件卡的[正確使用]({comp}#usage)。\n")
+    out.append(f"\n<small>來源檔：[`{card['_path']}`]({C.REPO_URL}/blob/main/{card['_path']})</small>\n")
+    return "\n".join(out)
+
+
+def usage_index(cards: list[dict]) -> str:
+    """docs/usage/index.md: who it is for, three layers, database × theme, per-database counts."""
+    dbs = [c for c in cards if c["id"] in DB_PAGES]
+    dbs.sort(key=lambda c: list(DB_PAGES).index(c["id"]))
+    # front matter first: the theme table is wide, so this page gives up the right-hand table of contents
+    out = ["---\nhide:\n  - toc\n---\n", GENERATED, "# 資料庫使用\n", '<div class="at-brief" markdown>\n',
+           "- **給誰**：用資料庫的人（DBA、寫 SQL 的開發者）。",
+           "- **和「資料庫與主機」的差別**：[那邊](../targets/index.md)是監控的目錄（訊號、規則、看不到什麼）；"
+           "這邊從用法出發，每個資源回答怎麼用比較好、會怎麼壞、怎麼監控、出事當下怎麼診斷。",
+           "- **資料來自**：元件卡的欄位，這裡不加新的說法。",
+           f"- **「效能」的邊界**：{PERF_BOUNDARY}實驗量到的數字照 lab 結果原樣引用。",
+           "\n</div>\n",
+           "## 三層 {#layers}\n",
+           "| 層 | 做什麼 | 在每頁的哪裡 |\n|---|---|---|",
+           "| 持續監控 | exporter 或內建端點輸出的訊號，接成告警 | 「依資源」的「怎麼知道」、「監控要先設定的」 |",
+           "| 出事當下的診斷 | 告警之後確認成因；訊號分不出成因或 exporter 看不到的部分 | 「出事當下怎麼診斷」 |",
+           "| 事後回查 | 資料庫自己留的歷史，見[監控模型](../targets/models.md#tradeoffs)的 (d) 那一列 | 「出事當下怎麼診斷」最後的連結 |",
+           ""]
+    # only the themes some mechanism uses, in the fixed order of MECHANISM_THEMES
+    used = {m.get("theme") for c in dbs for m in c.get("mechanisms") or []}
+    themes = [t for t in C.MECHANISM_THEMES if t in used]
+    unthemed = any(not m.get("theme") or m["theme"] not in C.MECHANISM_THEMES for c in dbs for m in c.get("mechanisms") or [])
+    cols = themes + ([None] if unthemed else [])
+    out.append("## 資料庫 × 主題 {#themes}\n")
+    out.append("數字是那個主題的失效模式數，連到該頁第一個屬於這個主題的機制段；「—」是沒有這個主題的機制。"
+               "主題只是導覽分組，不是事實宣稱。"
+               + (f"機制還沒標主題時歸在「{UNTHEMED}」。" if unthemed else "") + "\n")
+    out.append("| 資料庫 | " + " | ".join(C.MECHANISM_THEMES[t] if t else UNTHEMED for t in cols) + " |")
+    out.append("|---|" + "---|" * len(cols))
+    for c in dbs:
+        slug = usage_slug(c)
+        mechs = c.get("mechanisms") or []
+        if not mechs:
+            out.append(f"| [{DB_PAGES[c['id']][0]}]({slug}.md) | 還沒整理 |" + " |" * (len(cols) - 1))
+            continue
+        row = []
+        for t in cols:
+            ms = [m for m in mechs if (m.get("theme") if m.get("theme") in C.MECHANISM_THEMES else None) == t]
+            if not ms:
+                row.append("—")
+                continue
+            ids = {m["id"] for m in ms}
+            n = sum(1 for f in c.get("failure_modes") or [] if f.get("mechanism") in ids)
+            row.append(f"[{n}]({slug}.md#m-{ms[0]['id']})")
+        out.append(f"| [{DB_PAGES[c['id']][0]}]({slug}.md) | " + " | ".join(row) + " |")
+    out.append("")
+    out.append("## 各資料庫一覽 {#databases}\n")
+    out.append("| 資料庫 | 用法 | 機制 | 失效模式（實測／讀碼／推論） | 訊號分不出成因的 | 看不到的項目 |\n|---|---|---|---|---|---|")
+    for c in dbs:
+        slug = usage_slug(c)
+        modes = c.get("failure_modes") or []
+        mechs = c.get("mechanisms") or []
+        out.append(f"| [{DB_PAGES[c['id']][0]}]({slug}.md) | {len(c.get('usage') or [])} | "
+                   f"{f'[{len(mechs)}]({slug}.md#by-resource)' if mechs else '還沒整理'} | "
+                   f"{fm_counts(modes) if modes else '—'} | {sum(1 for f in modes if not_distinguished(f)) if modes else '—'} | "
+                   f"[{len(c.get('blind_spots') or [])}](../components/{c['id']}.md#blind) |")
+    out.append("")
+    return "\n".join(out)
+
+
 def main() -> int:
     sources, contracts, cards = C.load_sources(), C.load_contracts(), C.load_components()
     comp_dir = os.path.join(C.ROOT, "docs", "components")
@@ -453,8 +739,16 @@ def main() -> int:
         f.write(targets_overview(cards))
     with open(os.path.join(ref_dir, "terms.md"), "w", encoding="utf-8") as f:
         f.write(terms_page(C.load_terms()))
+    usage_dir = os.path.join(C.ROOT, "docs", "usage")
+    os.makedirs(usage_dir, exist_ok=True)
+    with open(os.path.join(usage_dir, "index.md"), "w", encoding="utf-8") as f:
+        f.write(usage_index(cards))
+    db_cards = [c for c in cards if c["id"] in DB_PAGES]
+    for card in db_cards:
+        with open(os.path.join(usage_dir, DB_PAGES[card["id"]][1]), "w", encoding="utf-8") as f:
+            f.write(usage_page(card))
     M.write_map(cards)
-    print(f"wrote {len(cards)} component pages, index, sources, catalog/map.yaml")
+    print(f"wrote {len(cards)} component pages, index, sources, {len(db_cards)} usage pages, catalog/map.yaml")
     return 0
 
 

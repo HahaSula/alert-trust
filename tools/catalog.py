@@ -216,10 +216,28 @@ def check_five_sections(card: dict, all_refs: dict) -> tuple[list[str], int]:
 #       signal's. sources: issue keys as plain text (not evidence). A claim taken from an issue stays `inferred` until
 #       it is pinned to a commit or reproduced in a lab.
 #   blind_spots[].id (optional, kebab-case, unique in the card): what failure_modes point at.
-# Gates: T1 every id pointed at exists (mechanism, signals, blind_spots, refs); T2 every failure mode is accounted
-# for (detected_by has signals, blind_spots or accepted); T3 every mechanism has a failure mode or `not_studied`.
+#   mechanisms[].theme (optional): one of MECHANISM_THEMES; groups mechanisms across databases on the site
+#       (docs/usage/), a navigation aid, not a claim.
+#   usage[].mechanism (optional): id of a mechanism of the same card that this usage item belongs under.
+#   usage[].kind (optional): only `monitoring` (a setting made for monitoring: exporter, collector, account), never
+#       together with `mechanism`.
+# Gates: T1 every id pointed at exists (mechanism, signals, blind_spots, refs, usage[].mechanism); T2 every failure
+# mode is accounted for (detected_by has signals, blind_spots or accepted); T3 every mechanism has a failure mode or
+# `not_studied`.
 FAILURE_DETECTED_KEYS = ("signals", "blind_spots", "accepted")
 DISTINGUISHES = (True, False, "partial")
+MECHANISM_THEMES = {
+    "connections": "連線",
+    "locks": "鎖與並行",
+    "mvcc": "交易與舊版本回收",
+    "replication": "複寫與高可用",
+    "memory": "記憶體與暫存",
+    "log-storage": "日誌與持久化",
+    "execution": "指令執行",
+    "monitoring": "監控本身",
+    "other": "其他",
+}
+USAGE_KINDS = {"monitoring": "為了監控要做的設定"}
 
 
 def _ids(items: list, at: str, errors: list[str]) -> set[str]:
@@ -253,6 +271,16 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
     modes = card.get("failure_modes") or []
     blind_ids = _ids([b for b in card.get("blind_spots") or [] if isinstance(b, dict) and "id" in b],
                      f"{where}: blind_spots（有 id 的）", errors)
+    known_mechs = {m.get("id") for m in mechs if isinstance(m, dict)}
+    for i, u in enumerate(card.get("usage") or []):
+        at = f"{where}: usage[{u.get('id', i)}]"
+        if "mechanism" in u and (not isinstance(u["mechanism"], str) or u["mechanism"] not in known_mechs):
+            errors.append(f"{at} mechanism {u['mechanism']!r} 不在這張卡的 mechanisms（T1）")
+        if "kind" in u:
+            if not isinstance(u["kind"], str) or u["kind"] not in USAGE_KINDS:
+                errors.append(f"{at} kind 只能是 {'、'.join(USAGE_KINDS)}")
+            if "mechanism" in u:
+                errors.append(f"{at} kind 和 mechanism 不能同時出現")
     if not mechs and not modes:
         return errors
     sig_ids = {s.get("id") for s in card.get("signals", [])}
@@ -294,6 +322,8 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
             if not str(m.get(k, "")).strip():
                 errors.append(f"{at} 缺少 {k}")
         _evidence_refs(m, at, all_refs, errors)
+        if "theme" in m and (not isinstance(m["theme"], str) or m["theme"] not in MECHANISM_THEMES):
+            errors.append(f"{at} theme 只能是 {'、'.join(MECHANISM_THEMES)}")
         studied, note = m.get("id") in used, m.get("not_studied")
         if note is not None and not (isinstance(note, str) and note.strip()):
             errors.append(f"{at} not_studied 要寫明還沒研究什麼")

@@ -143,3 +143,6 @@
 .md-typeset .at-route > ol > li > a::before, .md-typeset .at-route > ol > li > span::before { content: counter(at-route) "　"; font-weight: 700; }
 .md-typeset .at-route > ol > li > a:hover { border-width: 2px; padding: calc(.2rem - 1px) calc(.7rem - 1px); }
 .md-typeset .at-route > ol > li > span { border-style: dashed; }
+
+/* ids used as link text inside tables (signal ids, usage ids) stay on one line */
+.md-typeset table:not([class]) a > code { white-space: nowrap; }

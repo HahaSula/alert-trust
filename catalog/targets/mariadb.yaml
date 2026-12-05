@@ -159,122 +159,144 @@ silent_failures:
 # 五段框架 2：正確使用。只寫原始碼推理（code）、本機小實驗（tested）或標明的官方文件（doc）。
 usage:
   - id: exporter-account-grants
+    kind: monitoring
     text: >-
       exporter 帳號 GRANT PROCESS, BINLOG MONITOR, SLAVE MONITOR, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3。
       REPLICATION CLIENT 在 MariaDB 只等於 BINLOG MONITOR，照 exporter README 給權限時 replica 上的 slave_status 失敗、所有 replication metric 消失
     evidence: tested
     refs: [exp-mysql, ver-mdb-repl-client-alias, ver-mdb-slave-monitor-kw, ver-ex-readme-grants]
   - id: super-not-enough-11
+    kind: monitoring
     text: >-
       11.0 起 SUPER 不涵蓋 SLAVE MONITOR、BINLOG MONITOR：11.x 新建、只給 SUPER 的帳號跑不了 SHOW SLAVE STATUS 與 SHOW BINARY LOGS；
       從 10.x 升上來的帳號載入 grant 表時自動補上，所以部署腳本要明寫這兩個權限
     evidence: code
     refs: [ver-mdb1011-slave-status-priv, ver-mdb114-slave-status-priv, ver-mdb1011-binlogs-priv, ver-mdb114-binlogs-priv, ver-mdb114-super-upgrade]
   - id: slave-hosts-privilege
+    kind: monitoring
     text: 要開 --collect.slave_hosts 時再加 REPLICATION MASTER ADMIN；一般監控帳號跑 SHOW SLAVE HOSTS 會失敗
     evidence: code
     refs: [ver-mdb114-slave-hosts-priv]
   - id: exporter-connection-budget
+    kind: monitoring
     text: >-
       exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數），
       否則 mysql_up 間歇變 0
     evidence: code
     refs: [my-pool-default, ver-ex-readme-grants]
   - id: timeout-offset
+    kind: monitoring
     text: >-
       exporter 用 scrape timeout header 減 --timeout-offset（預設 0.25s）當查詢期限（實驗：scrape_timeout 4s 時資料庫主機停機的 scrape 是 3.75s）；
       --timeout-offset 要小於 scrape_timeout，否則不設期限，Prometheus 先逾時、所有 mysql_* 消失
     evidence: tested
     refs: [exp-mysql, my-offset, bl-my-offset-default]
   - id: exporter-lock-wait-timeout
+    kind: monitoring
     text: >-
       保留 --exporter.lock_wait_timeout（預設開、2 秒），exporter 的 session 不會被 metadata lock 卡住；
       --exporter.query_timeout 限制單一 collector
     evidence: code
     refs: [my-lock-wait-timeout, my-trace-ex-lockwait, my-querytimeout]
   - id: collectors-to-enable
+    kind: monitoring
     text: >-
       要明確打開：info_schema.innodb_trx（長交易）、info_schema.processlist（metadata lock 等待、簡化 ASH）、heartbeat、binlog_size。
       deadlock 與 history length 在 MariaDB 的 global status 就有，不必開 innodb_metrics
     evidence: tested
     refs: [my-default-collectors, exp-mysql-ha, ver-mdb114-history-len, mariadb-innodb-deadlocks]
   - id: performance-schema-on
+    kind: monitoring
     text: >-
       performance_schema 在 10.6–12.3 都預設 OFF，要在設定檔打開並重啟；沒開時 sys.user_summary、perf_schema.* collector 回報成功但沒有 series
     evidence: tested
     refs: [exp-mysql-ha, ver-mdb-pfs-default-off, ver-mdb123-pfs-default-off]
   - id: no-applier-by-worker
+    kind: monitoring
     text: >-
       不要開 --collect.perf_schema.replication_applier_status_by_worker：MariaDB 的表沒有 exporter 要的欄位，
       而 exporter 把 MariaDB 的版本號當成大於門檻 8.0，不會跳過，collector 一定失敗
     evidence: tested
     refs: [exp-mysql-ha, ver-mdb-pfs-worker-cols, ver-ex-applier-version, ver-ex-version-float]
   - id: query-response-time-plugin
+    kind: monitoring
     text: query_response_time collector 預設開，沒裝 plugin 時回報成功、沒有 series；要用它就裝 plugin，不用就關掉免得誤以為有在量
     evidence: code
     refs: [ver-ex-qrt-nil, my-default-collectors]
   - id: galera-wsrep-on
+    kind: monitoring
     text: >-
       Galera 規則一律用 wsrep_on == 1 過濾：官方映像沒開 Galera 時也輸出 wsrep_ready 0、wsrep_cluster_status 0，
       mixin 與 awesome 的 wsrep_ready != 1 會對每台普通 MariaDB 誤報
     evidence: tested
     refs: [exp-mysql, my-trace-mdb-wsrep-ifdef]
   - id: connection-admin-limit
+    kind: monitoring
     text: >-
       max_connections 之外只有一條給 CONNECTION ADMIN 的連線；exporter 要兩條，給了也只有一條進得去（讀碼）
     evidence: code
     refs: [my-q-mdb-ignore-maxconn, my-q-mdb-conn-check]
   - id: extra-port
+    kind: monitoring
     text: >-
       要打滿時還看得到連線數，讓 query-exporter 走 extra_port；extra_port 有自己的 extra_max_connections（預設 1），
       至少設 2，否則被 query-exporter 的常駐連線佔掉
     evidence: tested
     refs: [my-q-exp, my-q-mdb-extra-scheduler, my-q-mdb-extra-max-default, my-q-qe-pool-persist]
   - id: heartbeat-writer
+    kind: monitoring
     text: >-
       延遲用 heartbeat 表（--collect.heartbeat，pt-heartbeat 格式）；寫入程式要跟著 primary 角色走，
       primary 上的 EVENT 在 failover 後的新 primary 是 SLAVESIDE_DISABLED，heartbeat 停住
     evidence: tested
     refs: [exp-mysql-ha, my-heartbeat-query]
   - id: cluster-label
+    kind: monitoring
     text: 同一組 primary／replica 的 target 加同一個 cluster label；角色由 read_only 與 slave_status 推，不用靜態 role label；Galera 每台都可寫，不套這組規則
     evidence: tested
     refs: [exp-mysql-ha]
   - id: binlog-purge-standalone
+    mechanism: binlog
     text: >-
       11.4 起 slave_connections_needed_for_purge 預設 1：單機開 binlog 時沒有 replica 連著，expire 到期也不刪（實驗檔案數 5 → 6，改成 0 再 FLUSH 才變 3）；
       單機要設 0
     evidence: tested
     refs: [my-asp-exp, my-asp-mdb-purge-needs-slave, ver-mdb114-purge-needed]
   - id: long-query-time
+    kind: monitoring
     text: >-
       Slow_queries 依 long_query_time（預設 10 秒）計數，不管 slow log 有沒有開；long_query_time 要設成應用能接受的上限（實驗 0.5 秒時 30 秒 +36）
     evidence: tested
     refs: [exp-mysql-perf, my-trace-mdb-slow]
   - id: statements-digest-limit
+    kind: monitoring
     text: >-
       開了 performance_schema 後，eventsstatements 只輸出依總耗時排序的前 --collect.perf_schema.eventsstatements.limit（預設 250）個 digest；
       用 limit 控制 cardinality，不受前 N 限制的總數用 eventsstatementssum
     evidence: tested
     refs: [exp-mysql-perf, my-perf-ex-stmt-topn, my-perf-ex-stmt-defaults, my-perf-ex-stmtsum-query]
   - id: ddl-lock-wait-timeout
+    mechanism: metadata-lock
     text: >-
       跑 DDL 的 session 先 SET lock_wait_timeout（MariaDB 預設 86,400 秒，一天）。沒設時 ALTER 排在未 commit 的交易後面不放棄，
       之後用到這張表的語句全部排隊（實驗 commit 從 320/s 掉到 0）
     evidence: tested
     refs: [exp-mysql-perf, my-perf-mdb-lock-wait-timeout]
   - id: metadata-lock-info
+    mechanism: metadata-lock
     text: >-
       要知道 metadata lock 的阻擋者，裝 metadata_lock_info plugin（INSTALL SONAME 'metadata_lock_info'）；
       performance_schema.metadata_locks 在 MariaDB 看不到 PENDING
     evidence: tested
     refs: [my-q-exp, my-q-mdb-mli-granted, exp-mysql-perf]
   - id: query-exporter-account
+    kind: monitoring
     text: >-
       query-exporter 帳號 MAX_USER_CONNECTIONS 2、GRANT PROCESS；connect-sql 設 lock_wait_timeout=2、max_statement_time=4，每個查詢 timeout 5 秒
     evidence: tested
     refs: [my-q-exp]
   - id: query-exporter-expiration
+    kind: monitoring
     text: >-
       自訂 metric 都設 expiration：查詢失敗時 series 在 expiration 後消失（實驗：mdb2 停機約 90 秒後全部消失），沒設時停在最後一個值
     evidence: tested
@@ -287,6 +309,7 @@ usage:
     evidence: code
     refs: [mdb114-sysdate-not-const, mdb114-sysdate-rand-table, mdb114-sysdate-is-now]
   - id: parallel-apply-needs-group-commit
+    mechanism: replication-apply
     text: >-
       開了 `slave_parallel_threads` 不保證平行：只有 binlog 事件帶 group commit id、而且是交易型的才會和前一批同時套用，其餘要等前面做完。
       `SHOW SLAVE STATUS` 的 Slave_Transactional_Groups／Slave_Non_Transactional_Groups 依事件的旗標累加，可以用來確認有沒有在平行
@@ -297,6 +320,7 @@ usage:
     evidence: code
     refs: [mdb114-semisync-waitpoint-names, mdb114-semisync-waitpoint-default]
   - id: redo-log-size-default
+    mechanism: redo-checkpoint
     text: "`innodb_log_file_size` 的預設是固定的 96 MiB，不會隨 buffer pool 或寫入量調整；要多大得自己設"
     evidence: code
     refs: [mdb114-log-file-size-default]
@@ -307,12 +331,14 @@ usage:
     evidence: code
     refs: [mdb105-flush-method-default, mdb106-flush-method-default, mdb114-flush-method-default]
   - id: buffer-pool-size-max
+    mechanism: buffer-pool
     text: >-
       `SET GLOBAL innodb_buffer_pool_size` 能調到的上限是唯讀的 `innodb_buffer_pool_size_max`（11.4.13 在 64 位元預設 8 TiB）；
       要線上調大到某個值，啟動時就要讓這個上限涵蓋它
     evidence: code
     refs: [mdb114-bp-size-max-default, mdb114-bp-size-max-readonly, mdb114-bp-size-max-val]
   - id: open-files-shrinks-table-cache
+    mechanism: connections
     text: >-
       啟動時拿到的檔案數不夠時，server 會自動調低 `max_connections` 與 `table_open_cache`（最低 200），只在 `log_warnings` 大於 1 時記一行
       Changed limits；設定值沒生效要先看 error log 與 `open_files_limit`（systemd 的 LimitNOFILE）
@@ -1437,6 +1463,7 @@ signals:
 # P1 試點：機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
 mechanisms:
   - id: purge
+    theme: mvcc
     name: Undo purge
     resource: undo log（history list）
     text: >-
@@ -1444,12 +1471,14 @@ mechanisms:
     evidence: code
     refs: [my-trace-mdb-histlen-var]
   - id: redo-checkpoint
+    theme: log-storage
     name: Redo log 與 checkpoint
     resource: redo log 空間、頁面寫出的 IO
     text: >-
       redo 空間快用完時 checkpoint 必須往前推，page cleaner 要先把髒頁寫出去；寫不夠快時寫入的執行緒要等（MDEV-35155 維護者的說明，沒有讀碼）
     evidence: inferred
   - id: row-lock
+    theme: locks
     name: InnoDB row lock
     resource: 列鎖（等待佇列、deadlock 偵測）
     text: >-
@@ -1457,6 +1486,7 @@ mechanisms:
     evidence: code
     refs: [my-trace-mdb-rowlock-var, my-trace-mdb-deadlock-inc]
   - id: metadata-lock
+    theme: locks
     name: Metadata lock（MDL）
     resource: 每張表的 MDL 等待佇列
     text: >-
@@ -1464,6 +1494,7 @@ mechanisms:
     evidence: code
     refs: [my-perf-mdb-mdl-state, my-perf-mdb-lock-wait-timeout]
   - id: replication-apply
+    theme: replication
     name: 複寫套用（SQL thread 與 parallel worker）
     resource: relay log 的套用進度、worker 佇列
     text: >-
@@ -1471,6 +1502,7 @@ mechanisms:
     evidence: code
     refs: [my-trace-mdb-last-sql-errno, my-trace-mdb-sbm-null]
   - id: connections
+    theme: connections
     name: 連線與 thread
     resource: max_connections 名額、thread
     text: >-
@@ -1479,6 +1511,7 @@ mechanisms:
     refs: [my-trace-mdb-connerr-var, mariadb-conn-errors, spl-mdb114-threads-created]
 
   - id: galera-replication
+    theme: replication
     name: Galera 同步複寫（write set、certification、flow control）
     resource: write set 大小、接收佇列
     text: >-
@@ -1486,6 +1519,7 @@ mechanisms:
     evidence: code
     refs: [my-asp-gal-fc-paused, my-asp-gal-recv-queue, my-asp-gal-cert-failures]
   - id: buffer-pool
+    theme: memory
     name: InnoDB buffer pool
     resource: free page、髒頁
     text: >-
@@ -1493,6 +1527,7 @@ mechanisms:
     evidence: code
     refs: [my-asp-mdb-bp-wait-free, my-asp-mdb-bp-reads]
   - id: binlog
+    theme: log-storage
     name: Binary log
     resource: binlog 檔案與磁碟、交易的 binlog cache（超過時寫到 tmpdir）
     text: >-

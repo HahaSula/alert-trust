@@ -68,6 +68,7 @@ alert-trust 檢查兩件事：監控鏈壞在哪一段時有沒有人知道，�
 
 - [監控元件卡](components/index.md)：Prometheus、vmalert、Alertmanager 等每個元件的分級訊號。
 - [資料庫與主機](targets/index.md)：九個資料庫與主機怎麼監控、哪些看不到。
+- [資料庫使用](usage/index.md)：從用法出發，每個資料庫依資源整理怎麼用、會怎麼壞、怎麼監控、出事當下怎麼診斷。
 - [信任契約](contracts.md)：rule 的時間不等式，以及[計算器](tools/calculator.md)。
 - [名詞：設定與 metric](reference/terms.md)：每個設定與 metric 的位置、預設值、觀察方式。
 

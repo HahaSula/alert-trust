@@ -241,6 +241,8 @@
 | MongoDB | [targets/mongodb](../targets/mongodb.md) | [不正確使用時的觀測](../components/mongodb_exporter.md#misuse) | `/alert-trust-mongodb:mongodb` |
 | 主機與容器 | [主機卡](../components/host.md) | [不正確使用時的觀測](../components/host.md#misuse) | `/alert-trust-host:host` |
 
+訊號分不出成因、要靠資料庫內的資料確認時，看[資料庫使用](../usage/index.md)各頁的「出事當下怎麼診斷」。
+
 ## 查不到的 {#blind}
 
 有些痕跡元件有，但 exporter 或 endpoint 沒有輸出，任何查詢都看不到。每張卡的「目前無法觀測的痕跡」列出這些範圍與建議方案，例如 [Prometheus](../components/prometheus.md#blind)（哪一條 rule 造成查詢負載）、[vmalert](../components/vmalert.md#blind)、[Alertmanager](../components/alertmanager.md#blind)（SMTP 卡住的 group）、[vmagent](../components/vmagent.md#blind)、[外部觀察者](../components/observer.md#blind)。查到這些範圍時，結論寫成「看不到」，不要寫成「正常」。

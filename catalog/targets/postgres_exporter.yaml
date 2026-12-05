@@ -101,119 +101,141 @@ silent_failures:
 # 五段框架 2：正確使用。只寫原始碼推理（code）、本機小實驗（tested）或標明的官方文件（doc）。
 usage:
   - id: exporter-pg-monitor
+    kind: monitoring
     text: >-
       exporter 帳號 GRANT pg_monitor。沒有時不報錯：stat_activity 回報成功但看不到別人的 session（長交易顯示 0），
       只有 wal collector（pg_ls_waldir）失敗
     evidence: tested
     refs: [exp-pg, pg-src-activity-privs, pg-trace-pg16-waldir-grant]
   - id: exporter-replication-privilege
+    kind: monitoring
     text: >-
       pg_stat_replication 與 pg_stat_wal_receiver 的欄位要 pg_read_all_stats（pg_monitor 含）；沒有時只剩 pid，
       stat_replication、stat_wal_receiver 回報成功但沒有 series
     evidence: tested
     refs: [pg-exp-target, pg-src-walsnd-privs, pg-src-walrcv-privs]
   - id: database-size-privilege
+    kind: monitoring
     text: 帳號沒有 pg_read_all_stats 又缺某個資料庫的 CONNECT 時，pg_database_size() 報錯，database collector 整個失敗
     evidence: code
     refs: [pg-asp-src16-dbsize-acl, pg-asp-src17-dbsize-acl]
   - id: reserved-connections
+    kind: monitoring
     text: >-
       16 起 GRANT pg_use_reserved_connections 給 exporter 並設 reserved_connections，連線額滿時 exporter 仍連得進去；
       16 以下只有 superuser_reserved_connections（只給 superuser）
     evidence: tested
     refs: [pg-exp-target, pg-src-reserved, ver-pg16-reserved]
   - id: exporter-lock-timeout
+    kind: monitoring
     text: >-
       ALTER ROLE exporter SET lock_timeout = '1s'。實測表被 ACCESS EXCLUSIVE 鎖 30 秒：沒設時 up=0、累積 5 條等鎖連線；
       設了之後 up=1，只有 stat_user_tables 失敗
     evidence: tested
     refs: [pg-exp-target-raw, pg-c-user-tables-size, pg-perf-src-lock-timeout]
   - id: collection-timeout
+    kind: monitoring
     text: >-
       --collection-timeout 預設 1m，不讀 Prometheus 的 scrape timeout header，要設得比 scrape_timeout 短；
       /probe 模式沒有收集逾時
     evidence: code
     refs: [pg-timeout-flag, pg-timeout, bl-pg-ctx-background, pg-probe]
   - id: collectors-to-enable
+    kind: monitoring
     text: >-
       預設關閉、要明確打開的 collector：database_wraparound、postmaster、long_running_transactions；
       複本加 stat_wal_receiver；有 pg_stat_statements 時加 stat_statements
     evidence: code
     refs: [pg-c-wraparound-default, pg-trace-ex-postmaster-default, pg-trace-ex-longtx-default, pg-c-walrecv-default, pg-c-statements-default]
   - id: stat-checkpointer-17
+    kind: monitoring
     text: >-
       PostgreSQL 17 以上加 --collector.stat_checkpointer（預設關），否則 checkpoint metric 全部消失、collector 不報錯；
       在 16 以下打開只記 warn、沒有資料
     evidence: tested
     refs: [pg-exp-target, pg-c-checkpointer-default, ver-pgx-checkpointer-off, ver-pgx-checkpointer-before17, pg-trace-ex-checkpointer-skip]
   - id: replica-uses-slot
+    kind: monitoring
     text: 複本要用 replication slot（primary_slot_name）；v0.20.1 的 stat_wal_receiver 在 slot_name 為 NULL 時整列跳過
     evidence: tested
     refs: [pg-exp-target, pg-c-walrecv-slotnull]
   - id: cluster-label
+    kind: monitoring
     text: 同一組主從的 target 加同一個 cluster label，才能跨 instance 計數「不在 recovery 的節點」（split brain、沒有主庫）
     evidence: tested
     refs: [pg-exp-target]
   - id: pg-stat-statements-setup
+    kind: monitoring
     text: >-
       pg_stat_statements 要 shared_preload_libraries、在 DSN 的資料庫 CREATE EXTENSION，帳號要 pg_read_all_stats；
       沒有權限時只看得到自己的查詢，collector 仍成功
     evidence: tested
     refs: [pg-exp-target, pg-c-statements-default]
   - id: pg-stat-statements-upgrade
+    kind: monitoring
     text: >-
       exporter 依伺服器版本（不是 extension 版本）選 stat_statements 查詢；pg_upgrade 到 17 後要 ALTER EXTENSION pg_stat_statements UPDATE
       （沒升到 1.11 時 collector 失敗是推論）
     evidence: code
     refs: [ver-pgx-pss-17, ver-pgx-pss-shared-blk, ver-pg17-pss-shared-blk]
   - id: query-exporter-account
+    kind: monitoring
     text: >-
       query-exporter 帳號同樣 GRANT pg_monitor。沒有時不報錯：backend_xid age 變 0、同步 standby 數變 0，只有 archive 查詢失敗
     evidence: tested
     refs: [pg-q-exp, pg-q-pg17-archstatus-revoke, pg-q-pg17-archstatus-grant, pg-src-walsnd-privs]
   - id: query-exporter-server-timeout
+    kind: monitoring
     text: query-exporter 的 timeout 是客戶端計時、到期丟掉連線；用 connect-sql 另設 statement_timeout 與 lock_timeout
     evidence: code
     refs: [pg-q-qe-wait-for, pg-q-qe-timeout-drop]
   - id: query-exporter-expiration
+    kind: monitoring
     text: 每列一個 series 的查詢（每台 standby、每張表）要設 expiration；沒有回傳列時不更新，舊值會一直留著
     evidence: tested
     refs: [pg-q-exp, pg-q-qe-norows, pg-q-qe-expire]
   - id: query-exporter-version-dsn
+    kind: monitoring
     text: >-
       版本不支援的查詢（pg_stat_io 16 起，pg_stat_wal、sessions_* 14 起）每次失敗、不會被移除，要把該 DSN 從那個查詢的 databases 拿掉
     evidence: code
     refs: [pg-q-qe-fatal, pg-q-qe-doomed, ver-pg16-io, ver-pg14-wal, ver-pg14-sessions]
   - id: query-exporter-connections
+    kind: monitoring
     text: query-exporter 每個 DSN 預設一條常駐連線（connection-pool size 1），要算進 max_connections
     evidence: doc
     refs: [pg-q-qe-pool-default]
 
   # 從郵件論壇與 issue 試點來的用法；只寫原始碼能證明的部分（17.11，另註明的除外），討論串裡的數字與因果不算依據
   - id: work-mem-per-operation
+    mechanism: backend-memory
     text: >-
       `work_mem` 是每個內部排序與 hash table 各自的額度，不是每個查詢或每條連線的上限；一個查詢可以同時用很多份。`jit` 預設開
     evidence: code
     refs: [pg17-work-mem-guc, pg17-work-mem-each-sort-hash, pg17-jit-guc]
   - id: hash-join-batch-budget-18
+    mechanism: backend-memory
     text: >-
       18 起 hash join 決定大小時把每個 batch 的檔案緩衝也算進 `work_mem` × `hash_mem_multiplier` 的預算，並重新權衡 batch 數
       （17 沒有 ExecHashIncreaseBatchSize 這段）；升到 18 後同一個 `work_mem` 下的 batch 數可能不同，用 EXPLAIN (ANALYZE) 的 Batches 確認
     evidence: code
     refs: [pg18-hash-increase-batch-size, pg18-hash-budget-comment, pg17-hash-choose-size]
   - id: temp-file-limit-per-process
+    mechanism: backend-memory
     text: >-
       `temp_file_limit` 是每個 process 各自累計的上限：別的 backend 建立、這裡只是開啟的共用暫存檔不算進來，
       所以一個平行查詢寫出的暫存檔總量可以超過設定值
     evidence: code
     refs: [pg17-temp-file-limit-guc, pg17-temp-files-size-per-process, pg17-temp-shared-not-counted]
   - id: logical-decoding-spill
+    mechanism: replication
     text: >-
       logical decoding 中的交易超過 `logical_decoding_work_mem` 時，能串流就送給訂閱端，否則寫到 `pg_replslot/<slot>/` 底下的 .spill 檔；
       slot 目錄變大不一定是 WAL 被留住，也可能是大交易的 spill 檔
     evidence: code
     refs: [pg17-logical-stream-or-spill, pg17-logical-spill-path, pg17-logical-decoding-work-mem-guc]
   - id: autovacuum-cost-reload-16
+    mechanism: vacuum-xmin
     text: >-
       16 起 autovacuum worker 在每次 cost delay 時就會處理 reload、套用新的 cost 設定；15 以前只在處理下一張表之前才讀新設定，
       所以調高 cost limit 對正在處理的那張表沒有作用
@@ -1311,6 +1333,7 @@ not_applicable_aspects:
 # 機制（從原始碼出發）與失效模式。issue 來的說法在釘到 commit 或 lab 重現前一律是 inferred。
 mechanisms:
   - id: vacuum-xmin
+    theme: mvcc
     name: MVCC 與 vacuum（xmin horizon）
     resource: dead tuple 能被回收的範圍、autovacuum worker 的 cost 額度
     text: 更新與刪除留下舊版 tuple，vacuum 只能清掉沒有任何交易還看得到的部分；有交易擋住最舊的 xmin 時，autovacuum 照跑但 dead tuple 清不掉（實驗 S8）。autovacuum 的速度受 cost limit／delay 限制，16 起每次 cost delay 都會重讀設定（讀碼）
@@ -1318,36 +1341,42 @@ mechanisms:
     refs: [pg-perf-exp, pg16-autovac-reload-in-delay, pg15-autovac-reload-between-tables]
     tested_by: [pg-perf-exp#s8-idle-tx-blocks-vacuum]
   - id: xid-wraparound
+    theme: mvcc
     name: XID 與 multixact wraparound
     resource: 32 位元 transaction id 的剩餘空間（凍結進度）
     text: 每張表與每個資料庫要在 XID 用完前被 vacuum 凍結；age 接近上限時伺服器先警告、最後拒絕新交易。
     evidence: code
     refs: [pg-src-xid-warn, pg-src-xid-stop]
   - id: wal-checkpoint
+    theme: log-storage
     name: WAL 與 checkpoint
     resource: pg_wal 磁碟空間、checkpoint 寫出的 IO
     text: 所有變更先寫 WAL；WAL 量到 max_wal_size 或時間到就觸發 checkpoint 寫出髒頁，之後舊 WAL 才能回收。 pg_wal 所在磁碟寫滿時，伺服器 PANIC 停機。
     evidence: code
     refs: [pg-perf-src-ckpt-frequent, pg-src-checkpointer-view]
   - id: replication
+    theme: replication
     name: 複寫（slot 保留 WAL、standby 套用）
     resource: slot 保留的 WAL、standby startup 行程的套用進度
     text: replication slot 讓主庫保留複本還沒收的 WAL，沒有 max_slot_wal_keep_size 就沒有上限；standby 的 startup 行程依序套用 WAL，遇到查詢持有的衝突資源時要等或取消查詢。
     evidence: code
     refs: [pg-src-wal-avail, ver-pg17-slot-invalidation]
   - id: locks
+    theme: locks
     name: 鎖與等待佇列
     resource: 表鎖與列鎖的等待佇列
     text: 語句對表持有鎖到交易結束；要求排他鎖的 DDL 在佇列中等待時，之後到的語句（包括只要共享鎖的）排在它後面。 等超過 deadlock_timeout 會記 log，lock_timeout 到期則取消語句。
     evidence: code
     refs: [pg-perf-src-lock-waitmask, pg-perf-src-lock-wait-log, pg-perf-src-lock-timeout]
   - id: connections
+    theme: connections
     name: 連線名額
     resource: max_connections 扣掉保留給 superuser 與 pg_use_reserved_connections 的名額
     text: 每條連線佔一個 backend 與一個名額；一般角色可用名額 = max_connections 減保留數，用完後新連線被拒，沒有保留位子的 exporter 也連不上。
     evidence: code
     refs: [pg-src-reserved, ver-pg16-reserved]
   - id: backend-memory
+    theme: memory
     name: work_mem 與 backend 記憶體
     resource: 每個 backend 的記憶體、暫存檔空間
     text: '`work_mem` 是每個排序與 hash 各自的額度，不是每個查詢或連線的上限；超過就寫暫存檔。cgroup 或系統的記憶體用完時 OOM killer 殺掉 backend，postmaster 隨後重新初始化所有 backend（實驗 S10）'

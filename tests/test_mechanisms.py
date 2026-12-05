@@ -85,6 +85,30 @@ class GatesTest(unittest.TestCase):
                      "要有 refs（只有 evidence: inferred 可以沒有）", "id 'blind-opt' 重複"):
             self.assertIn(frag, text)
 
+    def test_usage_mechanism_kind_and_theme(self):
+        c = card(usage=[{"id": "u-mech", "mechanism": "purge"}, {"id": "u-mon", "kind": "monitoring"}, {"id": "u-plain"}])
+        c["mechanisms"][0]["theme"] = "mvcc"
+        c["mechanisms"][1]["theme"] = "other"
+        self.assertEqual(C.check_mechanisms(c, REFS), [])
+        c = card(usage=[{"id": "u1", "mechanism": "nope"}, {"id": "u2", "kind": "perf"},
+                        {"id": "u3", "kind": "monitoring", "mechanism": "purge"}, {"id": "u4", "mechanism": ["purge"]}])
+        c["mechanisms"][0]["theme"] = "locking"
+        text = errors_of(c)
+        for frag in ("usage[u1] mechanism 'nope' 不在這張卡的 mechanisms（T1）", "usage[u2] kind 只能是 monitoring",
+                     "usage[u3] kind 和 mechanism 不能同時出現", "usage[u4] mechanism", "mechanisms[purge] theme 只能是"):
+            self.assertIn(frag, text)
+        # a card without mechanisms: usage.mechanism has nothing to point at; kind: monitoring is fine
+        bare = {"_path": "t.yaml", "signals": [], "usage": [{"id": "a", "kind": "monitoring"}]}
+        self.assertEqual(C.check_mechanisms(bare, REFS), [])
+        bare["usage"].append({"id": "b", "mechanism": "purge"})
+        self.assertIn("usage[b] mechanism 'purge'", errors_of(bare))
+
+    def test_theme_titles(self):
+        self.assertEqual(list(C.MECHANISM_THEMES), ["connections", "locks", "mvcc", "replication", "memory",
+                                                    "log-storage", "execution", "monitoring", "other"])
+        self.assertEqual(C.MECHANISM_THEMES["mvcc"], "交易與舊版本回收")
+        self.assertEqual(list(C.USAGE_KINDS), ["monitoring"])
+
     def test_real_catalog(self):
         refs = C.load_refs()
         cards = C.load_components()

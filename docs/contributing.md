@@ -32,8 +32,13 @@
 | `failure_modes: [{id, mechanism, trigger, effect, detected_by, evidence, refs}]` | 機制的一種壞法：`trigger` 是用法或設定，`effect` 是內部結果。選填：`distinguishes`（`true`／`false`／`"partial"`，訊號分不分得出這個成因）、`versions`（格式同訊號）、`sources`（issue 編號，純文字，不算證據） |
 | `detected_by` | 至少一項：`signals`（這張卡的訊號 id）、`blind_spots`（這張卡 blind_spots 的 `id`）、`accepted`（一句話寫明為什麼接受不偵測） |
 | `blind_spots[].id` | 選填，kebab-case；要被 failure mode 指到的才需要 |
+| `mechanisms[].theme` | 選填，跨資料庫對照用的主題（導覽分組，不是事實宣稱）：`connections`、`locks`、`mvcc`、`replication`、`memory`、`log-storage`、`execution`、`monitoring`、`other`；中文標題在 `tools/catalog.py` 的 `MECHANISM_THEMES` |
+| `usage[].mechanism` | 選填，這筆用法歸在同一張卡的哪個機制底下；判斷不了就不標 |
+| `usage[].kind` | 選填，只能是 `monitoring`：exporter、collector、帳號這類為了監控要做的設定；不能和 `mechanism` 同時出現 |
 
-`validate.py` 的三道檢查：T1 指到的 id 都存在；T2 每個失效模式都有交代；T3 每個機制至少一個失效模式，或有 `not_studied`。`evidence` 用一般的四級，只有 `inferred` 可以沒有 `refs`。從 issue 來的說法，在釘到 commit（原始碼參考）或 lab 重現之前一律是 `inferred`。
+這三個欄位決定[資料庫使用](usage/index.md)各頁的分組：歸到機制的用法放在那個機制底下，`kind: monitoring` 放在「監控要先設定的」，其餘放在「其他設定與限制」。
+
+`validate.py` 的三道檢查：T1 指到的 id 都存在（含 `usage[].mechanism`）；T2 每個失效模式都有交代；T3 每個機制至少一個失效模式，或有 `not_studied`。`evidence` 用一般的四級，只有 `inferred` 可以沒有 `refs`。從 issue 來的說法，在釘到 commit（原始碼參考）或 lab 重現之前一律是 `inferred`。
 
 `check_trace.py` 對有這兩個欄位的卡多報兩個缺口：G1 是沒有任何失效模式指到的 misuse 訊號；G2 是沒有訊號、只靠 `accepted` 或沒有 `options` 的 blind spot 交代的失效模式。兩者只報告，計數進基準檔，只能減少。
 
