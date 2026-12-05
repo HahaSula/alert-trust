@@ -79,8 +79,8 @@ silent_failures:
 # 正確使用：只寫原始碼推理（code）、本機小實驗（tested）或官方文件（doc），依據都在 refs。
 usage:
   - id: honor-timestamps
-    text: >-
-      四個 job 都設 honor_timestamps: false（或 track_timestamps_staleness: true）；預設下停掉的節點的值留 5 分鐘，lab 出現假的「兩個 leader」。用 false 重跑沒有做
+    text: '四個 job 都設 honor_timestamps: false（或 track_timestamps_staleness: true）。用 false 重跑沒有做'
+    if_not: 預設下停掉的節點的值留 5 分鐘，lab 出現假的「兩個 leader」
     evidence: tested
     refs: [yb-exp-raw, yb-prom-honor-ts, yb-prom-track-ts-staleness, yb-prom-track-ts-config]
   - id: four-ports
@@ -89,8 +89,8 @@ usage:
     evidence: tested
     refs: [yb-exp-raw, yb-h-prom-register]
   - id: master-probe-body
-    text: >-
-      master 的 /api/v1/health-check 要比對 body（有 "dead_nodes" 才是拿到 leader 的回應）；follower 轉送失敗時仍回 200。/status 一律 {}，不能當探測
+    text: master 的 /api/v1/health-check 要比對 body（有 "dead_nodes" 才是拿到 leader 的回應）。/status 一律 {}，不能當探測
+    if_not: follower 轉送失敗時仍回 200
     evidence: tested
     refs: [yb-exp-raw, yb-m-h-redirect-nolist, yb-h-status]
   - id: is-leader-probe
@@ -114,8 +114,8 @@ usage:
     evidence: code
     refs: [yb-h-prom-v2, yb-h-prom-maxentries-flag]
   - id: clock-skew-crash
-    text: >-
-      fail_on_out_of_range_clock_skew 預設 true：skew 超過 max_clock_skew_usec（500ms）時有交易表的 tserver FATAL（lab：牆鐘往回 7 秒，三台同時 crash）；主機時鐘同步另用 node_exporter 看
+    text: fail_on_out_of_range_clock_skew 預設 true；主機時鐘同步另用 node_exporter 看
+    if_not: skew 超過 max_clock_skew_usec（500ms）時有交易表的 tserver FATAL（lab：牆鐘往回 7 秒，三台同時 crash）
     evidence: tested
     refs: [yb-exp-clock, yb-clk-fail-flag, yb-clk-max-skew, yb-clk-fatal]
   - id: ysql-lease
@@ -129,8 +129,8 @@ usage:
     evidence: code
     refs: [yb-ysql-maxconn, yb-connmgr]
   - id: postgres-exporter-flags
-    text: >-
-      對 YSQL 用 postgres_exporter v0.20.1 時加 --no-collector.stat_replication --no-collector.settings；stat_replication 的查詢卡住，每次 scrape 多一條 backend，幾十秒內用光連線
+    text: 對 YSQL 用 postgres_exporter v0.20.1 時加 --no-collector.stat_replication --no-collector.settings
+    if_not: stat_replication 的查詢卡住，每次 scrape 多一條 backend，幾十秒內用光連線
     evidence: tested
     refs: [yb-exp-raw, yb-exp-pgexp, pgexp-statrepl-default, pgexp-statrepl-query, pgexp-settings-query]
   - id: postgres-metrics-skip
@@ -149,8 +149,8 @@ usage:
     evidence: code
     refs: [ver-yb220-no-hb-delay, ver-yb242-hb-delay, ver-yb242-splits]
   - id: tablet-guardrail
-    text: >-
-      ts_supportable_tablet_peers 是 -1 時沒有 guardrail（lab 是 -1），YBTabletPeersNearLimit 不會響
+    text: ts_supportable_tablet_peers 是 -1 時沒有 guardrail（lab 是 -1）
+    if_not: YBTabletPeersNearLimit 不會響
     evidence: tested
     refs: [yb-exp-raw, yb-ts-supportable]
 

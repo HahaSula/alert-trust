@@ -44,8 +44,8 @@ usage:
     evidence: tested
     refs: [exp-vm-vl]
   - id: ingest-content-type
-    text: >-
-      Shipper 不要用 `application/x-www-form-urlencoded`（Python urllib 的預設）送 log：回 200 但 `vl_rows_ingested_total` 不增加；不帶 header 可以收
+    text: Shipper 不要用 `application/x-www-form-urlencoded`（Python urllib 的預設）送 log；不帶 header 可以收
+    if_not: 回 200 但 `vl_rows_ingested_total` 不增加
     evidence: tested
     refs: [exp-vm-vl, exp-vm-vl-ingested]
   - id: cluster-partial

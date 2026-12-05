@@ -28,17 +28,18 @@ usage:
     evidence: code
     refs: [p-scrape-report]
   - id: deadman-wait
-    text: >-
-      DMS 的等待依契約 deadman-wait。Prometheus 停機後 Alertmanager 仍重送 Watchdog 到 EndsAt，停機 3 分鐘內外部還收得到，太短的等待會誤報
+    text: DMS 的等待依契約 deadman-wait。Prometheus 停機後 Alertmanager 仍重送 Watchdog 到 EndsAt，停機 3 分鐘內外部還收得到
+    if_not: 太短的等待會誤報
     evidence: tested
     refs: [exp-prom-heartbeat]
   - id: probe-content
-    text: >-
-      外部探測要驗證回應內容（實際查詢、Alertmanager 的 /api/v2/status），不能只看 HTTP 200：/-/healthy、/-/ready 在 8 種故障裡只明確抓到 2 種
+    text: 外部探測要驗證回應內容（實際查詢、Alertmanager 的 /api/v2/status），不能只看 HTTP 200
+    if_not: /-/healthy、/-/ready 在 8 種故障裡只明確抓到 2 種
     evidence: tested
     refs: [exp-prom-blackbox]
   - id: k8s-from-outside
-    text: OOMKilled 與重啟次數由外部 Prometheus 抓 kube-state-metrics；受測 Prometheus 在重啟期間沒有在抓資料，自己查不到原因
+    text: OOMKilled 與重啟次數由外部 Prometheus 抓 kube-state-metrics
+    if_not: 受測 Prometheus 在重啟期間沒有在抓資料，自己查不到原因
     evidence: tested
     refs: [exp-prom-k8s]
 

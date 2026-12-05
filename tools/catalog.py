@@ -221,8 +221,16 @@ def check_five_sections(card: dict, all_refs: dict) -> tuple[list[str], int]:
 #   usage[].mechanism (optional): id of a mechanism of the same card that this usage item belongs under.
 #   usage[].kind (optional): only `monitoring` (a setting made for monitoring: exporter, collector, account), never
 #       together with `mechanism`.
+#   usage[].if_not (optional, non-empty string): what happens when the item is not followed, or when its limit is hit.
+#       It shares the item's evidence / refs / tested_by.
+#   usage[].prevents (optional, non-empty list of ids of this card's failure_modes, no duplicates): the failure modes
+#       whose trigger is exactly "this item not followed".
+#   usage[].related (optional, same shape): failure modes about the same thing that the item does not prevent (it only
+#       describes a behaviour). Never shares an id with `prevents`.
+#   usage[].side (optional): one of SIDES, who acts on this item; not on `kind: monitoring` items.
+#   failure_modes[].side (optional): one of SIDES, where the cause in `trigger` sits.
 # Gates: T1 every id pointed at exists (mechanism, signals, blind_spots, refs, usage[].mechanism,
-# diagnostics[].covers); T2 every failure
+# usage[].prevents, usage[].related, diagnostics[].covers); T2 every failure
 # mode is accounted for (detected_by has signals, blind_spots or accepted); T3 every mechanism has a failure mode or
 # `not_studied`.
 FAILURE_DETECTED_KEYS = ("signals", "blind_spots", "accepted")
@@ -239,6 +247,12 @@ MECHANISM_THEMES = {
     "other": "其他",
 }
 USAGE_KINDS = {"monitoring": "為了監控要做的設定"}
+# usage[].side / failure_modes[].side: who acts (usage) or where the cause sits (failure mode)
+SIDES = {
+    "db": "資料庫（參數、容量、拓撲）",
+    "sql": "SQL 與應用（語句、交易寫法、schema、index、資料模型、連線方式）",
+    "ops": "操作與版本（操作程序、升級）",
+}
 # Optional card field (stage 2 of docs/usage/):
 #   diagnostics: [{id, kind, tool, answers, bridge, evidence, refs, needs?, keeps?, cost?, covers?, bridge_note?,
 #                  limits?, tested_by?, versions?}]
@@ -354,6 +368,31 @@ def _evidence_refs(x: dict, at: str, all_refs: dict, errors: list[str]) -> None:
             errors.append(f"{at} refs {r!r} 不存在")
 
 
+def _check_usage_consequence(u: dict, at: str, mode_ids: set, errors: list[str]) -> None:
+    """usage[].if_not / prevents / related / side (see the field notes above)."""
+    if "if_not" in u and not (isinstance(u["if_not"], str) and u["if_not"].strip()):
+        errors.append(f"{at} if_not 要是非空字串")
+    lists = {}
+    for k in ("prevents", "related"):
+        if k not in u:
+            continue
+        v = u[k]
+        if not isinstance(v, list) or not v or not all(isinstance(x, str) for x in v):
+            errors.append(f"{at} {k} 要是非空的 id 清單（這張卡的 failure_modes）")
+            continue
+        errors += [f"{at} {k} 的 {x!r} 不是這張卡 failure_modes 的 id（T1）" for x in dict.fromkeys(v) if x not in mode_ids]
+        errors += [f"{at} {k} 的 {x!r} 重複" for x in dict.fromkeys(v) if v.count(x) > 1]
+        lists[k] = v
+    both = [x for x in dict.fromkeys(lists.get("prevents", [])) if x in lists.get("related", [])]
+    if both:
+        errors.append(f"{at} prevents 和 related 不能有相同的 id：{'、'.join(both)}")
+    if "side" in u:
+        if not isinstance(u["side"], str) or u["side"] not in SIDES:
+            errors.append(f"{at} side 只能是 {'、'.join(SIDES)}")
+        if u.get("kind") == "monitoring":
+            errors.append(f"{at} kind: monitoring 的用法不標 side")
+
+
 def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
     """Shape of mechanisms / failure_modes / blind_spots[].id / diagnostics and the gates T1–T3."""
     where = card.get("_path", card.get("id", "?"))
@@ -363,6 +402,7 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
     blind_ids = _ids([b for b in card.get("blind_spots") or [] if isinstance(b, dict) and "id" in b],
                      f"{where}: blind_spots（有 id 的）", errors)
     known_mechs = {m.get("id") for m in mechs if isinstance(m, dict)}
+    mode_ids = {f.get("id") for f in modes if isinstance(f, dict)}
     for i, u in enumerate(card.get("usage") or []):
         at = f"{where}: usage[{u.get('id', i)}]"
         if "mechanism" in u and (not isinstance(u["mechanism"], str) or u["mechanism"] not in known_mechs):
@@ -372,6 +412,7 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
                 errors.append(f"{at} kind 只能是 {'、'.join(USAGE_KINDS)}")
             if "mechanism" in u:
                 errors.append(f"{at} kind 和 mechanism 不能同時出現")
+        _check_usage_consequence(u, at, mode_ids, errors)
     _check_diagnostics(card, all_refs, blind_ids, errors)
     if not mechs and not modes:
         return errors
@@ -404,6 +445,8 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
             errors.append(f"{at} detected_by.accepted 要寫明為什麼接受不偵測")
         if "distinguishes" in f and f["distinguishes"] not in DISTINGUISHES:
             errors.append(f"{at} distinguishes 只能是 true、false 或 \"partial\"")
+        if "side" in f and (not isinstance(f["side"], str) or f["side"] not in SIDES):
+            errors.append(f"{at} side 只能是 {'、'.join(SIDES)}")
         if "sources" in f and not (isinstance(f["sources"], list) and all(isinstance(x, str) for x in f["sources"])):
             errors.append(f"{at} sources 要是字串清單（issue 編號）")
         errors += [f"{at} {e}" for e in check_versions_field(f, all_refs)]

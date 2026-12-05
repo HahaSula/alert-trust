@@ -263,5 +263,94 @@ class G8Test(unittest.TestCase):
                 self.assertEqual(n, need, cid)
 
 
+class ConsequenceFieldsTest(unittest.TestCase):
+    """usage[].if_not / prevents / related / side and failure_modes[].side."""
+
+    def test_constants(self):
+        self.assertEqual(list(C.SIDES), ["db", "sql", "ops"])
+
+    def test_valid(self):
+        c = card(usage=[{"id": "u1", "mechanism": "purge", "if_not": "history list 變長", "prevents": ["by-signal"],
+                         "related": ["by-blind", "accepted"], "side": "sql"},
+                        {"id": "u2", "side": "ops"}, {"id": "u3", "kind": "monitoring", "if_not": "沒有 series"}])
+        c["failure_modes"][0]["side"] = "sql"
+        c["failure_modes"][1]["side"] = "db"
+        self.assertEqual(C.check_mechanisms(c, REFS), [])
+
+    def test_if_not_empty(self):
+        for v in ("", "  ", None, ["x"]):
+            self.assertIn("usage[u1] if_not 要是非空字串", errors_of(card(usage=[{"id": "u1", "if_not": v}])), v)
+
+    def test_prevents_t1_and_shape(self):
+        text = errors_of(card(usage=[{"id": "u1", "prevents": ["by-signal", "nope"]}]))
+        self.assertIn("usage[u1] prevents 的 'nope' 不是這張卡 failure_modes 的 id（T1）", text)
+        self.assertNotIn("'by-signal' 不是", text)
+        for v in ([], "by-signal", [1]):
+            self.assertIn("usage[u1] prevents 要是非空的 id 清單", errors_of(card(usage=[{"id": "u1", "prevents": v}])), v)
+        self.assertIn("usage[u1] prevents 的 'by-signal' 重複",
+                      errors_of(card(usage=[{"id": "u1", "prevents": ["by-signal", "by-signal"]}])))
+        # a card without failure modes has nothing to point at
+        bare = {"_path": "t.yaml", "signals": [], "usage": [{"id": "a", "prevents": ["x"]}]}
+        self.assertIn("usage[a] prevents 的 'x' 不是這張卡 failure_modes 的 id（T1）", errors_of(bare))
+
+    def test_related_t1_and_overlap(self):
+        self.assertIn("usage[u1] related 的 'nope' 不是這張卡 failure_modes 的 id（T1）",
+                      errors_of(card(usage=[{"id": "u1", "related": ["nope"]}])))
+        text = errors_of(card(usage=[{"id": "u1", "prevents": ["by-signal", "by-blind"], "related": ["by-blind"]}]))
+        self.assertIn("usage[u1] prevents 和 related 不能有相同的 id：by-blind", text)
+
+    def test_usage_side(self):
+        self.assertIn("usage[u1] side 只能是 db、sql、ops", errors_of(card(usage=[{"id": "u1", "side": "app"}])))
+        self.assertIn("usage[u1] side 只能是 db、sql、ops", errors_of(card(usage=[{"id": "u1", "side": "unclear"}])))
+        self.assertIn("usage[u1] kind: monitoring 的用法不標 side",
+                      errors_of(card(usage=[{"id": "u1", "kind": "monitoring", "side": "db"}])))
+
+    def test_failure_mode_side(self):
+        c = card()
+        c["failure_modes"][0]["side"] = "monitoring"
+        self.assertIn("failure_modes[by-signal] side 只能是 db、sql、ops", errors_of(c))
+
+
+class G9G10Test(unittest.TestCase):
+    def test_g9_every_card(self):
+        usage = [{"id": "plain"}, {"id": "with-if-not", "if_not": "x"}, {"id": "with-prevents", "prevents": ["by-signal"]},
+                 {"id": "related-only", "related": ["by-blind"]}]
+        t = T.trace_card(card(usage=copy.deepcopy(usage)), {}, {})
+        self.assertEqual([g["usage"] for g in t["G9"]], ["plain", "related-only"])
+        bare = T.trace_card({"id": "t", "signals": [], "usage": [{"id": "a"}, {"id": "b", "if_not": "x"}]}, {}, {})
+        self.assertEqual(([g["usage"] for g in bare["G9"]], bare["G10"]), (["a"], []))
+        self.assertEqual(T.counts(bare)["G9"], 1)
+
+    def test_g10_and_side_totals(self):
+        c = card(usage=[{"id": "u1", "prevents": ["by-signal"]}, {"id": "u2", "related": ["by-blind"]}])
+        c["failure_modes"][1]["side"] = "db"
+        c["failure_modes"][2]["side"] = "sql"
+        t = T.trace_card(c, {}, {})
+        self.assertEqual([(g["failure_mode"], g["side"]) for g in t["G10"]],
+                         [("by-blind", "db"), ("by-plain-blind", "sql"), ("accepted", None)])
+        self.assertEqual(T.counts(t)["G10"], 3)
+        self.assertEqual(T.side_totals([t]), "db 1、sql 1、ops 0、未標 1")
+        text = T.render([dict(t, path="t.yaml")])
+        self.assertIn("  G10 t: by-blind（機制 purge，side db）", text)
+        self.assertIn("  G10 t: accepted（機制 purge，side 未標）", text)
+        self.assertIn("  G10 依 side：db 1、sql 1、ops 0、未標 1", text)
+        self.assertIn("G10 依 side：db 1、sql 1、ops 0、未標 1。", text)
+        self.assertIn("  G9 t#u2", text)
+        self.assertIn("| G8 | G9 | G10 |", text)
+        self.assertIn("G10", T.P1_NOTE)
+
+    def test_ratchet(self):
+        for g in ("G9", "G10"):
+            self.assertIn(g, T.RATCHET)
+            self.assertIn(g, T.COLS)
+        t = T.trace_card(card(usage=[{"id": "u1"}]), {}, {})          # G9 1, G10 4
+        base = T.baseline_of([t])
+        self.assertEqual(T.ratchet([t], base), [])
+        base["cards"]["t"]["G9"], base["cards"]["t"]["G10"] = 0, 5     # G9 went up, G10 went down
+        self.assertEqual(T.ratchet([t], base), ["t G9: 0 → 1"])
+        del base["cards"]["t"]["G10"]                                  # a baseline without the key counts from 0
+        self.assertIn("t G10: 0 → 4", T.ratchet([t], base))
+
+
 if __name__ == "__main__":
     unittest.main()

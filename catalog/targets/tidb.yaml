@@ -66,8 +66,8 @@ silent_failures:
 # 正確使用：只寫原始碼推理（code）、本機小實驗（tested）或官方文件（doc），依據都在 refs。
 usage:
   - id: pd-probe-readyz
-    text: >-
-      PD 的 blackbox 探測打內嵌 etcd 的 /readyz；/pd/api/v1/health 與 /ping 永遠 200，不能用。/readyz 沒有 quorum 時逾時（lab 12 秒），blackbox timeout 比它短時以逾時算失敗
+    text: PD 的 blackbox 探測打內嵌 etcd 的 /readyz；/pd/api/v1/health 與 /ping 永遠 200，不能用。/readyz 沒有 quorum 時逾時（lab 12 秒）
+    if_not: blackbox timeout 比它短時以逾時算失敗
     evidence: tested
     refs: [tidb-exp-raw, pd-h-health, pd-memberlist-nonlinear, pd-etcd-readyz-linear]
   - id: tidb-tikv-health-metric
@@ -81,8 +81,8 @@ usage:
     evidence: tested
     refs: [tidb-exp]
   - id: job-absent
-    text: >-
-      每個 job（pd、tikv、tidb）各一條 absent(up{job=...})；官方規則把 job 寫死，名稱不同時安靜
+    text: 每個 job（pd、tikv、tidb）各一條 absent(up{job=...})
+    if_not: 官方規則把 job 寫死，名稱不同時安靜
     evidence: tested
     refs: [tidb-exp-raw, tidb-rule-memabnormal]
   - id: expected-counts
@@ -106,8 +106,8 @@ usage:
     evidence: code
     refs: [ver-ti-rules81-cop-type, ver-ti-rules81-tidb-mem, ver-ti-tidb81-memquota]
   - id: memory-quota-75
-    text: >-
-      7.5 沒有 tidb_server_memory_quota_bytes、tikv_server_memory_quota_bytes（TiDBComponentMemoryNearQuota 回傳空），記憶體改對 cgroup 上限
+    text: 7.5 沒有 tidb_server_memory_quota_bytes、tikv_server_memory_quota_bytes，記憶體改對 cgroup 上限
+    if_not: TiDBComponentMemoryNearQuota 回傳空
     evidence: code
     refs: [ver-ti-tidb81-memquota, ver-ti-tikv81-memquota, ver-ti-tikv75-cpuquota]
   - id: store-down-time
@@ -117,12 +117,14 @@ usage:
     refs: [tidb-exp-raw, pd-store-status-order, pd-store-disconnect, pd-store-unhealthy, pd-store-down-default]
   - id: tikv-image-debuginfo
     text: >-
-      TiKV v8.5.8 映像帶壓縮的 debug info，啟動時解壓進記憶體（heap profile 約 1.9GB）；記憶體上限小時先 strip debug info（lab 用 objcopy --strip-debug 後約 160MB），否則 memory quota 規則一直響
+      TiKV v8.5.8 映像帶壓縮的 debug info，啟動時解壓進記憶體（heap profile 約 1.9GB）；記憶體上限小時先 strip debug info（lab 用 objcopy --strip-debug 後約 160MB）
+    if_not: 否則 memory quota 規則一直響
     evidence: tested
     refs: [tidb-exp-heap, tikv-backtrace-loader]
   - id: sql-memory-limits
     text: >-
-      tidb_server_memory_limit 預設 80%，超過時取消最耗記憶體的 SQL、只寫 log；單條 SQL 由 tidb_mem_quota_query 與 tidb_mem_oom_action（預設 CANCEL）限制。被取消的語句沒有專屬的計數 metric
+      單條 SQL 由 tidb_mem_quota_query 與 tidb_mem_oom_action（預設 CANCEL）限制。被取消的語句沒有專屬的計數 metric。tidb_server_memory_limit 預設 80%
+    if_not: 超過時取消最耗記憶體的 SQL、只寫 log
     evidence: code
     refs: [tidb-var-memlimit, tidb-var-oom-action, tidb-memlimit-kill]
   - id: token-limit

@@ -52,9 +52,8 @@ contracts: [thanos-partial-abort, thanos-upload-retention, resend-endsat, group-
 
 usage:
   - id: strict-endpoints
-    text: >-
-      關鍵的 StoreAPI 設成 strict（endpoint 設定的 `strict: true`）。非 strict 的 endpoint 健康檢查失敗後就不再查詢，
-      查詢回 success、沒有 warning，abort 也不會失敗（契約 thanos-partial-abort）
+    text: '關鍵的 StoreAPI 設成 strict（endpoint 設定的 `strict: true`）'
+    if_not: 非 strict 的 endpoint 健康檢查失敗後就不再查詢， 查詢回 success、沒有 warning，abort 也不會失敗（契約 thanos-partial-abort）
     evidence: tested
     refs: [exp-thanos-store-loss, th-q-strict, th-es-queryable]
   - id: partial-strategy

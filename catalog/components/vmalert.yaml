@@ -41,40 +41,39 @@ usage:
     evidence: code
     refs: [vma-evaldelay, vma-evalalign]
   - id: range-window
-    text: >-
-      視窗依契約 vm-range-window；rate_prometheus 這類要 2 個 sample 的函式另算。視窗內沒有可見 sample 時查詢回空、`for` 永遠歸零
+    text: 視窗依契約 vm-range-window；rate_prometheus 這類要 2 個 sample 的函式另算
+    if_not: 視窗內沒有可見 sample 時查詢回空、`for` 永遠歸零
     evidence: tested
     refs: [exp-vm-matrix, pqw-vm-rate-1sample]
   - id: query-step
-    text: >-
-      沒寫 range 的查詢最多往回找 `-datasource.queryStep`（預設 5m），資料停止後 `m > 0` 這類條件還會成立約 6 分鐘；
-      依可接受的反應時間調小，但要大於實際資料間隔
+    text: 沒寫 range 的查詢最多往回找 `-datasource.queryStep`（預設 5m）；依可接受的反應時間調小，但要大於實際資料間隔
+    if_not: 資料停止後 `m > 0` 這類條件還會成立約 6 分鐘
     evidence: tested
     refs: [vma-querystep, exp-vm-faults]
   - id: watchdog-resend
-    text: >-
-      Watchdog 放在獨立的 vmalert，不設 `-rule.resendDelay`（契約 resend-endsat）。設 3m 時 23 次裡有 5 次真正的 resolved 晚 2–3 分鐘才到
+    text: Watchdog 放在獨立的 vmalert，不設 `-rule.resendDelay`（契約 resend-endsat）
+    if_not: 設 3m 時 23 次裡有 5 次真正的 resolved 晚 2–3 分鐘才到
     evidence: tested
     refs: [exp-vm-resend, ad-vma-resend-flag]
   - id: notifier-timeout
-    text: >-
-      每條 alerting rule 評估完同步送給所有 Alertmanager，等每台回應或 `-notifier.sendTimeout`（預設 10s）才換下一條；
-      一台 Alertmanager 慢，同 group 的評估時間跟著拉長
+    text: 每條 alerting rule 評估完同步送給所有 Alertmanager，等每台回應或 `-notifier.sendTimeout`（預設 10s）才換下一條
+    if_not: 一台 Alertmanager 慢，同 group 的評估時間跟著拉長
     evidence: code
     refs: [vma-exec-send, vma-notify-send, vma-notify-timeout]
   - id: group-concurrency
-    text: group 的 `concurrency` 預設 1（依序）；調高後 rule 之間不保證順序，alert 依賴同 group 的 recording rule 時不要調高
+    text: group 的 `concurrency` 預設 1（依序）；alert 依賴同 group 的 recording rule 時不要調高
+    if_not: 調高後 rule 之間不保證順序
     evidence: code
     refs: [vma-conc-default, vma-execconc]
   - id: results-limit
-    text: >-
-      `limit`／`-rule.resultsLimit` 要明顯高於事故時的 alert 數；超過時該 rule 的 active alert 全部被清空並報錯，正好在事故最大時消失
+    text: '`limit`／`-rule.resultsLimit` 要明顯高於事故時的 alert 數'
+    if_not: 超過時該 rule 的 active alert 全部被清空並報錯，正好在事故最大時消失
     evidence: code
     refs: [vma-results-limit, vma-results-limit-flag]
   - id: state-restore
     text: >-
-      同時設 `-remoteWrite.url` 與 `-remoteRead.url`，啟動時才會從 `ALERTS_FOR_STATE` 還原 `for`；`-remoteRead.lookback`（預設 1h）
-      要不小於可能的停機時間。狀態用的 VictoriaMetrics 掛掉時重啟，`for` 從頭計時
+      同時設 `-remoteWrite.url` 與 `-remoteRead.url`，啟動時才會從 `ALERTS_FOR_STATE` 還原 `for`；`-remoteRead.lookback`（預設 1h） 要不小於可能的停機時間
+    if_not: 狀態用的 VictoriaMetrics 掛掉時重啟，`for` 從頭計時
     evidence: tested
     refs: [vma-rr-lookback, exp-vm-vl]
   - id: state-write-queue
@@ -84,7 +83,8 @@ usage:
     evidence: code
     refs: [vma-rw-queue, vma-rw-retry]
   - id: operator-selector
-    text: Operator 的 ruleSelector 與 ruleNamespaceSelector 都沒設時一條 rule 都不選，也沒有錯誤；要明確設定
+    text: Operator 的 ruleSelector 與 ruleNamespaceSelector 要明確設定
+    if_not: 都沒設時一條 rule 都不選，也沒有錯誤
     evidence: code
     refs: [op-vmalert-selector]
 

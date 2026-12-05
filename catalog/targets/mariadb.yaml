@@ -161,34 +161,33 @@ usage:
   - id: exporter-account-grants
     kind: monitoring
     text: >-
-      exporter 帳號 GRANT PROCESS, BINLOG MONITOR, SLAVE MONITOR, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3。
-      REPLICATION CLIENT 在 MariaDB 只等於 BINLOG MONITOR，照 exporter README 給權限時 replica 上的 slave_status 失敗、所有 replication metric 消失
+      exporter 帳號 GRANT PROCESS, BINLOG MONITOR, SLAVE MONITOR, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3。 REPLICATION CLIENT 在 MariaDB 只等於 BINLOG MONITOR
+    if_not: 照 exporter README 給權限時 replica 上的 slave_status 失敗、所有 replication metric 消失
     evidence: tested
     refs: [exp-mysql, ver-mdb-repl-client-alias, ver-mdb-slave-monitor-kw, ver-ex-readme-grants]
   - id: super-not-enough-11
     kind: monitoring
-    text: >-
-      11.0 起 SUPER 不涵蓋 SLAVE MONITOR、BINLOG MONITOR：11.x 新建、只給 SUPER 的帳號跑不了 SHOW SLAVE STATUS 與 SHOW BINARY LOGS；
-      從 10.x 升上來的帳號載入 grant 表時自動補上，所以部署腳本要明寫這兩個權限
+    text: 11.0 起 SUPER 不涵蓋 SLAVE MONITOR、BINLOG MONITOR；從 10.x 升上來的帳號載入 grant 表時自動補上，所以部署腳本要明寫這兩個權限
+    if_not: 11.x 新建、只給 SUPER 的帳號跑不了 SHOW SLAVE STATUS 與 SHOW BINARY LOGS
     evidence: code
     refs: [ver-mdb1011-slave-status-priv, ver-mdb114-slave-status-priv, ver-mdb1011-binlogs-priv, ver-mdb114-binlogs-priv, ver-mdb114-super-upgrade]
   - id: slave-hosts-privilege
     kind: monitoring
-    text: 要開 --collect.slave_hosts 時再加 REPLICATION MASTER ADMIN；一般監控帳號跑 SHOW SLAVE HOSTS 會失敗
+    text: 要開 --collect.slave_hosts 時再加 REPLICATION MASTER ADMIN
+    if_not: 一般監控帳號跑 SHOW SLAVE HOSTS 會失敗
     evidence: code
     refs: [ver-mdb114-slave-hosts-priv]
   - id: exporter-connection-budget
     kind: monitoring
-    text: >-
-      exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數），
-      否則 mysql_up 間歇變 0
+    text: exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數）
+    if_not: 否則 mysql_up 間歇變 0
     evidence: code
     refs: [my-pool-default, ver-ex-readme-grants]
   - id: timeout-offset
     kind: monitoring
     text: >-
-      exporter 用 scrape timeout header 減 --timeout-offset（預設 0.25s）當查詢期限（實驗：scrape_timeout 4s 時資料庫主機停機的 scrape 是 3.75s）；
-      --timeout-offset 要小於 scrape_timeout，否則不設期限，Prometheus 先逾時、所有 mysql_* 消失
+      exporter 用 scrape timeout header 減 --timeout-offset（預設 0.25s）當查詢期限（實驗：scrape_timeout 4s 時資料庫主機停機的 scrape 是 3.75s）； --timeout-offset 要小於 scrape_timeout
+    if_not: 否則不設期限，Prometheus 先逾時、所有 mysql_* 消失
     evidence: tested
     refs: [exp-mysql, my-offset, bl-my-offset-default]
   - id: exporter-lock-wait-timeout
@@ -207,47 +206,47 @@ usage:
     refs: [my-default-collectors, exp-mysql-ha, ver-mdb114-history-len, mariadb-innodb-deadlocks]
   - id: performance-schema-on
     kind: monitoring
-    text: >-
-      performance_schema 在 10.6–12.3 都預設 OFF，要在設定檔打開並重啟；沒開時 sys.user_summary、perf_schema.* collector 回報成功但沒有 series
+    text: performance_schema 在 10.6–12.3 都預設 OFF，要在設定檔打開並重啟
+    if_not: 沒開時 sys.user_summary、perf_schema.* collector 回報成功但沒有 series
     evidence: tested
     refs: [exp-mysql-ha, ver-mdb-pfs-default-off, ver-mdb123-pfs-default-off]
   - id: no-applier-by-worker
     kind: monitoring
     text: >-
-      不要開 --collect.perf_schema.replication_applier_status_by_worker：MariaDB 的表沒有 exporter 要的欄位，
-      而 exporter 把 MariaDB 的版本號當成大於門檻 8.0，不會跳過，collector 一定失敗
+      不要開 --collect.perf_schema.replication_applier_status_by_worker：MariaDB 的表沒有 exporter 要的欄位， 而 exporter 把 MariaDB 的版本號當成大於門檻 8.0，不會跳過
+    if_not: collector 一定失敗
     evidence: tested
     refs: [exp-mysql-ha, ver-mdb-pfs-worker-cols, ver-ex-applier-version, ver-ex-version-float]
   - id: query-response-time-plugin
     kind: monitoring
-    text: query_response_time collector 預設開，沒裝 plugin 時回報成功、沒有 series；要用它就裝 plugin，不用就關掉免得誤以為有在量
+    text: query_response_time collector 預設開；要用它就裝 plugin，不用就關掉免得誤以為有在量
+    if_not: 沒裝 plugin 時回報成功、沒有 series
     evidence: code
     refs: [ver-ex-qrt-nil, my-default-collectors]
   - id: galera-wsrep-on
     kind: monitoring
-    text: >-
-      Galera 規則一律用 wsrep_on == 1 過濾：官方映像沒開 Galera 時也輸出 wsrep_ready 0、wsrep_cluster_status 0，
-      mixin 與 awesome 的 wsrep_ready != 1 會對每台普通 MariaDB 誤報
+    text: Galera 規則一律用 wsrep_on == 1 過濾：官方映像沒開 Galera 時也輸出 wsrep_ready 0、wsrep_cluster_status 0
+    if_not: mixin 與 awesome 的 wsrep_ready != 1 會對每台普通 MariaDB 誤報
     evidence: tested
     refs: [exp-mysql, my-trace-mdb-wsrep-ifdef]
   - id: connection-admin-limit
     kind: monitoring
     text: >-
       max_connections 之外只有一條給 CONNECTION ADMIN 的連線；exporter 要兩條，給了也只有一條進得去（讀碼）
+    related: [connections-exhausted]
     evidence: code
     refs: [my-q-mdb-ignore-maxconn, my-q-mdb-conn-check]
   - id: extra-port
     kind: monitoring
-    text: >-
-      要打滿時還看得到連線數，讓 query-exporter 走 extra_port；extra_port 有自己的 extra_max_connections（預設 1），
-      至少設 2，否則被 query-exporter 的常駐連線佔掉
+    text: 要打滿時還看得到連線數，讓 query-exporter 走 extra_port；extra_port 有自己的 extra_max_connections（預設 1）， 至少設 2
+    if_not: 否則被 query-exporter 的常駐連線佔掉
     evidence: tested
     refs: [my-q-exp, my-q-mdb-extra-scheduler, my-q-mdb-extra-max-default, my-q-qe-pool-persist]
   - id: heartbeat-writer
     kind: monitoring
     text: >-
-      延遲用 heartbeat 表（--collect.heartbeat，pt-heartbeat 格式）；寫入程式要跟著 primary 角色走，
-      primary 上的 EVENT 在 failover 後的新 primary 是 SLAVESIDE_DISABLED，heartbeat 停住
+      延遲用 heartbeat 表（--collect.heartbeat，pt-heartbeat 格式）；寫入程式要跟著 primary 角色走， primary 上的 EVENT 在 failover 後的新 primary 是 SLAVESIDE_DISABLED
+    if_not: heartbeat 停住
     evidence: tested
     refs: [exp-mysql-ha, my-heartbeat-query]
   - id: cluster-label
@@ -257,9 +256,10 @@ usage:
     refs: [exp-mysql-ha]
   - id: binlog-purge-standalone
     mechanism: binlog
-    text: >-
-      11.4 起 slave_connections_needed_for_purge 預設 1：單機開 binlog 時沒有 replica 連著，expire 到期也不刪（實驗檔案數 5 → 6，改成 0 再 FLUSH 才變 3）；
-      單機要設 0
+    text: 11.4 起 slave_connections_needed_for_purge 預設 1；單機要設 0
+    if_not: 單機開 binlog 時沒有 replica 連著，expire 到期也不刪（實驗檔案數 5 → 6，改成 0 再 FLUSH 才變 3）
+    prevents: [binlog-not-purged-without-replica]
+    side: db
     evidence: tested
     refs: [my-asp-exp, my-asp-mdb-purge-needs-slave, ver-mdb114-purge-needed]
   - id: long-query-time
@@ -277,9 +277,10 @@ usage:
     refs: [exp-mysql-perf, my-perf-ex-stmt-topn, my-perf-ex-stmt-defaults, my-perf-ex-stmtsum-query]
   - id: ddl-lock-wait-timeout
     mechanism: metadata-lock
-    text: >-
-      跑 DDL 的 session 先 SET lock_wait_timeout（MariaDB 預設 86,400 秒，一天）。沒設時 ALTER 排在未 commit 的交易後面不放棄，
-      之後用到這張表的語句全部排隊（實驗 commit 從 320/s 掉到 0）
+    text: 跑 DDL 的 session 先 SET lock_wait_timeout（MariaDB 預設 86,400 秒，一天）
+    if_not: 沒設時 ALTER 排在未 commit 的交易後面不放棄， 之後用到這張表的語句全部排隊（實驗 commit 從 320/s 掉到 0）
+    prevents: [ddl-behind-open-transaction]
+    side: ops
     evidence: tested
     refs: [exp-mysql-perf, my-perf-mdb-lock-wait-timeout]
   - id: metadata-lock-info
@@ -287,6 +288,7 @@ usage:
     text: >-
       要知道 metadata lock 的阻擋者，裝 metadata_lock_info plugin（INSTALL SONAME 'metadata_lock_info'）；
       performance_schema.metadata_locks 在 MariaDB 看不到 PENDING
+    side: db
     evidence: tested
     refs: [my-q-exp, my-q-mdb-mli-granted, exp-mysql-perf]
   - id: query-exporter-account
@@ -297,8 +299,8 @@ usage:
     refs: [my-q-exp]
   - id: query-exporter-expiration
     kind: monitoring
-    text: >-
-      自訂 metric 都設 expiration：查詢失敗時 series 在 expiration 後消失（實驗：mdb2 停機約 90 秒後全部消失），沒設時停在最後一個值
+    text: 自訂 metric 都設 expiration：查詢失敗時 series 在 expiration 後消失（實驗：mdb2 停機約 90 秒後全部消失）
+    if_not: 沒設時停在最後一個值
     evidence: tested
     refs: [my-q-exp, my-q-qe-expiration, my-q-qe-query-timestamp]
 
@@ -306,6 +308,7 @@ usage:
   - id: sysdate-not-constant
     text: >-
       `SYSDATE()` 每次呼叫重新取時間，不是常數（`NOW()` 在整句裡是同一個值）；要常數語意就用 `NOW()`，或啟動時設 `sysdate_is_now`
+    side: sql
     evidence: code
     refs: [mdb114-sysdate-not-const, mdb114-sysdate-rand-table, mdb114-sysdate-is-now]
   - id: parallel-apply-needs-group-commit
@@ -313,21 +316,27 @@ usage:
     text: >-
       開了 `slave_parallel_threads` 不保證平行：只有 binlog 事件帶 group commit id、而且是交易型的才會和前一批同時套用，其餘要等前面做完。
       `SHOW SLAVE STATUS` 的 Slave_Transactional_Groups／Slave_Non_Transactional_Groups 依事件的旗標累加，可以用來確認有沒有在平行
+    related: [parallel-apply-not-parallelizable]
+    side: db
     evidence: code
     refs: [mdb114-par-group-commit-id, mdb114-par-transactional, mdb114-trans-groups-count]
   - id: semisync-wait-point-default
     text: "`rpl_semi_sync_master_wait_point` 的預設是 AFTER_COMMIT，不是 AFTER_SYNC；要 AFTER_SYNC 得明寫"
+    side: db
     evidence: code
     refs: [mdb114-semisync-waitpoint-names, mdb114-semisync-waitpoint-default]
   - id: redo-log-size-default
     mechanism: redo-checkpoint
     text: "`innodb_log_file_size` 的預設是固定的 96 MiB，不會隨 buffer pool 或寫入量調整；要多大得自己設"
+    prevents: [redo-log-too-small]
+    side: db
     evidence: code
     refs: [mdb114-log-file-size-default]
   - id: flush-method-default-changed
     text: >-
       `innodb_flush_method` 的預設在 10.5 是 fsync，10.6 起（非 Windows）是 O_DIRECT：跨過 10.6 升級時資料檔不再經過 page cache，
       要保留原行為就明寫設定值
+    side: db
     evidence: code
     refs: [mdb105-flush-method-default, mdb106-flush-method-default, mdb114-flush-method-default]
   - id: buffer-pool-size-max
@@ -335,17 +344,20 @@ usage:
     text: >-
       `SET GLOBAL innodb_buffer_pool_size` 能調到的上限是唯讀的 `innodb_buffer_pool_size_max`（11.4.13 在 64 位元預設 8 TiB）；
       要線上調大到某個值，啟動時就要讓這個上限涵蓋它
+    side: db
     evidence: code
     refs: [mdb114-bp-size-max-default, mdb114-bp-size-max-readonly, mdb114-bp-size-max-val]
   - id: open-files-shrinks-table-cache
     mechanism: connections
-    text: >-
-      啟動時拿到的檔案數不夠時，server 會自動調低 `max_connections` 與 `table_open_cache`（最低 200），只在 `log_warnings` 大於 1 時記一行
-      Changed limits；設定值沒生效要先看 error log 與 `open_files_limit`（systemd 的 LimitNOFILE）
+    text: 設定值沒生效要先看 error log 與 `open_files_limit`（systemd 的 LimitNOFILE）
+    if_not: >-
+      啟動時拿到的檔案數不夠時，server 會自動調低 `max_connections` 與 `table_open_cache`（最低 200），只在 `log_warnings` 大於 1 時記一行 Changed limits
+    side: db
     evidence: code
     refs: [mdb114-tc-min, mdb114-tc-min-const, mdb114-tc-autosize, mdb114-changed-limits]
   - id: temp-pool-default-off
     text: "`--temp-pool` 在 11.4.13 預設關（而且標成 deprecated）：每個磁碟暫存表用 thread id 加計數器組成的獨一檔名，不重用固定的一組檔名"
+    side: db
     evidence: code
     refs: [mdb114-temp-pool-default, mdb114-temp-pool-slot, mdb114-temp-pool-unique]
 contracts:
@@ -1538,6 +1550,7 @@ failure_modes:
   - id: purge-blocked-by-read-view
     mechanism: purge
     trigger: 交易開著不結束（含 consistent snapshot），read view 一直留著
+    side: sql
     effect: purge 過不了這個 read view，history list 變長（實驗 414，交易結束後降到 1）
     detected_by: { signals: [undo-history, long-transactions] }
     distinguishes: true
@@ -1547,6 +1560,7 @@ failure_modes:
   - id: purge-outpaced-by-writes
     mechanism: purge
     trigger: 沒有長交易，但寫入負載不中斷（issue 用 sysbench-tpcc 60 分鐘）
+    side: ops
     effect: >-
       undo 頁被小交易重複使用，rollback segment 釋放不了，history list 一直長；負載停幾秒就收掉。
       issue 欄位寫修正在 10.6.17、10.11.7、11.4.1，沒有核對 commit
@@ -1557,6 +1571,7 @@ failure_modes:
   - id: redo-log-too-small
     mechanism: redo-checkpoint
     trigger: 寫入量大而 innodb_log_file_size 相對太小（issue：buffer pool 188 GB、資料全在記憶體）
+    side: db
     effect: >-
       checkpoint 逼著大量刷頁，TPS 週期性下跌。卡片沒有 checkpoint age 的訊號；innodb-pressure 的 log_waits 量的是 log buffer，會不會動沒有實驗
     detected_by: { signals: [throughput-drop] }
@@ -1566,6 +1581,7 @@ failure_modes:
   - id: row-lock-held-by-open-transaction
     mechanism: row-lock
     trigger: 一個交易鎖住列之後不 commit，其他 session 更新同一列
+    side: sql
     effect: 等待者排隊到 innodb_lock_wait_timeout；實驗 8 條連線全部卡住時 current_waits 是 8
     detected_by: { signals: [lock-waits, active-sessions], blind_spots: [row-lock-blocker] }
     evidence: tested
@@ -1574,6 +1590,7 @@ failure_modes:
   - id: deadlock-by-lock-order
     mechanism: row-lock
     trigger: 兩個交易以相反順序更新同兩列（實驗：id 10→11 與 11→10）
+    side: sql
     effect: 其中一個收到 1213 並 rollback，Innodb_deadlocks 增加
     detected_by: { signals: [deadlocks, statement-errors] }
     evidence: tested
@@ -1582,6 +1599,7 @@ failure_modes:
   - id: deadlock-by-fk-shared-lock
     mechanism: row-lock
     trigger: 同一交易先 INSERT 子表（FK 檢查對父列拿 S 鎖）再 UPDATE 同一筆父列，兩個 session 並行
+    side: sql
     effect: 兩邊都拿到 S 鎖、都等對方放，必定 deadlock；訊號看不出成因是 FK 檢查
     detected_by: { signals: [deadlocks, statement-errors] }
     distinguishes: false
@@ -1591,6 +1609,7 @@ failure_modes:
     mechanism: row-lock
     trigger: >-
       SKIP LOCKED 工作佇列裡，DELETE … WHERE id IN (…) 在小表被選成全表掃描（issue：11.0 以前的成本模型）
+    side: sql
     effect: 掃描讀到別的 worker 鎖住的列就等，到 lock wait timeout（1205）
     detected_by: { signals: [lock-waits, statement-errors], blind_spots: [slow-query-plan] }
     distinguishes: false
@@ -1599,6 +1618,7 @@ failure_modes:
   - id: deadlock-counter-in-find-cycle
     mechanism: row-lock
     trigger: 版本在 10.6.19 以前（計數寫在 Deadlock::find_cycle 裡；10.6.19 移到 Deadlock::report）
+    side: ops
     effect: >-
       issue 回報一次 deadlock 計數加 2（沒有在 lab 重現）；跨版本比較 deadlock 率會差一倍。
       其他版本線的修正版（issue 欄位：10.11.9、11.4.3）沒有核對
@@ -1609,6 +1629,7 @@ failure_modes:
   - id: ddl-behind-open-transaction
     mechanism: metadata-lock
     trigger: 一個交易讀過某張表後不 commit，之後對同一張表下 ALTER TABLE
+    side: sql
     effect: ALTER 等 MDL，後到的語句全部排在它後面（實驗 10 秒內 9 個 session 在等，commit 速率從 320/s 到 0）
     detected_by: { signals: [metadata-locks, long-transactions, throughput-drop], blind_spots: [mdl-holder] }
     evidence: tested
@@ -1617,6 +1638,7 @@ failure_modes:
   - id: mdl-held-by-handler-open
     mechanism: metadata-lock
     trigger: 連線執行 HANDLER … OPEN 後不關（沒有交易，連線可以是閒置）
+    side: sql
     effect: 一直持有 MDL_SHARED_READ，擋住 LOCK TABLES WRITE 與 DDL；innodb_trx 沒有對應交易，長交易的訊號不會響
     detected_by: { signals: [metadata-locks], blind_spots: [mdl-holder] }
     distinguishes: partial
@@ -1633,6 +1655,7 @@ failure_modes:
   - id: optimistic-kill-misses-lock-wait
     mechanism: replication-apply
     trigger: slave_parallel_mode 是 optimistic 或 aggressive，worker 之間 row lock 衝突（issue 欄位：10.6.0 起，10.6.16 修）
+    side: ops
     effect: 被 kill 的交易沒有被打斷，平行複寫卡到 innodb_lock_wait_timeout 到期；Slave_SQL_Running 仍是 Yes
     detected_by: { signals: [replication-lag, lock-waits] }
     distinguishes: false
@@ -1641,6 +1664,7 @@ failure_modes:
   - id: parallel-apply-not-parallelizable
     mechanism: replication-apply
     trigger: 開了 slave_parallel_threads，但 primary 的 binlog 給不出可平行的 group（issue：primary 是 10.0）
+    side: db
     effect: worker 不能平行還多了排隊成本，延遲比單執行緒大
     detected_by: { signals: [replication-lag] }
     distinguishes: false
@@ -1659,6 +1683,7 @@ failure_modes:
   - id: galera-writeset-too-large
     mechanism: galera-replication
     trigger: Galera 上單一交易改寫整張大表（issue：600 多萬列、2.3 GB 的表重編 id），write set 超過 `wsrep_max_ws_size`
+    side: sql
     effect: 交易被拒（ERROR 1105 Maximum writeset size exceeded）；exporter 的語句錯誤計數不分錯誤碼
     detected_by: { signals: [statement-errors], blind_spots: [statement-error-code] }
     distinguishes: false
@@ -1667,6 +1692,7 @@ failure_modes:
   - id: galera-apply-stuck-on-certification
     mechanism: galera-replication
     trigger: "`wsrep_slave_threads` 大於 1 時，ALTER 與動到 FK 子表的 DML 同時進來"
+    side: ops
     effect: 節點停在 Waiting for certification，套用不前進
     detected_by: { signals: [galera-flow-control, active-sessions] }
     distinguishes: false
@@ -1675,6 +1701,7 @@ failure_modes:
   - id: galera-sync-wait-lost-after-reset
     mechanism: galera-replication
     trigger: 連線池用 COM_CHANGE_USER 或 COM_RESET_CONNECTION 重置連線
+    side: sql
     effect: "`wsrep_sync_wait` 失效而沒有任何錯誤，之後的讀取可能拿到舊資料"
     detected_by: { accepted: "不偵測：讀到舊資料不會留下任何計數；只能靠使用端確認版本或每次連線重設變數" }
     evidence: inferred
@@ -1682,6 +1709,7 @@ failure_modes:
   - id: buffer-pool-free-pages-exhausted
     mechanism: buffer-pool
     trigger: buffer pool 很大、背景刷頁沒有啟動，free page 快用完才開始淘汰
+    side: db
     effect: 前景執行緒等 free page，出現停頓
     detected_by: { signals: [innodb-pressure, throughput-drop] }
     distinguishes: partial
@@ -1690,6 +1718,7 @@ failure_modes:
   - id: binlog-not-purged-without-replica
     mechanism: binlog
     trigger: 升到 11.4 後沒有 replica 連著（`slave_connections_needed_for_purge` 預設 1）
+    side: db
     effect: binlog 不再自動清除，手動 PURGE 也不動、沒有錯誤，磁碟慢慢被吃掉
     detected_by: { signals: [binlog-growth, disk-space] }
     evidence: code
@@ -1698,6 +1727,7 @@ failure_modes:
   - id: binlog-cache-spill-with-full-tmpdir
     mechanism: binlog
     trigger: 交易超過 `binlog_cache_size` 而 tmpdir 滿了
+    side: db
     effect: commit 寫出的 binlog 內容不完整，replica 套用時報錯停下
     detected_by: { signals: [replication-error, disk-space], blind_spots: [disk-and-readonly-fs] }
     distinguishes: false

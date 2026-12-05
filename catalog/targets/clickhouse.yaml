@@ -67,13 +67,13 @@ silent_failures:
 # 正確使用：只寫原始碼推理（code）、本機小實驗（tested）或官方文件（doc），依據都在 refs。
 usage:
   - id: enable-prometheus
-    text: >-
-      每台 server 與 Keeper 都要打開 <prometheus>（預設 config.xml 在註解裡）；沒打開時 connection refused，和 process 停掉分不開，要和 /ping 一起看
+    text: 每台 server 與 Keeper 都要打開 <prometheus>（預設 config.xml 在註解裡）；要和 /ping 一起看
+    if_not: 沒打開時 connection refused，和 process 停掉分不開
     evidence: tested
     refs: [ch-exp-raw, ch-cfg-prom-commented, ch-prom-http-default]
   - id: prometheus-subitems
-    text: >-
-      <prometheus> 的子項（metrics、asynchronous_metrics、events、errors）預設都開，不要關；關掉時 up 1、一組 metric 整個不見
+    text: <prometheus> 的子項（metrics、asynchronous_metrics、events、errors）預設都開，不要關
+    if_not: 關掉時 up 1、一組 metric 整個不見
     evidence: tested
     refs: [ch-exp-raw, ch-prom-expose-defaults]
   - id: heavy-metrics
@@ -97,13 +97,13 @@ usage:
     evidence: tested
     refs: [ch-exp-raw, ch-k-ready, ch-k-ready-503, ch-k-ruok]
   - id: native-events
-    text: >-
-      event 類規則用原生 /metrics（每個 ProfileEvent 都輸出，含 0）；讀 system.events 的 exporter 在事件第一次發生前沒有 series，抓不到第一次增加
+    text: event 類規則用原生 /metrics（每個 ProfileEvent 都輸出，含 0）
+    if_not: 讀 system.events 的 exporter 在事件第一次發生前沒有 series，抓不到第一次增加
     evidence: tested
     refs: [ch-exp-raw, ch-events-zero, ch-prom-events-all, alt-fetch-events]
   - id: qe-dsn-per-server
-    text: >-
-      query-exporter 每台 server 一個 DSN（clickhouse+native:// 連 9000）；不要用 Distributed 或 clusterAllReplicas 一次查全部，那台掛了所有 series 一起停住
+    text: query-exporter 每台 server 一個 DSN（clickhouse+native:// 連 9000）；不要用 Distributed 或 clusterAllReplicas 一次查全部
+    if_not: 那台掛了所有 series 一起停住
     evidence: tested
     refs: [ch-exp-qe, ch-exp-raw]
   - id: qe-account
@@ -112,13 +112,13 @@ usage:
     evidence: tested
     refs: [ch-exp-qe]
   - id: qe-no-zookeeper-connection
-    text: >-
-      不要把 system.zookeeper_connection 放進 SQL 路徑：Keeper 失去 quorum 時它卡住超過 30 秒，同一個 DSN 的查詢一起逾時；Keeper session 改看原生 metric
+    text: 不要把 system.zookeeper_connection 放進 SQL 路徑；Keeper session 改看原生 metric
+    if_not: Keeper 失去 quorum 時它卡住超過 30 秒，同一個 DSN 的查詢一起逾時
     evidence: tested
     refs: [ch-exp-raw, ch-exp-extra]
   - id: qe-stagger-interval
-    text: >-
-      query-exporter 的 interval 要錯開（lab 用 15、17、19、23、29、61、67、71 秒）；同時到期時排程器跳過晚了的那次
+    text: query-exporter 的 interval 要錯開（lab 用 15、17、19、23、29、61、67、71 秒）
+    if_not: 同時到期時排程器跳過晚了的那次
     evidence: tested
     refs: [ch-exp-extra-first, ch-exp-raw]
   - id: qe-expiration-freshness
@@ -142,13 +142,13 @@ usage:
     evidence: code
     refs: [res-ch-max-thread-pool, res-ch-thread-pool-queue-size]
   - id: insert-batching
-    text: >-
-      insert 要由 client 批次送；26.2 起預設的 async_insert 只合併同時到達的 insert，同一個 client 一筆接一筆送不會合併（lab：flush 次數等於 insert 次數）
+    text: insert 要由 client 批次送
+    if_not: 26.2 起預設的 async_insert 只合併同時到達的 insert，同一個 client 一筆接一筆送不會合併（lab：flush 次數等於 insert 次數）
     evidence: tested
     refs: [ch-exp-raw, ch-set-async-insert]
   - id: max-concurrent-queries
-    text: >-
-      max_concurrent_queries 的程式預設是 0（不限制），預設 config.xml 設 1000；超過時查詢以 TOO_MANY_SIMULTANEOUS_QUERIES 被拒
+    text: max_concurrent_queries 的程式預設是 0（不限制），預設 config.xml 設 1000
+    if_not: 超過時查詢以 TOO_MANY_SIMULTANEOUS_QUERIES 被拒
     evidence: code
     refs: [ch-ss-max-conc, ch-cfg-max-conc]
   - id: backups-after-restart

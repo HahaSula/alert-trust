@@ -43,20 +43,19 @@ contracts:
 usage:
   - id: scrape-timeout
     text: >-
-      `scrape_timeout` 不能大於 `scrape_interval`（global 與每個 job 都檢查，設定檔載入失敗）。它只管 HTTP 階段；
-      逾時就是失敗，up=0、所有 series 立刻拿到 stale 標記，所以 τ 要蓋過尖峰 scrape 耗時，不是平均。推導步驟見 docs/tools/baseline.md
+      `scrape_timeout` 不能大於 `scrape_interval`（global 與每個 job 都檢查）。它只管 HTTP 階段；τ 要蓋過尖峰 scrape 耗時，不是平均。推導步驟見 docs/tools/baseline.md
+    if_not: 大於時設定檔載入失敗；逾時就是失敗，up=0、所有 series 立刻拿到 stale 標記
     evidence: code
     refs: [bl-p3-global-timeout-check, bl-p3-job-timeout-check, bl-p3-scrape-ctx, bl-p3-failed-stale]
   - id: scrape-within-interval
     text: >-
-      尖峰 scrape 耗時要在 `scrape_interval` 內（契約 scrape-within-interval）。超過時 tick 被丟掉、實際間隔拉長，alert 可能永遠不 firing；
-      同一個 target 內是單序，加 CPU 幫助有限，要降 series 或拆 target
+      尖峰 scrape 耗時要在 `scrape_interval` 內（契約 scrape-within-interval）。同一個 target 內是單序，加 CPU 幫助有限，要降 series 或拆 target
+    if_not: 超過時 tick 被丟掉、實際間隔拉長，alert 可能永遠不 firing
     evidence: tested
     refs: [exp-prom-silent, p-scrape-run, p-scrape-report]
   - id: range-window
-    text: >-
-      rate、increase 這類要 2 個 sample 的函式，視窗依契約 range-window；*_over_time、changes 依 range-window-1sample。
-      視窗相對 `scrape_interval` 太短時 rate 回空、pending 被刪、`for` 歸零，rule 不報錯
+    text: rate、increase 這類要 2 個 sample 的函式，視窗依契約 range-window；*_over_time、changes 依 range-window-1sample
+    if_not: 視窗相對 `scrape_interval` 太短時 rate 回空、pending 被刪、`for` 歸零，rule 不報錯
     evidence: tested
     refs: [exp-prom-range, exp-prom-silent, p-alert-delete]
   - id: query-offset
@@ -73,32 +72,32 @@ usage:
     refs: [p-lookback, bl-p3-lookback-flag, bl-p3-failed-stale, p-alert-delete]
   - id: group-layout
     text: >-
-      關鍵 alert 獨立成小 group，不和昂貴的 recording rule 放一起（契約 group-within-interval）；實測 CPU 0.15 核時重 group 的延遲變近兩倍還漏事件。
-      Alert 依賴 recording rule 時放同一個 group、排在後面
+      關鍵 alert 獨立成小 group，不和昂貴的 recording rule 放一起（契約 group-within-interval）。Alert 依賴 recording rule 時放同一個 group、排在後面
+    if_not: 實測 CPU 0.15 核時重 group 的延遲變近兩倍還漏事件
     evidence: tested
     refs: [exp-prom-cpu, p-group-eval]
   - id: query-concurrency
     text: >-
-      `--query.max-concurrency`（預設 20）由 rule 與 API 共用，一條 rule 的查詢要搶兩次 slot。Grafana 的重查詢讓 rule group 從幾秒變 40 秒；
-      先限制 dashboard 查詢，queue_time 真的偏高才加大上限
+      `--query.max-concurrency`（預設 20）由 rule 與 API 共用，一條 rule 的查詢要搶兩次 slot。先限制 dashboard 查詢，queue_time 真的偏高才加大上限
+    if_not: Grafana 的重查詢讓 rule group 從幾秒變 40 秒
     evidence: tested
     refs: [p-maxconc, p-engine-queue, exp-prom-query]
   - id: query-timeout
-    text: >-
-      `--query.timeout`（預設 2m）同時管 rule 與 API。在執行 slot 排隊超過它時 rule 失敗（context deadline exceeded），pending 的 activeAt 不變；
-      長查詢佔住 block reader 時 compaction 與 reload 一起停住，上限也是這個值
+    text: '`--query.timeout`（預設 2m）同時管 rule 與 API。'
+    if_not: >-
+      在執行 slot 排隊超過它時 rule 失敗（context deadline exceeded），pending 的 activeAt 不變；長查詢佔住 block reader 時 compaction 與 reload 一起停住，上限也是這個值
     evidence: tested
     refs: [p3-query-timeout, exp-pend, exp-prom-slots, p3-compact-lock, p3-block-close-wait]
   - id: resend-endsat
     text: >-
-      Firing 之後每 `--rules.alert.resend-delay`（預設 1m）續送，EndsAt 設在 4 × max(resend, E) 之後（契約 resend-endsat）；
-      續送中斷超過這段時間 Alertmanager 自動 resolve。DMS 的等待依契約 deadman-wait
+      DMS 的等待依契約 deadman-wait。Firing 之後每 `--rules.alert.resend-delay`（預設 1m）續送，EndsAt 設在 4 × max(resend, E) 之後（契約 resend-endsat）
+    if_not: 續送中斷超過這段時間 Alertmanager 自動 resolve
     evidence: tested
     refs: [p-alert-validuntil, p-resenddelay, exp-prom-heartbeat]
   - id: notifier-queue
     text: >-
-      2.x 到 3.9 的 notifier 只有一條 queue，每批等所有 Alertmanager 回應，一台慢拖累全部；3.10 起每台一條。送出逾時預設 10s，
-      queue 滿時丟最舊的，容量看 `prometheus_notifications_queue_capacity`
+      2.x 到 3.9 的 notifier 只有一條 queue，每批等所有 Alertmanager 回應，一台慢拖累全部；3.10 起每台一條。送出逾時預設 10s，容量看 `prometheus_notifications_queue_capacity`
+    if_not: queue 滿時丟最舊的
     evidence: code
     refs: [p-notifier-wait, p-notifier-batch, p3-notifier-queue, ad-p-send-timeout, p3-notifier-drop, p3-notifier-capacity]
   - id: retention-config
@@ -120,9 +119,8 @@ usage:
     refs: [exp-prom-cpu]
   - id: ha-replica-label
     text: >-
-      多台 Prometheus 評估同一份 rule 時，`external_labels` 裡區分副本的 label（replica、prometheus_replica）要在
-      `alerting.alert_relabel_configs` 用 labeldrop 去掉：notifier 先補上 external labels 再跑 alert relabel，
-      Alertmanager 以整組 label 的 fingerprint 當 alert 的 key，label 不同就是不同的 alert，不會合併
+      多台 Prometheus 評估同一份 rule 時，`external_labels` 裡區分副本的 label（replica、prometheus_replica）要在 `alerting.alert_relabel_configs` 用 labeldrop 去掉；notifier 先補上 external labels 再跑 alert relabel，Alertmanager 以整組 label 的 fingerprint 當 alert 的 key
+    if_not: label 不同就是不同的 alert，不會合併
     evidence: code
     refs: [p313-notifier-external-labels, p313-notifier-relabel-after-external, am034-alerts-put-fingerprint]
   - id: extra-scrape-metrics
@@ -132,8 +130,8 @@ usage:
     refs: [bl-p3-doc-extra-metrics]
   - id: k8s-selectors
     text: >-
-      K8s 上 ServiceMonitor 的 job 通常是 service 名稱，meta 規則用 `job=~".*prometheus"`；kube-prometheus-stack 預設丟棄
-      `container_spec_memory_limit_bytes`，記憶體比值改用 `kube_pod_container_resource_limits`。兩者寫錯時規則 health=ok 卻永遠沒資料
+      K8s 上 ServiceMonitor 的 job 通常是 service 名稱，meta 規則用 `job=~".*prometheus"`；kube-prometheus-stack 預設丟棄 `container_spec_memory_limit_bytes`，記憶體比值改用 `kube_pod_container_resource_limits`
+    if_not: 兩者寫錯時規則 health=ok 卻永遠沒資料
     evidence: tested
     refs: [exp-prom-k8s]
 

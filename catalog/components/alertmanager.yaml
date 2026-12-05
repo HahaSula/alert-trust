@@ -39,8 +39,8 @@ usage:
     evidence: tested
     refs: [exp-am-window, am-aggr-run]
   - id: watchdog-route
-    text: >-
-      Watchdog 給專用 route，`repeat_interval` 與 `group_interval` 都短；繼承主路由時重送週期變 4h5m，DMS 要等 4 小時以上
+    text: Watchdog 給專用 route，`repeat_interval` 與 `group_interval` 都短
+    if_not: 繼承主路由時重送週期變 4h5m，DMS 要等 4 小時以上
     evidence: tested
     refs: [ad-am-route-inherit, ad-am-repeat, exp-ad-repeat]
   - id: repeat-on-tick
@@ -49,13 +49,13 @@ usage:
     evidence: tested
     refs: [exp-ad-repeat, ad-am-nflog-ts]
   - id: group-by
-    text: >-
-      `group_by` 加上 cluster、instance 這類區分事件的 label；只用 alertname 時，第一個 instance 之後的 alert 都要等下一個 `group_interval` tick
+    text: '`group_by` 加上 cluster、instance 這類區分事件的 label'
+    if_not: 只用 alertname 時，第一個 instance 之後的 alert 都要等下一個 `group_interval` tick
     evidence: tested
     refs: [ad-am-group-labels, ad-am-group-interval, exp-ad-group-interval]
   - id: empty-group-by
-    text: >-
-      子路由的 `group_by: []` 在 0.31 起不再繼承父路由、合成一組（0.27、0.29 會繼承）；check-config 照樣通過，想繼承就刪掉這行
+    text: '子路由的 `group_by: []` 想繼承就刪掉這行'
+    if_not: 0.31 起不再繼承父路由、合成一組（0.27、0.29 會繼承）；check-config 照樣通過
     evidence: tested
     refs: [exp-am-compat]
   - id: resolve-timeout
@@ -69,7 +69,8 @@ usage:
     evidence: tested
     refs: [exp-am-delivery, am-reload]
   - id: smtp-version
-    text: 用 email 時至少 0.28：0.27.0 在 SMTP 於 DATA 結尾拒收時記成成功，counter 是 0、log 沒有錯誤
+    text: 用 email 時至少 0.28
+    if_not: 0.27.0 在 SMTP 於 DATA 結尾拒收時記成成功，counter 是 0、log 沒有錯誤
     evidence: tested
     refs: [exp-am-delivery]
   - id: ha-peer-timeout
@@ -79,8 +80,8 @@ usage:
     refs: [am-peertimeout, am-wait, ad-am-peer-timeout]
   - id: ha-memberlist-034
     text: >-
-      HA 不要停在 0.34.0–0.34.2：這三版用 memberlist v0.6.0，收到 push/pull 時 user state（所有 gossip 狀態合成的一包，含 nflog 與 silence）
-      超過寫死的 20 MiB 就回錯誤、不合併，沒有旗標可調；0.33.1 與 0.35.0 用 v0.5.4，讀 user state 前沒有這道檢查。
+      HA 不要停在 0.34.0–0.34.2：這三版用 memberlist v0.6.0，收到 push/pull 時 user state（所有 gossip 狀態合成的一包，含 nflog 與 silence） 超過寫死的 20 MiB 就回錯誤、不合併，沒有旗標可調；0.33.1 與 0.35.0 用 v0.5.4，讀 user state 前沒有這道檢查。
+    if_not: >-
       回報者看到 `alertmanager_cluster_members` 降到 1 且不會自行恢復（prometheus/alertmanager#5627，未在 lab 重現）；訊號 cluster-health 看得到
     evidence: code
     refs: [am033-gomod-memberlist, am0340-gomod-memberlist, am034-gomod-memberlist, am035-gomod-memberlist, ml060-userstate-limit, ml060-max-push-state, ml054-userstate-read, am034-delegate-localstate]
@@ -91,7 +92,8 @@ usage:
     evidence: code
     refs: [am034-route-mute-per-route, am034-time-mute-stage]
   - id: gomaxprocs-flag
-    text: 升到 0.33 以上前，從啟動參數拿掉 `--enable-feature=auto-gomaxprocs`，否則啟動失敗
+    text: 升到 0.33 以上前，從啟動參數拿掉 `--enable-feature=auto-gomaxprocs`
+    if_not: 否則啟動失敗
     evidence: tested
     refs: [exp-am-compat]
 

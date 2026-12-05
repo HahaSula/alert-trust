@@ -81,14 +81,15 @@ usage:
   - id: connection-timeout
     kind: monitoring
     text: >-
-      --connection-timeout（連線、讀、寫共用，預設 15s）設得比 scrape_timeout 短。實測 2s：伺服器忙 7 秒時 exporter 2.2 秒回應、up=1、redis_up=0、
-      err label 帶原因；預設值時 Prometheus 先放棄，up=0、redis_up 消失
+      --connection-timeout（連線、讀、寫共用，預設 15s）設得比 scrape_timeout 短。實測 2s：伺服器忙 7 秒時 exporter 2.2 秒回應、up=1、redis_up=0、err label 帶原因
+    if_not: 預設值時 Prometheus 先放棄，up=0、redis_up 消失
+    prevents: [slow-command-blinds-exporter]
     evidence: tested
     refs: [vk-exp, rx-flag-timeout, rx-dial-timeouts]
   - id: exporter-acl-config
     kind: monitoring
-    text: >-
-      exporter 帳號的 ACL 要允許 CONFIG（CONFIG GET）；沒有時不報錯，redis_up=1、last_scrape_error=0，所有 redis_config_*（maxclients、maxmemory…）消失
+    text: exporter 帳號的 ACL 要允許 CONFIG（CONFIG GET）
+    if_not: 沒有時不報錯，redis_up=1、last_scrape_error=0，所有 redis_config_*（maxclients、maxmemory…）消失
     evidence: tested
     refs: [vk-exp2, rx-config-get, rx-config-get-silent]
   - id: script-read-only
@@ -106,8 +107,9 @@ usage:
   - id: key-groups-separate-job
     kind: monitoring
     text: >-
-      --check-key-groups 每次 scrape 掃整個 keyspace（每批 1000 個 key 一個不可中斷的 EVALSHA），只放在長 scrape_interval 的獨立 job 或複本上；
-      --skip-checkkeys-for-role-master 不跳過 key group。實測 40 萬個 key 時 slowlog 128 筆全被它佔滿
+      --check-key-groups 每次 scrape 掃整個 keyspace（每批 1000 個 key 一個不可中斷的 EVALSHA），只放在長 scrape_interval 的獨立 job 或複本上； --skip-checkkeys-for-role-master 不跳過 key group
+    if_not: 實測 40 萬個 key 時 slowlog 128 筆全被它佔滿
+    related: [exporter-key-group-scan-fills-slowlog]
     evidence: tested
     refs: [vk-exp, rx-kg-loop, rx-kg-scan, rx-flag-skip-master, rx-flag-batch]
   - id: cluster-label
@@ -123,35 +125,46 @@ usage:
     refs: [vk-exp, vk-exp2, rx-sen-section, rx-sen-ckquorum]
   - id: latency-monitor-threshold
     kind: monitoring
-    text: latency-monitor-threshold 預設 0（關閉），不打開就沒有 redis_latency_spike_* series
+    text: latency-monitor-threshold 預設 0（關閉）
+    if_not: 不打開就沒有 redis_latency_spike_* series
     evidence: tested
     refs: [vk-exp, vk-cfg-latency-threshold, r72-conf-latency, vdoc-latmon-enable]
   - id: maxmemory-policy
     mechanism: memory-limit
-    text: >-
-      設 maxmemory（預設 0，比例規則會除以 0）並選政策：noeviction 與「沒有 TTL key 的 volatile-*」不淘汰，碰到上限直接拒絕寫入；
-      實測 allkeys-lru 才淘汰
+    text: 設 maxmemory（預設 0，比例規則會除以 0）並選政策；實測 allkeys-lru 才淘汰
+    if_not: noeviction 與「沒有 TTL key 的 volatile-*」不淘汰，碰到上限直接拒絕寫入
+    related: [noeviction-rejects-writes, volatile-policy-without-ttl-rejects-writes, allkeys-lru-evicts-live-data]
+    side: db
     evidence: tested
     refs: [vk-exp, vk-evict-noeviction, vk-evict-nothing, vdoc-lru-volatile, rx-map-maxmemory]
   - id: repl-backlog-size
     mechanism: replication-backlog
-    text: >-
-      repl-backlog-size 依「斷線多久 × 寫入速率」設；預設 Valkey 10MB、Redis 7.2／8.10 1MB。實測 1MB backlog、斷線 25 秒寫 3MB 就 full resync
+    text: repl-backlog-size 依「斷線多久 × 寫入速率」設；預設 Valkey 10MB、Redis 7.2／8.10 1MB
+    if_not: 實測 1MB backlog、斷線 25 秒寫 3MB 就 full resync
+    prevents: [backlog-too-small-full-resync]
+    side: db
     evidence: tested
     refs: [vk-exp, vk-cfg-backlog, r72-cfg-backlog, r8-cfg-backlog]
   - id: maxclients-headroom
     mechanism: client-connections
-    text: maxclients 要留餘裕：Valkey 沒有保留給監控的連線，額滿時 exporter 也被拒，連線數 metric 正好在那段時間沒有資料
+    text: maxclients 要留餘裕
+    if_not: Valkey 沒有保留給監控的連線，額滿時 exporter 也被拒，連線數 metric 正好在那段時間沒有資料
+    prevents: [maxclients-blinds-exporter]
+    side: db
     evidence: tested
     refs: [vk-exp, vk-maxclients-reject, vk-cfg-maxclients]
   - id: stop-writes-on-bgsave-error
     mechanism: rdb-aof-fork
     text: >-
       stop-writes-on-bgsave-error 預設 yes：BGSAVE 失敗後寫入與 PING 都回 MISCONF，redis_up 仍是 1；要知道這個行為，並監控 redis_rdb_last_bgsave_status
+    related: [bgsave-failure-misconf]
+    side: db
     evidence: tested
     refs: [vk-exp, vk-misconf-cond, vk-cfg-stop-writes, vk-misconf-ping]
   - id: persistence-and-autorestart
-    text: 主節點沒有持久化又會被自動重啟時，重啟後的空資料會同步到所有複本；兩者不要同時成立
+    text: 主節點沒有持久化又會被自動重啟，兩者不要同時成立
+    if_not: 重啟後的空資料會同步到所有複本
+    side: db
     evidence: doc
     refs: [vdoc-admin-persistence]
 
@@ -161,35 +174,44 @@ usage:
     text: >-
       `CONFIG SET maxmemory` 設得比目前用量低時照樣接受，只記一行警告；`maxmemory-policy` 預設 noeviction，
       超過上限後會佔記憶體的指令直接被拒，不會自動淘汰
+    related: [maxmemory-set-below-used, noeviction-rejects-writes]
+    side: db
     evidence: code
     refs: [vk91-maxmemory-below-used-warning, vk91-maxmemory-policy-config, vk91-denyoom-rejected]
   - id: dual-channel-needs-diskless
     mechanism: replication-backlog
-    text: >-
-      `dual-channel-replication-enabled yes` 要 primary 同時開 `repl-diskless-sync` 才有作用；沒開時 primary 忽略這個能力，走一般的 full sync
+    text: '`dual-channel-replication-enabled yes` 要 primary 同時開 `repl-diskless-sync` 才有作用'
+    if_not: 沒開時 primary 忽略這個能力，走一般的 full sync
+    side: db
     evidence: code
     refs: [vk91-dual-channel-capa, vk91-dual-channel-ignored-no-diskless, vk91-conf-dual-channel-requires]
   - id: replica-output-buffer-vs-backlog
     mechanism: output-buffers
     text: >-
-      replica 的 output buffer 上限低於 `repl-backlog-size` 時會被抬到和 backlog 一樣大：9.1.3 的 hard、soft 兩個上限都抬，
-      Valkey 8.1.9 與 Redis 7.2.9 只抬 hard。9.1 以前要自己把 soft 上限設成不小於 backlog，否則 replica 會先被 soft 上限斷線
+      replica 的 output buffer 上限低於 `repl-backlog-size` 時會被抬到和 backlog 一樣大：9.1.3 的 hard、soft 兩個上限都抬， Valkey 8.1.9 與 Redis 7.2.9 只抬 hard。9.1 以前要自己把 soft 上限設成不小於 backlog
+    if_not: 否則 replica 會先被 soft 上限斷線
+    prevents: [replica-soft-limit-below-backlog]
+    side: db
     evidence: code
     refs: [vk91-replica-soft-limit-backlog, vk81-replica-hard-limit-backlog, rd72-replica-hard-limit-backlog]
   - id: failover-command-pauses-writes
     text: "`FAILOVER` 指令被接受後，primary 會暫停 client 的寫入、等 replica 追上再切換；切換期間寫入會被擋住"
+    side: ops
     evidence: code
     refs: [vk91-failover-wait-for-sync, vk91-failover-pause-actions]
   - id: repl-timeout-above-ping-period
     mechanism: replication-backlog
-    text: >-
-      `repl-timeout` 也管複寫傳輸階段多久沒有資料算逾時；它要大於 `repl-ping-replica-period`，否則流量低時會被誤判成逾時
+    text: '`repl-timeout` 也管複寫傳輸階段多久沒有資料算逾時；它要大於 `repl-ping-replica-period`'
+    if_not: 否則流量低時會被誤判成逾時
+    side: db
     evidence: code
     refs: [vk91-repl-timeout-config, vk91-repl-timeout-transfer, vk91-conf-repl-timeout-gt-ping]
   - id: save-points-default
     mechanism: rdb-aof-fork
     text: >-
       沒有設定 `save` 時，預設的 RDB 存檔點是 3600 秒 1 次變更、300 秒 100 次、60 秒 10000 次；要關掉 RDB 快照得明寫 `save ""`
+    related: [frequent-save-slows-aof-fsync]
+    side: db
     evidence: code
     refs: [vk91-save-default-60-10000, vk91-conf-save-60-10000, vk91-conf-save-empty]
 
@@ -885,6 +907,7 @@ failure_modes:
   - id: slow-command-blinds-exporter
     mechanism: command-loop
     trigger: 一個長指令（lab 用 DEBUG SLEEP 7）佔住主執行緒，exporter 用預設 --connection-timeout 15s
+    side: sql
     effect: Prometheus 先放棄，up=0、redis_up 消失；用 2s 逾時的 exporter 則 up=1、redis_up=0。伺服器忙與伺服器掛了在 redis_up 上長得不一樣但都不響 RedisDown
     detected_by:
       signals: [exporter-query-timeout, scrape-budget, db-up]
@@ -906,6 +929,7 @@ failure_modes:
   - id: sscan-srem-fork-srandmember-hang
     mechanism: rdb-aof-fork
     trigger: 用 SSCAN 加 SREM 清空一個大 set 後，fork（BGSAVE）期間對它執行 SRANDMEMBER <count>
+    side: sql
     effect: 指令卡住不返回，主執行緒被佔住（issue 敘述；沒有在 lab 重現）
     detected_by:
       signals: [slow-commands, bad-commands, fork-latency]
@@ -915,6 +939,7 @@ failure_modes:
   - id: noeviction-rejects-writes
     mechanism: memory-limit
     trigger: 用量超過 maxmemory，maxmemory-policy 是 noeviction
+    side: db
     effect: SET、INCR 回 OOM，GET 正常；errors_total{err="OOM"} 2、evicted_keys 0、redis_up 1
     detected_by:
       signals: [writes-rejected, maxmemory-eviction]
@@ -936,6 +961,7 @@ failure_modes:
   - id: allkeys-lru-evicts-live-data
     mechanism: memory-limit
     trigger: maxmemory-policy 是 allkeys-lru，用量超過 maxmemory
+    side: db
     effect: SET 成功但開始淘汰任何 key（evicted_keys 32,487，eviction_exceeded_time 20,322 ms）；cache 以外的用法會直接丟資料
     detected_by:
       signals: [maxmemory-eviction, keyspace-hit-ratio]
@@ -946,6 +972,7 @@ failure_modes:
   - id: maxmemory-set-below-used
     mechanism: memory-limit
     trigger: CONFIG SET maxmemory 調得比目前用量低，policy 是 noeviction
+    side: db
     effect: 設定被接受、只記一行警告；之後帶 denyoom 旗標的寫入在超限時被拒（讀碼）
     detected_by:
       signals: [writes-rejected, maxmemory-eviction]
@@ -956,6 +983,7 @@ failure_modes:
   - id: writable-replica-ignores-maxmemory
     mechanism: memory-limit
     trigger: 可寫的複本（replica-read-only no）接受寫入，複本不套用 maxmemory
+    side: db
     effect: 複本 RSS 持續長大到被 OOM kill（issue 敘述）；主節點的用量看起來正常
     detected_by:
       signals: [memory-growth, fragmentation]
@@ -966,6 +994,7 @@ failure_modes:
   - id: bgsave-failure-misconf
     mechanism: rdb-aof-fork
     trigger: RDB 目錄不可寫（lab 把 /data 改成 555）後 BGSAVE，stop-writes-on-bgsave-error 預設 yes
+    side: ops
     effect: rdb_last_bgsave_status=err，SET 與 PING 回 MISCONF（errors_total{err="MISCONF"} 29），redis_up 仍是 1，Sentinel 30 秒內 status 一直 ok
     detected_by:
       signals: [rdb-persistence, writes-rejected]
@@ -977,6 +1006,7 @@ failure_modes:
   - id: frequent-save-slows-aof-fsync
     mechanism: rdb-aof-fork
     trigger: save 規則太頻繁，同時開 AOF；BGSAVE 的子行程佔磁碟 IO
+    side: db
     effect: AOF fsync 變慢（issue 敘述；沒有量測，也沒有 AOF 實驗）
     detected_by:
       signals: [aof-persistence, fork-latency]
@@ -987,6 +1017,7 @@ failure_modes:
   - id: backlog-too-small-full-resync
     mechanism: replication-backlog
     trigger: 複本斷線 25 秒，期間主節點寫 3MB，repl-backlog-size 是 1mb
+    side: db
     effect: 重連後 partial resync 失敗（log「for lack of backlog」），sync_full 1→2、sync_partial_err 0→1
     detected_by:
       signals: [full-resync, replication-link]
@@ -1018,6 +1049,7 @@ failure_modes:
   - id: replica-soft-limit-below-backlog
     mechanism: output-buffers
     trigger: 把 repl-backlog-size 調大，複本 output buffer 的 soft limit 沒跟著調（issue 的版本是 Redis；9.1 前的 Valkey 是否同樣沒抬 soft limit 見 open_questions）
+    side: db
     effect: 慢複本被 output buffer 上限週期性斷線、重連（issue 敘述）
     detected_by:
       signals: [output-buffer-disconnects, full-resync]

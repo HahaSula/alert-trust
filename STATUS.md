@@ -51,6 +51,7 @@
 | PostgreSQL、MongoDB、Valkey 告警之後的診斷方法與各一個小 lab | `catalog/targets/postgres_exporter.yaml`、`mongodb_exporter.yaml`、`redis_exporter.yaml` 的 `diagnostics`、`docs/usage/`、`lab/targets/{postgres,mongodb,valkey}/diag/`、`catalog/refs.d/{pg,mongodb,valkey}-diag.yaml` |
 | CLI 與 rule-review 讀 Kubernetes 的 rule 物件（A1）：PrometheusRule、VMRule、`List`、多文件 YAML（helm render）、ConfigMap；共用讀檔函式 `tools/rulefile.py`，略過的物件與 0 個 group 都會警告；盤點記每條 rule 的物件與 label、依 rule 物件的 kind 判斷 ruler；`--write-fitted` 保留物件外層；欄位名稱與 operator 產生的 ConfigMap、scrape 設定取得方式釘在 prometheus-operator v0.95.2、VictoriaMetrics operator v0.76.0 | `tools/rulefile.py`、`docs/tools/rule-review.md#k8s-objects`、`plugins/core/skills/rule-review/` |
 | 報告「Prometheus Retention 阻塞分析」：WAL 半筆寫入到 retention 停住的連鎖、啟動時 WAL 修復 log 的讀法、要查的 log、判斷表沒有列的三種情況、處置、上游狀態（2026-12-05 查）；原始碼參考 `p3-rb-*`、`p251-rb-*`（釘 v3.13.5、v2.51.2，上游狀態另釘 v3.13.6、v3.16.0、v3.17.0-rc.0）；實測句只引公開 lab 結果 | `docs/reports/retention-blocking.md`、`catalog/refs.d/retention-report.yaml` |
+| 「正確使用」的沒做到會怎樣與「怎麼優化」：卡片新增選填欄位 `usage[].if_not`、`prevents`、`related`、`side` 與 `failure_modes[].side`（檢查在 `tools/catalog.py`）；缺口 G9（用法沒有 `if_not` 也沒有 `prevents`）、G10（沒有用法 `prevents` 指到的失效模式，依 `side` 小計）；資料庫使用頁每個機制改成「機制 → 會怎麼壞、怎麼觀察 → 怎麼優化、優化後看什麼」，最後一段分成「調資料庫」「調 SQL 與應用」兩個小表，沒寫怎麼調的失效模式列成「還沒有寫怎麼調」；「寫得不好的查詢」改名「SQL 與應用：從訊號找到語句」（錨點不變）；元件頁「正確使用」多一欄「沒做到會怎樣」 | `tools/`、`catalog/`、`docs/contributing.md#mechanisms` |
 
 ## 進行中
 
@@ -255,6 +256,8 @@ Review 找到、還沒解決的問題：
 26. **bad_queries 沒有依據的部分**：YugabyteDB 鎖衝突與交易時間沒有訊號；Thanos query-errors 沒有 refs；VM `-search.max*` 沒有確認的 metric；PG、TiDB 沒有連線被拒的計數；Prometheus 碰到 `--query.max-samples` 的行為沒有讀碼。
 27. **診斷方法的後續**：還沒有方法的 16 個失效模式（MariaDB 7、MySQL 3、PostgreSQL 4、MongoDB 2）；PostgreSQL、MongoDB、Valkey 的 lab 沒做的見「診斷方法」一節的限制；MariaDB、MySQL lab 沒做的：FK 造成的 deadlock、`pt-stalk` 門檻觸發、`pt-deadlock-logger` 對 MariaDB 沒有輸出的原因、`sql_errlog` 的 1205 記兩行的原因。
 28. **A2：rule 物件有沒有被 operator 選到**：Prometheus／VMAlert 物件的 rule selector 與 namespace selector 對 rule 物件的 label（A1 只記下 `sources.objects` 的 label）。沒被選到的 rule 不會載入，是 Kubernetes 上特有的情況；先把 selector 的語意釘到 operator 原始碼再做。AlertmanagerConfig、VMAlertmanagerConfig 也還沒讀。
+29. **補「怎麼調」**：G10 的失效模式（調查 → 整理 → 查核 → lab），每筆附釘版本的參考或實驗，只收對得到失效模式、調完有訊號回頭看的做法。
+30. **使用頁的版本標籤**：頁首「依據的版本」連到 `targets/versions/<db>.md`；`failure_modes`、`usage`、`diagnostics` 的 `versions` 顯示成標籤；句子裡的版本只在那一筆的參考支持時改成 `versions` 欄位。
 
 ## 已做的決定
 

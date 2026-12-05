@@ -116,6 +116,23 @@ class ComponentPageTest(unittest.TestCase):
         self.assertIn("[`too-slow`](#too-slow)", page)
         self.assertIn("建議：自訂查詢", page)
 
+    def test_usage_if_not_column(self):
+        sources = {"s": {"title": "S", "visibility": "public", "url": "https://example.invalid"}}
+        old = B._RULES
+        B._RULES = {}
+        try:
+            plain = B.component_page(fake_card(), sources, {})
+            c = fake_card(usage=[{"id": "acct", "text": "帳號", "evidence": "doc", "refs": ["r1"], "if_not": "抓不到 | 任何東西"},
+                                 {"id": "other", "text": "另一筆", "evidence": "doc", "refs": ["r1"]}])
+            page = B.component_page(c, sources, {})
+        finally:
+            B._RULES = old
+        self.assertIn("| 項目 | 說明 | 證據 |\n|---|---|---|", plain)
+        self.assertNotIn("沒做到會怎樣", plain)
+        self.assertIn("| 項目 | 說明 | 沒做到會怎樣 | 證據 |\n|---|---|---|---|", page)
+        self.assertIn('`acct` | 帳號 | 抓不到 \\| 任何東西 | <span class="at-chip at-ev-doc">', page)
+        self.assertIn('`other` | 另一筆 | — | <span class="at-chip at-ev-doc">', page)
+
     def test_real_cards_keep_every_anchor(self):
         rules = C.load_rules()
         wanted: dict[str, set[str]] = {}
@@ -217,9 +234,9 @@ class UsagePageTest(unittest.TestCase):
         self.assertIn('class="at-brief"', page)
         self.assertIn('class="at-route"', page)
         lock = page[page.index("{#m-lock}"):page.index("{#m-conn}")]
-        # 機制說明 → 怎麼用比較好 → 會怎麼壞, usage keeps the link back to the component card
-        self.assertLess(lock.index("鎖到 commit"), lock.index("**怎麼用比較好**"))
-        self.assertLess(lock.index("**怎麼用比較好**"), lock.index("**會怎麼壞**"))
+        # 機制說明 → 會怎麼壞、怎麼觀察 → 怎麼優化、優化後看什麼, usage keeps the link back to the component card
+        self.assertLess(lock.index("鎖到 commit"), lock.index("**會怎麼壞、怎麼觀察**"))
+        self.assertLess(lock.index("**會怎麼壞、怎麼觀察**"), lock.index("**怎麼優化、優化後看什麼**"))
         self.assertIn("[`u-mech`](../components/mysql.md#usage-u-mech)：用法甲", lock)
         self.assertIn("[`too-slow`](../components/mysql.md#too-slow)", lock)
         self.assertIn("看不到：[鎖的持有者](../components/mysql.md#blind)", lock)
@@ -232,12 +249,13 @@ class UsagePageTest(unittest.TestCase):
         self.assertIn("| 部分 |", fm_rows["f-fm-partial"])
         self.assertIn("| 沒有標 |", fm_rows["f-fm-nosig"])
         self.assertIn("[^r1]", fm_rows["f-fm-sig"])
-        # 連線 has no usage: the subsection is omitted, the overview shows —
+        # 連線 has no usage and no failure mode: the subsection is omitted, the overview shows —
         conn = page[page.index("{#m-conn}"):page.index("{#bad-queries}")]
-        self.assertNotIn("怎麼用比較好", conn)
+        self.assertNotIn("怎麼優化", conn)
         self.assertIn("還沒研究：還沒讀 thread pool", conn)
-        self.assertIn("| [連線](#m-conn)：名額 | — | — |", page)
-        self.assertIn("| [Row lock](#m-lock)：列鎖 | 1 | 5（實測 1／讀碼 1／推論 3） |", page)
+        self.assertIn("| [連線](#m-conn)：名額 | — | — | 0 | — |", page)
+        self.assertIn("| [Row lock](#m-lock)：列鎖 | 5（實測 1／讀碼 1／推論 3） | [`too-slow`](../components/mysql.md#too-slow) | 1 | "
+                      "1；還沒有寫怎麼調 5 個 |", page)
 
     def test_diagnose_lists_the_three_kinds_only(self):
         page = B.usage_page(usage_card())
@@ -268,7 +286,7 @@ class UsagePageTest(unittest.TestCase):
         for m in c["mechanisms"]:
             m.pop("theme", None)
         page = B.usage_page(c)
-        self.assertNotIn("怎麼用比較好**", page)
+        self.assertNotIn("| 做法 | 沒做到會怎樣 |", page[page.index("{#by-resource}"):page.index("{#bad-queries}")])
         other = page[page.index("{#other}"):page.index("{#monitoring-setup}")]
         for uid in ("u-mech", "u-mon", "u-plain"):
             self.assertIn(uid, other)
@@ -431,6 +449,16 @@ class UsagePageTest(unittest.TestCase):
         bare = usage_card(id="etcd", mechanisms=[], failure_modes=[])
         self.assertIn("| — | — | 還沒整理 |", B.usage_index([bare]))
 
+    def test_index_how_to_read(self):
+        idx = B.usage_index([usage_card()])
+        self.assertLess(idx.index("{#how-to-read}"), idx.index("{#layers}"))
+        read = idx[idx.index("{#how-to-read}"):idx.index("{#layers}")]
+        steps = [read.index(f"| {i} {t} |") for i, t in enumerate(["架構", "會怎麼壞", "觀察", "診斷", "優化", "回頭觀察"], 1)]
+        self.assertEqual(steps, sorted(steps))
+        for name in ("會怎麼壞、怎麼觀察", "怎麼優化、優化後看什麼", "做了之後看哪個訊號", "SQL 與應用：從訊號找到語句"):
+            self.assertIn(name, read)
+        self.assertNotIn("怎麼用比較好", idx)
+
     def test_real_cards(self):
         cards = [c for c in C.load_components() if c["id"] in B.DB_PAGES]
         self.assertEqual(len(cards), 9)
@@ -461,6 +489,140 @@ class UsagePageTest(unittest.TestCase):
         pg = next(c for c in C.load_components() if c["id"] == "postgres_exporter")
         page = B.component_page(pg, C.load_sources(), C.load_contracts())
         self.assertIn("怎麼用與診斷 → [資料庫使用](../usage/postgres.md)", page)
+
+
+def side_card(**kw):
+    """usage_card with sides: fm-sig sql, fm-partial db, fm-blind ops, fm-nosig db, fm-acc not set; usage in every
+    table (db, ops, sql, no side), with if_not / prevents / related."""
+    c = usage_card(**kw)
+    for fid, side in (("fm-sig", "sql"), ("fm-partial", "db"), ("fm-blind", "ops"), ("fm-nosig", "db")):
+        next(f for f in c["failure_modes"] if f["id"] == fid)["side"] = side
+    c["usage"][0].update(side="db", if_not="會排隊", prevents=["fm-partial"], related=["fm-nosig"])
+    c["usage"][1:1] = [
+        {"id": "u-sql", "text": "交易要短", "evidence": "code", "refs": ["r1"], "mechanism": "lock", "side": "sql",
+         "prevents": ["fm-sig"]},
+        {"id": "u-ops", "text": "升級", "evidence": "doc", "refs": ["r1"], "mechanism": "lock", "side": "ops"},
+        {"id": "u-unset", "text": "還沒分", "evidence": "doc", "refs": ["r1"], "mechanism": "lock"}]
+    return c
+
+
+class TuningTablesTest(unittest.TestCase):
+    """docs/usage/: 怎麼優化、優化後看什麼 split by side (usage[].side, failure_modes[].side)."""
+
+    @staticmethod
+    def tables(page):
+        """(the #m-lock section, its 怎麼優化 block, {small table title: the table}) of a usage page."""
+        lock = page[page.index("{#m-lock}"):page.index("{#m-conn}")]
+        tune = lock[lock.index("**怎麼優化、優化後看什麼**"):]
+        out, title = {}, None
+        for ln in tune.splitlines():
+            if re.fullmatch(r"\*[^*]+\*", ln):
+                title = ln.strip("*")
+                out[title] = []
+            elif title and ln.startswith("|"):
+                out[title].append(ln)
+            elif title and out[title] and not ln.startswith("|"):
+                title = None
+        return lock, tune, {k: "\n".join(v) for k, v in out.items()}
+
+    def test_order_and_tables(self):
+        page = B.usage_page(side_card())
+        lock, tune, t = self.tables(page)
+        self.assertLess(lock.index("鎖到 commit"), lock.index("**會怎麼壞、怎麼觀察**"))
+        self.assertLess(lock.index("**會怎麼壞、怎麼觀察**"), lock.index("**怎麼優化、優化後看什麼**"))
+        self.assertEqual(list(t), ["調資料庫", "調 SQL 與應用", "還沒有標是哪一側"])
+        self.assertIn(B.TUNE_NOTE, tune)
+        for body in t.values():
+            self.assertTrue(body.startswith(B.TUNE_COLS), body)
+        db, sql, unset = t["調資料庫"], t["調 SQL 與應用"], t["還沒有標是哪一側"]
+        self.assertIn("u-mech", db)
+        self.assertIn('| <span class="at-chip at-res-na">操作與版本</span> [`u-ops`](../components/mysql.md#usage-u-ops)：升級 |', db)
+        self.assertNotIn("u-sql", db)
+        self.assertIn("u-sql", sql)
+        self.assertNotIn("u-mech", sql)
+        self.assertIn("u-unset", unset)
+        self.assertNotIn("操作與版本", sql + unset)
+
+    def test_not_tuned_rows_and_line(self):
+        _, tune, t = self.tables(B.usage_page(side_card()))
+        # fm-partial and fm-sig are prevented; fm-blind (ops) and fm-nosig (db) go to 調資料庫, fm-acc has no side
+        self.assertTrue(t["調資料庫"].rstrip().endswith("| 還沒有寫怎麼調 | [`fm-blind`](#f-fm-blind)、[`fm-nosig`](#f-fm-nosig) | — | — |"))
+        self.assertNotIn("還沒有寫怎麼調", t["調 SQL 與應用"])
+        self.assertIn("成因在哪一側還沒有標、也還沒有寫怎麼調：[`fm-acc`](#f-fm-acc)", tune)
+        # a side with no usage but an untuned failure mode: the table has only that row
+        c = side_card()
+        c["usage"] = [u for u in c["usage"] if u["id"] != "u-sql"]
+        sql = self.tables(B.usage_page(c))[2]["調 SQL 與應用"]
+        self.assertEqual(sql.strip(), B.TUNE_COLS + "\n| 還沒有寫怎麼調 | [`fm-sig`](#f-fm-sig) | — | — |")
+        # overview: 4 usage items under lock, 3 failure modes nobody prevents
+        self.assertIn("| 1 | 4；還沒有寫怎麼調 3 個 |", B.usage_page(side_card()))
+
+    def test_consequence_and_after_signals(self):
+        _, tune, t = self.tables(B.usage_page(side_card()))
+        rows = {r.split("](../components/mysql.md#usage-")[1].split(")")[0]: r for r in tune.splitlines() if "#usage-" in r}
+        cells = {k: [x.strip() for x in r.split(" | ")] for k, r in rows.items()}
+        self.assertEqual(cells["u-mech"][1], "會排隊<br>[`fm-partial`](#f-fm-partial)<br>相關：[`fm-nosig`](#f-fm-nosig)")
+        self.assertEqual(cells["u-mech"][2], "[`too-slow`](../components/mysql.md#too-slow)")   # from fm-partial
+        self.assertEqual(cells["u-sql"][1], "[`fm-sig`](#f-fm-sig)")
+        self.assertEqual(cells["u-sql"][2], "[`too-slow`](../components/mysql.md#too-slow)")
+        self.assertEqual(cells["u-ops"][1:3], ["—", "—"])                                    # no if_not, no prevents
+        # prevents pointing at a mode with no signal: — in 做了之後看哪個訊號
+        c = side_card()
+        c["usage"][0]["prevents"] = ["fm-acc"]
+        c["usage"][0].pop("related")
+        r = next(x for x in self.tables(B.usage_page(c))[1].splitlines() if "#usage-u-mech" in x)
+        self.assertEqual([x.strip() for x in r.split(" | ")][1:3], ["會排隊<br>[`fm-acc`](#f-fm-acc)", "—"])
+
+    def test_failure_mode_side_chip_and_confirm_link(self):
+        page = B.usage_page(dict(side_card(), diagnostics=[dict(x) for x in USAGE_DIAGS]))
+        lock = self.tables(page)[0]
+        rows = {r.split("</span>")[0].split('"')[1]: r for r in lock.splitlines() if r.startswith('| <span id="f-')}
+        self.assertIn('<span id="f-fm-sig"></span><span class="at-chip at-res-na">調 SQL 與應用</span> 不 commit |', rows["f-fm-sig"])
+        self.assertIn('<span class="at-chip at-res-na">調資料庫</span> 反向更新', rows["f-fm-partial"])
+        self.assertIn('<span class="at-chip at-res-na">操作與版本</span> 掃描', rows["f-fm-blind"])
+        self.assertIn('<span id="f-fm-acc"></span>重置連線 |', rows["f-fm-acc"])           # no side: no chip
+        lw = "[sys.<wbr>innodb_<wbr>lock_<wbr>waits](#d-lock-waits)"
+        self.assertIn(f"| 部分<br>→ 用什麼確認：{lw} |", rows["f-fm-partial"])
+        self.assertIn(f"| 沒有標<br>→ 用什麼確認：{lw} |", rows["f-fm-blind"])            # via blind spot holder
+        self.assertIn("| 是 |", rows["f-fm-sig"])                                           # needs no diagnosis
+        self.assertIn("| 沒有標 |", rows["f-fm-nosig"])
+
+    def test_bad_queries_title_and_sql_diagnostics(self):
+        page = B.usage_page(side_card())
+        self.assertIn("## SQL 與應用：從訊號找到語句 {#bad-queries}", page)
+        self.assertIn("1. [SQL 與應用：從訊號找到語句](#bad-queries)", page)
+        self.assertNotIn("成因在這一側", page)                       # no diagnostics
+        for cid, title, table in (("mongodb_exporter", "查詢與應用：從訊號找到查詢", "調查詢與應用"),
+                                  ("redis_exporter", "指令與應用：從訊號找到指令", "調指令與應用"),
+                                  ("etcd", "查詢與應用：從訊號找到查詢", "調查詢與應用")):
+            p = B.usage_page(side_card(id=cid))
+            self.assertIn(f"## {title} {{#bad-queries}}", p)
+            self.assertIn(table, self.tables(p)[2])
+        c = side_card(diagnostics=[dict(x) for x in USAGE_DIAGS])
+        next(f for f in c["failure_modes"] if f["id"] == "fm-acc")["side"] = "sql"   # covered by history
+        bq = B.usage_page(c)
+        bq = bq[bq.index("{#bad-queries}"):bq.index("{#diagnose}")]
+        self.assertIn("成因在這一側（`side: sql`）的失效模式，用這些診斷方法確認："
+                      "[events_<wbr>statements_<wbr>history](#d-history)。", bq)
+        self.assertNotIn("| 怎麼改", bq)
+
+    def test_other_and_monitoring_columns(self):
+        c = side_card()
+        page = B.usage_page(c)
+        self.assertIn("| 做法 | 證據 |", page[page.index("{#other}"):])
+        c["usage"][-1]["if_not"] = "看不到"          # u-plain (#other)
+        page = B.usage_page(c)
+        other = page[page.index("{#other}"):page.index("{#monitoring-setup}")]
+        self.assertIn("| 做法 | 沒做到會怎樣 | 證據 |\n|---|---|---|", other)
+        self.assertIn("：其他 | 看不到 |", other)
+        self.assertIn("    | 做法 | 證據 |", page[page.index("{#monitoring-setup}"):])
+
+    def test_card_without_new_fields(self):
+        page = B.usage_page(usage_card())
+        _, tune, t = self.tables(page)
+        self.assertEqual(list(t), ["還沒有標是哪一側"])
+        self.assertNotIn("at-res-na", page[page.index("{#by-resource}"):page.index("{#bad-queries}")])
+        self.assertIn("成因在哪一側還沒有標、也還沒有寫怎麼調：", tune)
 
 
 class TargetGuideTest(unittest.TestCase):

@@ -84,6 +84,11 @@ def esc(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
 
+def one_line(text) -> str:
+    """A free-text card field inside a table cell: one line, names in backticks, | escaped."""
+    return esc(codeify(" ".join(str(text).split())))
+
+
 def signal_detail(s: dict, sources: dict, contracts: dict, level: str = "####") -> list[str]:
     """One signal: a heading whose anchor is the signal id (runbook_url targets it) and a detail table."""
     out = [f"{level} {s['question']} {{#{s['id']}}}\n"]
@@ -195,10 +200,12 @@ def component_page(card: dict, sources: dict, contracts: dict) -> str:
     usage = card.get("usage") or []
     if usage:
         out.append("只寫原始碼推理、本機小實驗或標明的官方文件。\n")
-        out.append("| 項目 | 說明 | 證據 |\n|---|---|---|")
+        if_not = any(u.get("if_not") for u in usage)   # the column only when some item has if_not
+        out.append("| 項目 | 說明 |" + (" 沒做到會怎樣 |" if if_not else "") + " 證據 |\n|---|---|" + ("---|" if if_not else "") + "---|")
         for u in usage:
             out.append(f"| <span id=\"usage-{u['id']}\"></span>`{u['id']}` | {esc(codeify(' '.join(str(u['text']).split())))} | "
-                       f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}"
+                       + (f"{one_line(u['if_not']) if u.get('if_not') else '—'} | " if if_not else "")
+                       + f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}"
                        f"{marks(u)} |")
         out.append("")
     else:
@@ -454,8 +461,92 @@ BRIDGE_MEANING = {
 DIAG_METHODS_NOTE = "這些方法的依據是原始碼或官方文件，標「實測」的才在本機跑過。沒有寫代價的，是依據沒有提到，不代表沒有代價。"
 DIAG_DETAIL = (("needs", "要先有"), ("keeps", "保留"), ("cost", "代價"), ("limits", "沒有顯示"),
                ("bridge_note", "接回監控"))   # the labelled list under answers (涵蓋 comes last)
-PERF_BOUNDARY = ("「怎麼用比較好」寫的是哪種用法會碰到哪個機制的極限、原始碼或本機小實驗怎麼證明；"
+PERF_BOUNDARY = ("「怎麼優化」寫的是哪種用法會碰到哪個機制的極限、原始碼或本機小實驗怎麼證明；"
                  "不寫「快幾成」這類數字，也不做跨資料庫的效能比較。從 issue 來的說法一律是推論。")
+
+
+# 怎麼優化: usage[].side / failure_modes[].side split each mechanism's tuning into two small tables.
+SIDE_DB_TITLE = "調資料庫"
+SIDE_OPS_LABEL = "操作與版本"   # side: ops rows sit in the 調資料庫 table with this chip
+SIDE_CHIP = BRIDGE_CHIP
+# per card: (title of the sql-side table, title of #bad-queries); cards not listed use SIDE_SQL_DEFAULT
+SIDE_SQL = {cid: ("調 SQL 與應用", "SQL 與應用：從訊號找到語句")
+            for cid in ("mariadb", "mysql", "postgres_exporter", "tidb", "yugabytedb", "clickhouse")}
+SIDE_SQL.update({"mongodb_exporter": ("調查詢與應用", "查詢與應用：從訊號找到查詢"),
+                 "redis_exporter": ("調指令與應用", "指令與應用：從訊號找到指令")})
+SIDE_SQL_DEFAULT = ("調查詢與應用", "查詢與應用：從訊號找到查詢")
+SIDE_UNSET_TITLE = "還沒有標是哪一側"
+NOT_TUNED = "還沒有寫怎麼調"
+TUNE_COLS = "| 做法 | 沒做到會怎樣 | 做了之後看哪個訊號 | 證據 |\n|---|---|---|---|"
+TUNE_NOTE = "<small>「做了之後看哪個訊號」由這筆做法避免的失效模式（`prevents`）帶出來：做完之後回頭看那些失效模式的訊號。</small>"
+
+
+def side_title(card: dict, side: str | None) -> str:
+    if side in ("db", "ops"):
+        return SIDE_DB_TITLE if side == "db" else SIDE_OPS_LABEL
+    if side == "sql":
+        return SIDE_SQL.get(card["id"], SIDE_SQL_DEFAULT)[0]
+    return SIDE_UNSET_TITLE
+
+
+def fm_links(ids) -> str:
+    return "、".join(f"[`{x}`](#f-{x})" for x in ids)
+
+
+def prevented_ids(card: dict) -> set[str]:
+    return {x for u in card.get("usage") or [] for x in u.get("prevents") or []}
+
+
+def consequence_cell(u: dict) -> str:
+    """沒做到會怎樣: if_not, then the failure modes it prevents (linked), then 相關：related; — when none."""
+    parts = []
+    if u.get("if_not"):
+        parts.append(one_line(u["if_not"]))
+    if u.get("prevents"):
+        parts.append(fm_links(u["prevents"]))
+    if u.get("related"):
+        parts.append("相關：" + fm_links(u["related"]))
+    return "<br>".join(parts) or "—"
+
+
+def after_signals(card: dict, u: dict) -> str:
+    """做了之後看哪個訊號: detected_by.signals of the failure modes it prevents, deduplicated; — when none."""
+    modes = {f.get("id"): f for f in card.get("failure_modes") or []}
+    sigs = list(dict.fromkeys(s for x in u.get("prevents") or [] for s in ((modes.get(x) or {}).get("detected_by") or {}).get("signals") or []))
+    return sig_links(card["id"], sigs) or "—"
+
+
+def tune_tables(card: dict, items: list[dict], fms: list[dict]) -> list[str]:
+    """怎麼優化、優化後看什麼 for one mechanism: 調資料庫 (db + ops), 調 SQL 與應用 (sql), 還沒有標是哪一側 (usage
+    without side); a 還沒有寫怎麼調 row per table for failure modes no usage prevents; those without side in one line."""
+    cid = card["id"]
+    done = prevented_ids(card)
+    groups = [("db", [u for u in items if u.get("side") in ("db", "ops")], [f for f in fms if f.get("side") in ("db", "ops")]),
+              ("sql", [u for u in items if u.get("side") == "sql"], [f for f in fms if f.get("side") == "sql"]),
+              (None, [u for u in items if u.get("side") not in C.SIDES], [])]
+    tables = []
+    for side, us, fs in groups:
+        todo = [f["id"] for f in fs if f.get("id") not in done]
+        if not us and not todo:
+            continue
+        rows = [f"*{side_title(card, side)}*\n", TUNE_COLS]
+        for u in us:
+            ops = chip(SIDE_OPS_LABEL, SIDE_CHIP) + " " if u.get("side") == "ops" else ""
+            rows.append(f"| {ops}[`{u['id']}`](../components/{cid}.md#usage-{u['id']})：{one_line(u['text'])} | "
+                        f"{consequence_cell(u)} | {after_signals(card, u)} | "
+                        f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)} |")
+        if todo:
+            rows.append(f"| {NOT_TUNED} | {fm_links(todo)} | — | — |")
+        tables += rows + [""]
+    unset = [f["id"] for f in fms if f.get("side") not in C.SIDES and f.get("id") not in done]
+    if not tables and not unset:
+        return []
+    out = ["**怎麼優化、優化後看什麼**\n"]
+    if tables:
+        out += [TUNE_NOTE + "\n"] + tables
+    if unset:
+        out.append(f"成因在哪一側還沒有標、也還沒有寫怎麼調：{fm_links(unset)}\n")
+    return out
 
 
 def usage_slug(card: dict) -> str:
@@ -497,9 +588,13 @@ def diag_why(f: dict) -> list[str]:
 def diag_links(card: dict, f: dict) -> str:
     """「用什麼確認」: the diagnostics covering this failure mode, one per line, linked to #d-<id> with the tool as
     plain text (no code style) and <wbr> after every . and _ so long table names can wrap; 還沒有 when none."""
-    def wrap(tool) -> str:
-        return re.sub(r"([._])", r"\1<wbr>", esc(str(tool).replace("`", "")))
-    return "<br>".join(f"[{wrap(x['tool'])}](#d-{x['id']})" for x in C.diagnostics_covering(card, f)) or "還沒有"
+    return "<br>".join(diag_link(x) for x in C.diagnostics_covering(card, f)) or "還沒有"
+
+
+def diag_link(x: dict) -> str:
+    """One diagnostics entry as a link to #d-<id>: the tool as plain text with <wbr> after every . and _."""
+    tool = re.sub(r"([._])", r"\1<wbr>", esc(str(x["tool"]).replace("`", "")))
+    return f"[{tool}](#d-{x['id']})"
 
 
 def diag_text(text) -> str:
@@ -550,12 +645,15 @@ def sig_links(cid: str, ids) -> str:
 
 
 def usage_table(card: dict, items: list[dict], indent: str = "") -> list[str]:
+    """#other / #monitoring-setup: 做法｜證據, plus 沒做到會怎樣 when some item has if_not, prevents or related."""
     cid = card["id"]
-    out = [indent + "| 做法 | 證據 |", indent + "|---|---|"]
+    cons = any(u.get("if_not") or u.get("prevents") or u.get("related") for u in items)
+    out = [indent + "| 做法 |" + (" 沒做到會怎樣 |" if cons else "") + " 證據 |", indent + "|---|" + ("---|" if cons else "") + "---|"]
     for u in items:
         out.append(indent + f"| [`{u['id']}`](../components/{cid}.md#usage-{u['id']})："
                    f"{esc(codeify(' '.join(str(u['text']).split())))} | "
-                   f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)} |")
+                   + (f"{consequence_cell(u)} | " if cons else "")
+                   + f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)} |")
     return out + [""]
 
 
@@ -589,6 +687,8 @@ def usage_page(card: dict) -> str:
     by_mech, monitoring, other = usage_groups(card)
     modes_of = {m["id"]: [f for f in modes if f.get("mechanism") == m["id"]] for m in mechs}
     mech_name = {m["id"]: m["name"] for m in mechs}
+    sql_title, bq_title = SIDE_SQL.get(cid, SIDE_SQL_DEFAULT)
+    done = prevented_ids(card)
 
     out = [GENERATED, f"# {name}：怎麼用、怎麼監控、怎麼診斷\n", '<div class="at-brief" markdown>\n']
     if card.get("versions_checked"):
@@ -600,21 +700,23 @@ def usage_page(card: dict) -> str:
             f"- **「效能」的邊界**：{PERF_BOUNDARY}",
             "\n</div>\n",
             '<div class="at-route" markdown>\n',
-            "1. [依資源看](#by-resource)", "1. [寫得不好的查詢](#bad-queries)", "1. [出事當下怎麼診斷](#diagnose)",
+            "1. [依資源看](#by-resource)", f"1. [{bq_title}](#bad-queries)", "1. [出事當下怎麼診斷](#diagnose)",
             "1. [監控要先設定的](#monitoring-setup)", "\n</div>\n"]
 
     # 一覽
     out.append("## 一覽 {#overview}\n")
     if mechs:
         out.append("每一列是一個機制和它用到的資源。數字是筆數。\n")
-        out.append("| 資源 | 怎麼用比較好 | 會怎麼壞（實測／讀碼／推論） | 看哪些訊號 | 訊號分不出成因的 |\n|---|---|---|---|---|")
+        out.append("| 資源 | 會怎麼壞（實測／讀碼／推論） | 看哪些訊號 | 訊號分不出成因的 | 怎麼優化 |\n|---|---|---|---|---|")
         for m in mechs:
             fms = modes_of[m["id"]]
             sigs = list(dict.fromkeys(s for f in fms for s in (f.get("detected_by") or {}).get("signals") or []))
             nu = len(by_mech[m["id"]])
-            out.append(f"| [{esc(m['name'])}](#m-{m['id']})：{esc(codeify(m['resource']))} | {nu if nu else '—'} | "
+            todo = sum(1 for f in fms if f.get("id") not in done)
+            tune = "；".join(([str(nu)] if nu else []) + ([f"{NOT_TUNED} {todo} 個"] if todo else [])) or "—"
+            out.append(f"| [{esc(m['name'])}](#m-{m['id']})：{esc(codeify(m['resource']))} | "
                        f"{fm_counts(fms) if fms else '—'} | {sig_links(cid, sigs) or '—'} | "
-                       f"{sum(1 for f in fms if not_distinguished(f))} |")
+                       f"{sum(1 for f in fms if not_distinguished(f))} | {tune} |")
         out.append("")
     else:
         out.append("這個資料庫的機制與失效模式還沒整理。\n")
@@ -625,29 +727,36 @@ def usage_page(card: dict) -> str:
     if not mechs:
         out.append("這個資料庫的機制與失效模式還沒整理。\n")
     else:
-        out.append("每一段先寫機制，再寫怎麼用比較好（有歸到這個機制的用法才列）、會怎麼壞。"
-                   "「分得出成因嗎」是卡片的 `distinguishes`：同一個訊號上，能不能和別的成因分開。\n")
+        out.append("每一段依序是：機制怎麼運作 → 會怎麼壞、怎麼觀察 → 怎麼優化、優化後看什麼"
+                   f"（依誰動手分成「{SIDE_DB_TITLE}」「{sql_title}」兩個小表，有歸到這個機制的用法才列）。"
+                   "「分得出成因嗎」是卡片的 `distinguishes`：同一個訊號上，能不能和別的成因分開；"
+                   "要靠診斷、而且有診斷方法涵蓋的，同一格接著連到那些診斷方法。\n")
     for m in mechs:
         out.append(f"### {m['name']}：{m['resource']} {{#m-{m['id']}}}\n")
         out.append(f"{codeify(' '.join(str(m['text']).split()))} {ev(m['evidence'])}{marks(m)}\n")
-        if by_mech[m["id"]]:
-            out.append("**怎麼用比較好**\n")
-            out += usage_table(card, by_mech[m["id"]])
         fms = modes_of[m["id"]]
         if fms:
-            out.append("**會怎麼壞**\n")
+            out.append("**會怎麼壞、怎麼觀察**\n")
             out.append("| 用法或設定 | 內部結果 | 怎麼知道 | 分得出成因嗎 | 證據 |\n|---|---|---|---|---|")
             for f in fms:
                 dist = DISTINGUISH_TEXT[f["distinguishes"]] if "distinguishes" in f else "沒有標"
-                out.append(f"| <span id=\"f-{f['id']}\"></span>{esc(codeify(' '.join(str(f['trigger']).split())))} | "
+                if C.diagnosis_reasons(f) and C.diagnostics_covering(card, f):
+                    dist += "<br>→ 用什麼確認：" + "、".join(diag_link(x) for x in C.diagnostics_covering(card, f))
+                side = chip(side_title(card, f["side"]), SIDE_CHIP) + " " if f.get("side") in C.SIDES else ""
+                out.append(f"| <span id=\"f-{f['id']}\"></span>{side}{esc(codeify(' '.join(str(f['trigger']).split())))} | "
                            f"{esc(codeify(' '.join(str(f['effect']).split())))} | {fm_detect(card, f, blind)} | {dist} | "
                            f"{fm_evidence(f)} |")
             out.append("")
+        out += tune_tables(card, by_mech[m["id"]], fms)
         if m.get("not_studied"):
             out.append(f"還沒研究：{codeify(' '.join(str(m['not_studied']).split()))}\n")
 
-    # 寫得不好的查詢
-    out.append("## 寫得不好的查詢 {#bad-queries}\n")
+    # SQL 與應用：從訊號找到語句 (bad_queries; the title depends on the database)
+    out.append(f"## {bq_title} {{#bad-queries}}\n")
+    sql_diags = {x["id"] for f in modes if f.get("side") == "sql" for x in C.diagnostics_covering(card, f)}
+    if sql_diags:
+        out.append("成因在這一側（`side: sql`）的失效模式，用這些診斷方法確認："
+                   + "、".join(diag_link(x) for x in card["diagnostics"] if isinstance(x, dict) and x.get("id") in sql_diags) + "。\n")
     bq = card.get("bad_queries") or []
     if bq:
         out.append("| 情況 | 看得到 | 看不到 | 訊號 |\n|---|---|---|---|")
@@ -738,13 +847,25 @@ def usage_index(cards: list[dict]) -> str:
     out = ["---\nhide:\n  - toc\n---\n", GENERATED, "# 資料庫使用\n", '<div class="at-brief" markdown>\n',
            "- **給誰**：用資料庫的人（DBA、寫 SQL 的開發者）。",
            "- **和「資料庫與主機」的差別**：[那邊](../targets/index.md)是監控的目錄（訊號、規則、看不到什麼）；"
-           "這邊從用法出發，每個資源回答怎麼用比較好、會怎麼壞、怎麼監控、出事當下怎麼診斷。",
+           "這邊從用法出發，每個資源回答會怎麼壞、怎麼監控、出事當下怎麼診斷、怎麼優化。",
            "- **資料來自**：元件卡的欄位，這裡不加新的說法。",
            f"- **「效能」的邊界**：{PERF_BOUNDARY}實驗量到的數字照 lab 結果原樣引用。",
            "\n</div>\n",
+           "## 怎麼讀 {#how-to-read}\n",
+           "每頁「依資源看」的每個機制一段，照下面的順序讀；最後一步回到觀察。\n",
+           "| 步驟 | 在每頁的哪裡 |\n|---|---|",
+           "| 1 架構 | 機制段開頭：這個機制怎麼運作 |",
+           "| 2 會怎麼壞 | 「會怎麼壞、怎麼觀察」表的「用法或設定」「內部結果」 |",
+           "| 3 觀察 | 同一張表的「怎麼知道」；要先做的設定在「監控要先設定的」 |",
+           "| 4 診斷 | 同一張表「分得出成因嗎」的「→ 用什麼確認」，以及「出事當下怎麼診斷」；"
+           "成因在 SQL 與應用這一側時，先看「SQL 與應用：從訊號找到語句」（MongoDB、Valkey 是查詢與指令） |",
+           f"| 5 優化 | 「怎麼優化、優化後看什麼」：「{SIDE_DB_TITLE}」與「調 SQL 與應用」兩個小表"
+           f"（MongoDB、Valkey 是調查詢、調指令）；「{NOT_TUNED}」是知道會壞、卡片還沒有寫怎麼調 |",
+           "| 6 回頭觀察 | 同一個小表的「做了之後看哪個訊號」 |",
+           "",
            "## 三層 {#layers}\n",
            "| 層 | 做什麼 | 在每頁的哪裡 |\n|---|---|---|",
-           "| 持續監控 | exporter 或內建端點輸出的訊號，接成告警 | 「依資源」的「怎麼知道」、「監控要先設定的」 |",
+           "| 持續監控 | exporter 或內建端點輸出的訊號，接成告警 | 「依資源看」的「會怎麼壞、怎麼觀察」（「怎麼知道」那一欄）、「監控要先設定的」 |",
            "| 出事當下的診斷 | 告警之後確認成因；訊號分不出成因或 exporter 看不到的部分 | 「出事當下怎麼診斷」 |",
            "| 事後回查 | 資料庫自己留的歷史，見[監控模型](../targets/models.md#tradeoffs)的 (d) 那一列 | 「出事當下怎麼診斷」最後的連結 |",
            ""]

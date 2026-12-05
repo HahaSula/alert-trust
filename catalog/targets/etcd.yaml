@@ -88,8 +88,8 @@ silent_failures:
 usage:
   - id: probe-readyz
     text: >-
-      blackbox 探每個 member 的 /readyz，probe job 把 instance relabel 成和 job="etcd" 相同的 host:port；沒有 leader 時 /readyz 要等 ReqTimeout
-      （預設 7 秒）才回 503，blackbox timeout 較短時以逾時失敗
+      blackbox 探每個 member 的 /readyz，probe job 把 instance relabel 成和 job="etcd" 相同的 host:port；沒有 leader 時 /readyz 要等 ReqTimeout （預設 7 秒）才回 503
+    if_not: blackbox timeout 較短時以逾時失敗
     evidence: tested
     refs: [etcd-exp-raw, etcd-h-readyz-linear, etcd-h-readcheck-ctx, etcd-read-timeout, etcd-srv-reqtimeout]
   - id: probe-health
@@ -97,7 +97,8 @@ usage:
     evidence: tested
     refs: [etcd-exp-raw, etcd-h-readyz-corrupt, etcd-h-health-alarms, etcd-h-health-nospace]
   - id: probe-exclude-learner
-    text: learner 的 /readyz 一定失敗；探測清單排除 learner，或用 /readyz?exclude=non_learner
+    text: 探測清單排除 learner，或用 /readyz?exclude=non_learner
+    if_not: learner 的 /readyz 一定失敗
     evidence: code
     refs: [etcd-h-readyz-learner]
   - id: metrics-listener
@@ -110,30 +111,33 @@ usage:
     evidence: tested
     refs: [etcd-exp-raw, etcd-grpc-histogram-extensive, etcd-srv-request-duration, ver-et37-request-duration, ver-et35-grpc-hist, ver-et36-grpc-hist]
   - id: sample-limit
-    text: sample_limit 要比實際大（lab 每台約 1,600 個 sample，basic）；設太小時整次 scrape 失敗、up=0，/readyz 照樣正常
+    text: sample_limit 要比實際大（lab 每台約 1,600 個 sample，basic）
+    if_not: 設太小時整次 scrape 失敗、up=0，/readyz 照樣正常
     evidence: tested
     refs: [etcd-exp-raw]
   - id: one-job-per-cluster
-    text: 一個 job（與一個 probe job）對一個叢集；mixin 與這裡的規則都用 job 當叢集 label，混了兩個叢集時 leader 數會大於 1
+    text: 一個 job（與一個 probe job）對一個叢集；mixin 與這裡的規則都用 job 當叢集 label
+    if_not: 混了兩個叢集時 leader 數會大於 1
     evidence: code
     refs: [etcd-mixin-clusterlabel, etcd-mixin-selector]
   - id: auto-compaction
-    text: 設 --auto-compaction-retention（預設 0，關閉）；不設時舊 revision 一直留著，DB 只會長大
+    text: 設 --auto-compaction-retention（預設 0，關閉）
+    if_not: 不設時舊 revision 一直留著，DB 只會長大
     evidence: code
     refs: [etcd-embed-autocompact]
   - id: quota-and-disarm
-    text: >-
-      --quota-backend-bytes 預設 2GiB，比的是檔案大小；碰到 quota 後 compact 加 defrag 不會解除 NOSPACE，要 etcdctl alarm disarm（實測）
+    text: --quota-backend-bytes 預設 2GiB，比的是檔案大小；碰到 quota 後要 etcdctl alarm disarm（實測）
+    if_not: compact 加 defrag 不會解除 NOSPACE
     evidence: tested
     refs: [etcd-exp-raw, etcd-quota-default, etcd-embed-quota-flag, etcd-quota-available, etcd-capped-put]
   - id: corruption-check
-    text: CompactHashCheck 與 InitialCorruptCheck 預設關、--corrupt-check-time 預設 0；不打開就不會有 CORRUPT alarm
+    text: CompactHashCheck 與 InitialCorruptCheck 預設關、--corrupt-check-time 預設 0
+    if_not: 不打開就不會有 CORRUPT alarm
     evidence: tested
     refs: [etcd-exp-raw, etcd-feat-compacthash, etcd-feat-initialcorrupt]
   - id: request-size-limits
-    text: >-
-      --max-request-bytes（預設 1.5MiB）與 --max-txn-ops（預設 128）是請求大小的上限；超過時回 gRPC InvalidArgument，
-      不在 mixin 與 EtcdGrpcErrorRate 的失敗 code 清單裡
+    text: --max-request-bytes（預設 1.5MiB）與 --max-txn-ops（預設 128）是請求大小的上限
+    if_not: 超過時回 gRPC InvalidArgument， 不在 mixin 與 EtcdGrpcErrorRate 的失敗 code 清單裡
     evidence: code
     refs: [etcd-max-request-bytes, etcd-max-txn-ops, etcd-request-too-large, etcd-grpc-too-large-code, etcd-grpc-too-many-ops-code, etcd-mixin-grpcfail]
 

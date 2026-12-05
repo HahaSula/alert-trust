@@ -102,16 +102,14 @@ silent_failures:
 usage:
   - id: exporter-pg-monitor
     kind: monitoring
-    text: >-
-      exporter 帳號 GRANT pg_monitor。沒有時不報錯：stat_activity 回報成功但看不到別人的 session（長交易顯示 0），
-      只有 wal collector（pg_ls_waldir）失敗
+    text: exporter 帳號 GRANT pg_monitor
+    if_not: 沒有時不報錯：stat_activity 回報成功但看不到別人的 session（長交易顯示 0）， 只有 wal collector（pg_ls_waldir）失敗
     evidence: tested
     refs: [exp-pg, pg-src-activity-privs, pg-trace-pg16-waldir-grant]
   - id: exporter-replication-privilege
     kind: monitoring
-    text: >-
-      pg_stat_replication 與 pg_stat_wal_receiver 的欄位要 pg_read_all_stats（pg_monitor 含）；沒有時只剩 pid，
-      stat_replication、stat_wal_receiver 回報成功但沒有 series
+    text: pg_stat_replication 與 pg_stat_wal_receiver 的欄位要 pg_read_all_stats（pg_monitor 含）
+    if_not: 沒有時只剩 pid， stat_replication、stat_wal_receiver 回報成功但沒有 series
     evidence: tested
     refs: [pg-exp-target, pg-src-walsnd-privs, pg-src-walrcv-privs]
   - id: database-size-privilege
@@ -124,13 +122,14 @@ usage:
     text: >-
       16 起 GRANT pg_use_reserved_connections 給 exporter 並設 reserved_connections，連線額滿時 exporter 仍連得進去；
       16 以下只有 superuser_reserved_connections（只給 superuser）
+    prevents: [connection-slots-exhausted]
     evidence: tested
     refs: [pg-exp-target, pg-src-reserved, ver-pg16-reserved]
   - id: exporter-lock-timeout
     kind: monitoring
-    text: >-
-      ALTER ROLE exporter SET lock_timeout = '1s'。實測表被 ACCESS EXCLUSIVE 鎖 30 秒：沒設時 up=0、累積 5 條等鎖連線；
-      設了之後 up=1，只有 stat_user_tables 失敗
+    text: ALTER ROLE exporter SET lock_timeout = '1s'
+    if_not: 實測表被 ACCESS EXCLUSIVE 鎖 30 秒：沒設時 up=0、累積 5 條等鎖連線； 設了之後 up=1，只有 stat_user_tables 失敗
+    related: [ddl-queues-behind-long-transaction]
     evidence: tested
     refs: [pg-exp-target-raw, pg-c-user-tables-size, pg-perf-src-lock-timeout]
   - id: collection-timeout
@@ -149,14 +148,14 @@ usage:
     refs: [pg-c-wraparound-default, pg-trace-ex-postmaster-default, pg-trace-ex-longtx-default, pg-c-walrecv-default, pg-c-statements-default]
   - id: stat-checkpointer-17
     kind: monitoring
-    text: >-
-      PostgreSQL 17 以上加 --collector.stat_checkpointer（預設關），否則 checkpoint metric 全部消失、collector 不報錯；
-      在 16 以下打開只記 warn、沒有資料
+    text: PostgreSQL 17 以上加 --collector.stat_checkpointer（預設關）；在 16 以下打開只記 warn、沒有資料
+    if_not: 否則 checkpoint metric 全部消失、collector 不報錯
     evidence: tested
     refs: [pg-exp-target, pg-c-checkpointer-default, ver-pgx-checkpointer-off, ver-pgx-checkpointer-before17, pg-trace-ex-checkpointer-skip]
   - id: replica-uses-slot
     kind: monitoring
-    text: 複本要用 replication slot（primary_slot_name）；v0.20.1 的 stat_wal_receiver 在 slot_name 為 NULL 時整列跳過
+    text: 複本要用 replication slot（primary_slot_name）
+    if_not: v0.20.1 的 stat_wal_receiver 在 slot_name 為 NULL 時整列跳過
     evidence: tested
     refs: [pg-exp-target, pg-c-walrecv-slotnull]
   - id: cluster-label
@@ -166,22 +165,21 @@ usage:
     refs: [pg-exp-target]
   - id: pg-stat-statements-setup
     kind: monitoring
-    text: >-
-      pg_stat_statements 要 shared_preload_libraries、在 DSN 的資料庫 CREATE EXTENSION，帳號要 pg_read_all_stats；
-      沒有權限時只看得到自己的查詢，collector 仍成功
+    text: pg_stat_statements 要 shared_preload_libraries、在 DSN 的資料庫 CREATE EXTENSION，帳號要 pg_read_all_stats
+    if_not: 沒有權限時只看得到自己的查詢，collector 仍成功
     evidence: tested
     refs: [pg-exp-target, pg-c-statements-default]
   - id: pg-stat-statements-upgrade
     kind: monitoring
     text: >-
       exporter 依伺服器版本（不是 extension 版本）選 stat_statements 查詢；pg_upgrade 到 17 後要 ALTER EXTENSION pg_stat_statements UPDATE
-      （沒升到 1.11 時 collector 失敗是推論）
+    if_not: 沒升到 1.11 時 collector 失敗是推論
     evidence: code
     refs: [ver-pgx-pss-17, ver-pgx-pss-shared-blk, ver-pg17-pss-shared-blk]
   - id: query-exporter-account
     kind: monitoring
-    text: >-
-      query-exporter 帳號同樣 GRANT pg_monitor。沒有時不報錯：backend_xid age 變 0、同步 standby 數變 0，只有 archive 查詢失敗
+    text: query-exporter 帳號同樣 GRANT pg_monitor
+    if_not: 沒有時不報錯：backend_xid age 變 0、同步 standby 數變 0，只有 archive 查詢失敗
     evidence: tested
     refs: [pg-q-exp, pg-q-pg17-archstatus-revoke, pg-q-pg17-archstatus-grant, pg-src-walsnd-privs]
   - id: query-exporter-server-timeout
@@ -191,13 +189,14 @@ usage:
     refs: [pg-q-qe-wait-for, pg-q-qe-timeout-drop]
   - id: query-exporter-expiration
     kind: monitoring
-    text: 每列一個 series 的查詢（每台 standby、每張表）要設 expiration；沒有回傳列時不更新，舊值會一直留著
+    text: 每列一個 series 的查詢（每台 standby、每張表）要設 expiration
+    if_not: 沒有回傳列時不更新，舊值會一直留著
     evidence: tested
     refs: [pg-q-exp, pg-q-qe-norows, pg-q-qe-expire]
   - id: query-exporter-version-dsn
     kind: monitoring
-    text: >-
-      版本不支援的查詢（pg_stat_io 16 起，pg_stat_wal、sessions_* 14 起）每次失敗、不會被移除，要把該 DSN 從那個查詢的 databases 拿掉
+    text: 版本不支援的查詢（pg_stat_io 16 起，pg_stat_wal、sessions_* 14 起）要把該 DSN 從那個查詢的 databases 拿掉
+    if_not: 查詢每次失敗、不會被移除
     evidence: code
     refs: [pg-q-qe-fatal, pg-q-qe-doomed, ver-pg16-io, ver-pg14-wal, ver-pg14-sessions]
   - id: query-exporter-connections
@@ -211,6 +210,8 @@ usage:
     mechanism: backend-memory
     text: >-
       `work_mem` 是每個內部排序與 hash table 各自的額度，不是每個查詢或每條連線的上限；一個查詢可以同時用很多份。`jit` 預設開
+    related: [work-mem-too-small-spills-temp-files]
+    side: db
     evidence: code
     refs: [pg17-work-mem-guc, pg17-work-mem-each-sort-hash, pg17-jit-guc]
   - id: hash-join-batch-budget-18
@@ -218,6 +219,8 @@ usage:
     text: >-
       18 起 hash join 決定大小時把每個 batch 的檔案緩衝也算進 `work_mem` × `hash_mem_multiplier` 的預算，並重新權衡 batch 數
       （17 沒有 ExecHashIncreaseBatchSize 這段）；升到 18 後同一個 `work_mem` 下的 batch 數可能不同，用 EXPLAIN (ANALYZE) 的 Batches 確認
+    related: [work-mem-too-small-spills-temp-files]
+    side: db
     evidence: code
     refs: [pg18-hash-increase-batch-size, pg18-hash-budget-comment, pg17-hash-choose-size]
   - id: temp-file-limit-per-process
@@ -225,6 +228,7 @@ usage:
     text: >-
       `temp_file_limit` 是每個 process 各自累計的上限：別的 backend 建立、這裡只是開啟的共用暫存檔不算進來，
       所以一個平行查詢寫出的暫存檔總量可以超過設定值
+    side: db
     evidence: code
     refs: [pg17-temp-file-limit-guc, pg17-temp-files-size-per-process, pg17-temp-shared-not-counted]
   - id: logical-decoding-spill
@@ -232,6 +236,8 @@ usage:
     text: >-
       logical decoding 中的交易超過 `logical_decoding_work_mem` 時，能串流就送給訂閱端，否則寫到 `pg_replslot/<slot>/` 底下的 .spill 檔；
       slot 目錄變大不一定是 WAL 被留住，也可能是大交易的 spill 檔
+    related: [logical-slot-spill-fills-disk]
+    side: db
     evidence: code
     refs: [pg17-logical-stream-or-spill, pg17-logical-spill-path, pg17-logical-decoding-work-mem-guc]
   - id: autovacuum-cost-reload-16
@@ -239,16 +245,20 @@ usage:
     text: >-
       16 起 autovacuum worker 在每次 cost delay 時就會處理 reload、套用新的 cost 設定；15 以前只在處理下一張表之前才讀新設定，
       所以調高 cost limit 對正在處理的那張表沒有作用
+    related: [autovacuum-cost-not-applied-before-16]
+    side: ops
     evidence: code
     refs: [pg16-autovac-reload-in-delay, pg17-autovac-reload-in-delay, pg15-autovac-reload-between-tables]
   - id: multixact-offset-buffers-17
     text: "`multixact_offset_buffers` 17 起才是可以設定的參數；16 以前 multixact offset 的快取大小是編譯期常數，調不了"
+    side: db
     evidence: code
     refs: [pg17-multixact-offset-buffers-guc, pg16-multixact-offset-buffers-const]
   - id: patroni-mixed-version-slots
     text: >-
       Patroni 滾動升級時不要讓新舊版長時間並存：leader 還在 4.0.0 之前的版本時，新版成員推進 replication slot 的方式不同
       （4.x 的發行說明列為 mixed setups 的修正）；升級要連 leader 一起完成
+    side: ops
     evidence: code
     refs: [patroni415-leader-version-lsn, patroni415-release-mixed-setups]
 
@@ -1387,6 +1397,7 @@ failure_modes:
   - id: idle-in-transaction-blocks-vacuum
     mechanism: vacuum-xmin
     trigger: 拿到 XID 的交易閒置不結束（idle in transaction）
+    side: sql
     effect: autovacuum 照跑但 dead tuple 不能回收（實驗 log「564 are dead but not yet removable」），n_dead_tup 478 → 17899，資料表大小 2 倍，放開後不會縮回
     detected_by:
       signals: [xmin-horizon, autovacuum]
@@ -1398,6 +1409,7 @@ failure_modes:
   - id: autovacuum-cost-not-applied-before-16
     mechanism: vacuum-xmin
     trigger: PostgreSQL 15 以前 reload 調高 autovacuum cost limit，而某個 autovacuum 已經在大表上跑
+    side: ops
     effect: 程式碼顯示 15 只在處理下一張表之間重讀設定、16 起每次 cost delay 都處理；所以 15 以前跑到一半的 autovacuum 仍用舊設定。 「因此變快多少」程式碼沒有顯示，不寫
     detected_by:
       signals: [autovacuum]
@@ -1417,6 +1429,7 @@ failure_modes:
   - id: checkpoints-forced-by-small-max-wal-size
     mechanism: wal-checkpoint
     trigger: max_wal_size 相對寫入量太小（實驗 reload 成 32MB）
+    side: db
     effect: checkpoints_req 3 → 9（約 60 秒內 6 次），buffers_checkpoint 速率 50–80 → 120–190/s，log「checkpoints are occurring too frequently」
     detected_by:
       signals: [checkpoint-pressure, resource-pressure]
@@ -1427,6 +1440,7 @@ failure_modes:
   - id: wal-disk-full-halts-server
     mechanism: wal-checkpoint
     trigger: pg_wal 在小磁碟（實驗 160MB tmpfs）上，slot 擋住 WAL 回收
+    side: db
     effect: '建 slot 後約 2 秒 PANIC「could not write to file pg_wal/xlogtemp: No space left」，自動復原同樣失敗後整個資料庫停機'
     detected_by:
       signals: [wal-disk, replication-slots]
@@ -1438,6 +1452,7 @@ failure_modes:
   - id: inactive-slot-retains-wal
     mechanism: replication
     trigger: slot 的複本停機、primary 沒設 max_slot_wal_keep_size（-1）
+    side: db
     effect: slot 的 pg_wal_lsn_diff 33MB → 100MB、wal_status=reserved、pg_wal_size_bytes 151MB → 201MB；safe_wal_size_bytes 因為 NULL 而不存在
     detected_by:
       signals: [replication-slots, wal-disk]
@@ -1448,6 +1463,7 @@ failure_modes:
   - id: slot-lost-hides-retention
     mechanism: replication
     trigger: 設了 max_slot_wal_keep_size（實驗 64MB）而複本停機，WAL 產生量超過上限
+    side: db
     effect: wal_status 經 unreserved 變 lost，pg_wal_lsn_diff 與 safe_wal_size_bytes 的 series 消失（restart_lsn 變 NULL），只看保留量的規則回傳空
     detected_by:
       signals: [replication-slots, replication-lag]
@@ -1458,6 +1474,7 @@ failure_modes:
   - id: standby-startup-stuck-on-bufferpin
     mechanism: replication
     trigger: hot standby 上 session 持有 buffer pin（例如開著的 cursor），max_standby_streaming_delay 已過期
+    side: sql
     effect: startup 行程 wait_event=BufferPin，replay LSN 不動，延遲可到數小時（issue 回報 5 小時 41 分）；沒有人被取消，所以 standby-conflicts 不會增加（pilot 的推論，沒有實驗）
     detected_by:
       signals: [replication-lag]
@@ -1467,6 +1484,7 @@ failure_modes:
   - id: logical-slot-spill-fills-disk
     mechanism: replication
     trigger: 大交易的 logical decoding 超過 logical_decoding_work_mem 而寫 spill 檔
+    side: sql
     effect: slot 目錄長大（issue 回報各 35 GB）；佔磁碟的不是 WAL，所以 slot 與 WAL 的規則看不到（issue 串的說法，程式碼只顯示路徑與判斷分支）
     detected_by:
       blind_spots: [disk-free-space]
@@ -1476,6 +1494,7 @@ failure_modes:
   - id: ddl-queues-behind-long-transaction
     mechanism: locks
     trigger: 長交易讀著表，DDL（沒設 lock_timeout）要 ACCESS EXCLUSIVE，之後的寫入與 exporter 查詢都排在 DDL 後面
+    side: sql
     effect: DDL 等 43.1 秒、pgbench 約 35 秒 0 tps；沒設 lock_timeout 的 exporter up 1 → 0 共 40 秒，設了 1s 的 up=1、只有 stat_user_tables success=0
     detected_by:
       signals: [lock-queue, lock-blocks-exporter]
@@ -1487,6 +1506,7 @@ failure_modes:
   - id: row-lock-held-by-open-transaction
     mechanism: locks
     trigger: 一個交易更新列後不 commit，其他 session 更新同一列
+    side: sql
     effect: pg_stat_activity_count{wait_event_type="Lock"} 0 → 8（第一個 scrape 即到）；exporter 看到的 TPS 217 → 7.7；pg_locks_count 沒有 transactionid 的 sharelock，看不出誰擋誰
     detected_by:
       signals: [lock-queue, sessions-and-locks]
@@ -1498,6 +1518,7 @@ failure_modes:
   - id: subtrans-slru-contention
     mechanism: locks
     trigger: 一個交易內重複進出 EXCEPTION 區塊（issue：5,000 次）而同時有大量 session
+    side: sql
     effect: 約 200 個 session 全卡在 SubtransSLRU（LWLock 類的等待，不是 Lock 類）
     detected_by: {accepted: 卡片的鎖訊號只看 wait_event_type=Lock；這類等待沒有訊號也沒有 blind spot，pilot 建議另列 pg_stat_slru，尚未決定}
     evidence: inferred
@@ -1515,6 +1536,7 @@ failure_modes:
   - id: exporter-leaks-connections-0-14
     mechanism: connections
     trigger: postgres_exporter 0.14.0 被多個 scraper 同時抓取
+    side: ops
     effect: 每輪多留 2 條連線，逐步吃光 max_connections（issue 的說法）
     detected_by:
       signals: [connection-headroom, connection-trend]
@@ -1524,6 +1546,7 @@ failure_modes:
   - id: work-mem-too-small-spills-temp-files
     mechanism: backend-memory
     trigger: work_mem 相對排序與 hash 的資料量太小（實驗 DISTINCT 10 萬列，64kB 對 64MB）
+    side: db
     effect: 64kB 時 temp_bytes 約 2–7.5 MB/s、temp_files 1.2–5.2/s，平均延遲 42 → 50 ms；64MB 時 temp_bytes rate 為 0。資料在 OS cache，差距小
     detected_by:
       signals: [cache-and-temp, resource-pressure]
@@ -1534,6 +1557,7 @@ failure_modes:
   - id: backend-oom-killed
     mechanism: backend-memory
     trigger: 單一 backend 的查詢吃光容器記憶體（實驗 cgroup 400MB，array_agg 1.5 億個整數）
+    side: sql
     effect: backend 被 signal 9 殺掉，postmaster 重新初始化所有 backend（redo 1.61 秒）；8 個 pgbench client 全部 abort，pg_up 只掉 1 個 scrape，up 不變、postmaster 啟動時間不變，xact_commit 10856 → 31
     detected_by:
       signals: [oom-crash, restart-and-crash]

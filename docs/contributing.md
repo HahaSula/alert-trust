@@ -35,12 +35,32 @@
 | `mechanisms[].theme` | 選填，跨資料庫對照用的主題（導覽分組，不是事實宣稱）：`connections`、`locks`、`mvcc`、`replication`、`memory`、`log-storage`、`execution`、`monitoring`、`other`；中文標題在 `tools/catalog.py` 的 `MECHANISM_THEMES` |
 | `usage[].mechanism` | 選填，這筆用法歸在同一張卡的哪個機制底下；判斷不了就不標 |
 | `usage[].kind` | 選填，只能是 `monitoring`：exporter、collector、帳號這類為了監控要做的設定；不能和 `mechanism` 同時出現 |
+| `usage[].if_not` | 選填，非空字串：沒照這筆做、或碰到這筆寫的上限時會怎樣。和這筆共用 `evidence`、`refs`、`tested_by`；所有卡都可以寫 |
+| `usage[].prevents` | 選填，非空的 id 清單：這筆避免的失效模式（同一張卡的 `failure_modes`），不重複 |
+| `usage[].related` | 選填，格式同 `prevents`：講同一件事、但這筆沒有叫人做什麼的失效模式（只用來互相連結）；和 `prevents` 不能有相同的 id |
+| `usage[].side` | 選填，這筆做法由哪一側動手：`db`、`sql`、`ops`（見下）；`kind: monitoring` 的用法不標 |
+| `failure_modes[].side` | 選填，`trigger` 寫的成因在哪一側：`db`、`sql`、`ops` |
 
 這三個欄位決定[資料庫使用](usage/index.md)各頁的分組：歸到機制的用法放在那個機制底下，`kind: monitoring` 放在「監控要先設定的」，其餘放在「其他設定與限制」。
 
-`validate.py` 的三道檢查：T1 指到的 id 都存在（含 `usage[].mechanism`）；T2 每個失效模式都有交代；T3 每個機制至少一個失效模式，或有 `not_studied`。`evidence` 用一般的四級，只有 `inferred` 可以沒有 `refs`。從 issue 來的說法，在釘到 commit（原始碼參考）或 lab 重現之前一律是 `inferred`。
+`side` 的三個值（中文名稱在 `tools/catalog.py` 的 `SIDES`）：
 
-`check_trace.py` 對有這兩個欄位的卡多報兩個缺口：G1 是沒有任何失效模式指到的 misuse 訊號；G2 是沒有訊號、只靠 `accepted` 或沒有 `options` 的 blind spot 交代的失效模式。兩者只報告，計數進基準檔，只能減少。
+| 值 | 意思 |
+|---|---|
+| `db` | 資料庫：參數、容量、拓撲 |
+| `sql` | SQL 與應用：語句、交易寫法、schema、index、資料模型、連線方式。MongoDB、Valkey 指查詢、指令的用法與 key／文件的設計 |
+| `ops` | 操作與版本：操作程序（什麼時候做 DDL、備份與重啟的順序）、升級到修正的版本 |
+
+使用頁每個機制的「怎麼優化、優化後看什麼」依 `usage[].side` 分成「調資料庫」（`db`、`ops`）與「調 SQL 與應用」（`sql`）兩個小表；沒有任何用法 `prevents` 指到的失效模式，依它的 `side` 在對應的小表列一行「還沒有寫怎麼調」。「做了之後看哪個訊號」由 `prevents` 指到的失效模式的 `detected_by.signals` 帶出來。
+
+寫 `if_not`、`prevents` 的兩條規則：
+
+1. `if_not` 的每個子句都要被這筆的參考或 `tested_by` 支持；寫不出依據就不寫。
+2. `prevents` 只在失效模式的 `trigger` 就是「沒照這筆做」（同一個參數、同一種寫法或同一個設定）時才連；只是同一個機制不算，那種用 `related`。
+
+`validate.py` 的三道檢查：T1 指到的 id 都存在（含 `usage[].mechanism`、`prevents`、`related`）；T2 每個失效模式都有交代；T3 每個機制至少一個失效模式，或有 `not_studied`。`evidence` 用一般的四級，只有 `inferred` 可以沒有 `refs`。從 issue 來的說法，在釘到 commit（原始碼參考）或 lab 重現之前一律是 `inferred`。
+
+`check_trace.py` 對有這兩個欄位的卡多報兩個缺口：G1 是沒有任何失效模式指到的 misuse 訊號；G2 是沒有訊號、只靠 `accepted` 或沒有 `options` 的 blind spot 交代的失效模式。兩者只報告，計數進基準檔，只能減少。另有兩個缺口，同樣只報告、只能減少：G9 是沒有 `if_not` 也沒有 `prevents` 的用法（所有卡都算）；G10 是沒有任何用法 `prevents` 指到的失效模式（知道會壞、還沒寫怎麼調；只算有 `failure_modes` 的卡），報告另外印各 `side` 的小計。
 
 ## 診斷方法（試點） {#diagnostics}
 

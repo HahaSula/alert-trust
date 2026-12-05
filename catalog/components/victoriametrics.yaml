@@ -30,38 +30,39 @@ contracts: []
 
 usage:
   - id: replication-factor
-    text: >-
-      Cluster 用 `-replicationFactor=2`、vmstorage 至少 3 台。RF=1 時一台 vmstorage 掛掉就 partial response，
-      increase 類的「數量太低」規則假觸發；RF=2 實測不受影響
+    text: Cluster 用 `-replicationFactor=2`、vmstorage 至少 3 台
+    if_not: RF=1 時一台 vmstorage 掛掉就 partial response， increase 類的「數量太低」規則假觸發；RF=2 實測不受影響
     evidence: tested
     refs: [exp-vm-faults, vmi-rf]
   - id: deny-partial-response
-    text: >-
-      需要完整資料的 rule 在 vmalert group 的 `params` 加 `deny_partial_response=1`；官方文件寫的 `denyPartialResponse` 沒有作用。
-      全域 `-search.denyPartialResponse` 會讓 dashboard 一起報錯
+    text: 需要完整資料的 rule 在 vmalert group 的 `params` 加 `deny_partial_response=1`；官方文件寫的 `denyPartialResponse` 沒有作用
+    if_not: 全域 `-search.denyPartialResponse` 會讓 dashboard 一起報錯
     evidence: tested
     refs: [vms-denypartial, vms-partial, exp-vm-faults]
   - id: skip-slow-replicas
-    text: "`-search.skipSlowReplicas` 保持關閉；開了會跳過較慢的副本，RF=2 的保護打折"
+    text: '`-search.skipSlowReplicas` 保持關閉'
+    if_not: 開了會跳過較慢的副本，RF=2 的保護打折
     evidence: code
     refs: [vms-skipslow]
   - id: drop-on-overload
-    text: vminsert 的 `-dropSamplesOnOverload` 保持關閉；開了之後節點過載就丟資料，而且發生在複製之前
+    text: vminsert 的 `-dropSamplesOnOverload` 保持關閉
+    if_not: 開了之後節點過載就丟資料，而且發生在複製之前
     evidence: code
     refs: [vmi-drop]
   - id: latency-offset
-    text: >-
-      vmselect 的 `-search.latencyOffset`（預設 30s）把比它新的查詢時間改成 now − 30s；只調小 vmalert 的 eval_delay 拿不到更新的資料，要一起調
+    text: vmselect 的 `-search.latencyOffset`（預設 30s）把比它新的查詢時間改成 now − 30s；vmalert 的 eval_delay 要一起調
+    if_not: 只調小的話拿不到更新的資料
     evidence: code
     refs: [vms-latency]
   - id: select-concurrency
     text: >-
-      `-search.maxConcurrentRequests`（cluster 預設 2 × CPU）與 `-search.maxQueueDuration`（10s，逾時回 429）由 rule 與 dashboard 共用；
-      dashboard 的重查詢會讓 vmalert 收到 429。考慮給 rule 獨立的 vmselect
+      `-search.maxConcurrentRequests`（cluster 預設 2 × CPU）與 `-search.maxQueueDuration`（10s，逾時回 429）由 rule 與 dashboard 共用。考慮給 rule 獨立的 vmselect
+    if_not: dashboard 的重查詢會讓 vmalert 收到 429
     evidence: code
     refs: [vms-maxconc, vms-queue]
   - id: min-free-disk
-    text: 可用空間低於 `-storage.minFreeDiskSpaceBytes`（預設 100MB）時 vmstorage 切唯讀；全部唯讀時 rule 不報錯，只會看到資料變舊
+    text: 可用空間低於 `-storage.minFreeDiskSpaceBytes`（預設 100MB）時 vmstorage 切唯讀
+    if_not: 全部唯讀時 rule 不報錯，只會看到資料變舊
     evidence: tested
     refs: [vst-minfree, vst-readonly, exp-vm-faults]
 

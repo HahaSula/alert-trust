@@ -142,30 +142,28 @@ silent_failures:
 usage:
   - id: exporter-account-grants
     kind: monitoring
-    text: >-
-      exporter 帳號 GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3（README 的建議）；
-      沒有 PROCESS 時 innodb_trx、processlist 只看得到自己的連線，數字偏低但 collector 回報成功
+    text: exporter 帳號 GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3（README 的建議）
+    if_not: 沒有 PROCESS 時 innodb_trx、processlist 只看得到自己的連線，數字偏低但 collector 回報成功
     evidence: doc
     refs: [ver-ex-readme-grants, my-innodb-trx-query, my-processlist-query]
   - id: exporter-auth-plugin
     kind: monitoring
     text: >-
-      exporter 帳號用 caching_sha2_password 建立。mysql_native_password 在 8.4 預設停用、9.7 不在內建 plugin 裡，
-      8.0 上用它建的帳號升版後登不進去（mysql_up 0）；exporter 的 driver 支援 caching_sha2_password
+      exporter 帳號用 caching_sha2_password 建立；exporter 的 driver 支援 caching_sha2_password。mysql_native_password 在 8.4 預設停用、9.7 不在內建 plugin 裡
+    if_not: 8.0 上用它建的帳號升版後登不進去（mysql_up 0）
     evidence: code
     refs: [ver-my84-native-pw-cached, ver-my97-no-native-pw, ver-ex-gsd-sha2]
   - id: exporter-connection-budget
     kind: monitoring
-    text: >-
-      exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數），
-      否則 mysql_up 間歇變 0
+    text: exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數）
+    if_not: 否則 mysql_up 間歇變 0
     evidence: code
     refs: [my-pool-default, ver-ex-readme-grants]
   - id: timeout-offset
     kind: monitoring
     text: >-
-      exporter 用 Prometheus 送的 scrape timeout header 減 --timeout-offset（預設 0.25s）當查詢期限；
-      --timeout-offset 要小於 scrape_timeout，否則 exporter 不設期限，Prometheus 先逾時、所有 mysql_* 消失
+      exporter 用 Prometheus 送的 scrape timeout header 減 --timeout-offset（預設 0.25s）當查詢期限； --timeout-offset 要小於 scrape_timeout
+    if_not: 否則 exporter 不設期限，Prometheus 先逾時、所有 mysql_* 消失
     evidence: code
     refs: [my-offset, bl-my-offset-default]
   - id: exporter-lock-wait-timeout
@@ -186,15 +184,16 @@ usage:
   - id: connection-admin-tradeoff
     kind: monitoring
     text: >-
-      給 exporter CONNECTION_ADMIN 只換到 max_connections + 1 那一條保留連線；exporter 要兩條，打滿時第二條仍被拒、7 個 collector 失敗。
-      要打滿時還看得到連線數，讓 query-exporter 走 admin port（admin_address／admin_port，帳號要 SERVICE_CONNECTION_ADMIN）
+      給 exporter CONNECTION_ADMIN 只換到 max_connections + 1 那一條保留連線；exporter 要兩條。要打滿時還看得到連線數，讓 query-exporter 走 admin port（admin_address／admin_port，帳號要 SERVICE_CONNECTION_ADMIN）
+    if_not: 打滿時第二條仍被拒、7 個 collector 失敗
+    related: [connections-exhausted]
     evidence: tested
     refs: [exp-mysql-ha, mysql-conn-reserved, my-q-exp, my-q-my-admin-bypass, my-q-my-admin-priv, ver-my80-admin-port]
   - id: gr-offline-mode
     kind: monitoring
     text: >-
-      8.4 起 Group Replication 被踢出的成員預設進 offline_mode，沒有 CONNECTION_ADMIN 的 exporter 連不上那台；
-      GR 節點要把「成員的 mysql_up 0」算進成員狀態，或給 exporter CONNECTION_ADMIN（8.0 的預設是 READ_ONLY）
+      8.4 起 Group Replication 被踢出的成員預設進 offline_mode；GR 節點要把「成員的 mysql_up 0」算進成員狀態，或給 exporter CONNECTION_ADMIN（8.0 的預設是 READ_ONLY）
+    if_not: 沒有 CONNECTION_ADMIN 的 exporter 連不上那台
     evidence: code
     refs: [ver-my80-gr-exit-readonly, ver-my84-gr-exit-offline]
   - id: replication-metric-names
@@ -207,8 +206,8 @@ usage:
   - id: heartbeat-writer
     kind: monitoring
     text: >-
-      延遲用 heartbeat 表（--collect.heartbeat，pt-heartbeat 格式）；寫入程式要跟著 primary 角色走（例如由 HA 工具啟動 pt-heartbeat），
-      primary 上的 EVENT 在 failover 後的新 primary 是 SLAVESIDE_DISABLED，heartbeat 停住
+      延遲用 heartbeat 表（--collect.heartbeat，pt-heartbeat 格式）；寫入程式要跟著 primary 角色走（例如由 HA 工具啟動 pt-heartbeat）， primary 上的 EVENT 在 failover 後的新 primary 是 SLAVESIDE_DISABLED
+    if_not: heartbeat 停住
     evidence: tested
     refs: [exp-mysql-ha, my-heartbeat-query]
   - id: cluster-label
@@ -232,9 +231,10 @@ usage:
     refs: [exp-mysql-perf, my-perf-ex-stmt-topn, my-perf-ex-stmt-defaults, my-perf-ex-stmt-labels, my-perf-ex-stmtsum-query]
   - id: ddl-lock-wait-timeout
     mechanism: metadata-lock
-    text: >-
-      跑 DDL 的 session 先 SET lock_wait_timeout（預設 31,536,000 秒，一年）。沒設時 ALTER 排在未 commit 的交易後面不放棄，
-      之後用到這張表的語句全部排隊（實驗 commit 從 320/s 掉到 0）
+    text: 跑 DDL 的 session 先 SET lock_wait_timeout（預設 31,536,000 秒，一年）
+    if_not: 沒設時 ALTER 排在未 commit 的交易後面不放棄， 之後用到這張表的語句全部排隊（實驗 commit 從 320/s 掉到 0）
+    prevents: [ddl-behind-open-transaction]
+    side: ops
     evidence: tested
     refs: [exp-mysql-perf, my-perf-my-lock-wait-timeout]
   - id: query-exporter-account
@@ -246,9 +246,8 @@ usage:
     refs: [my-q-exp]
   - id: query-exporter-expiration
     kind: monitoring
-    text: >-
-      自訂 metric 都設 expiration：查詢失敗時 series 在 expiration 後消失，沒設時停在最後一個值；
-      值規則要搭配 queries_total{status!="success"} 與 query_timestamp
+    text: 自訂 metric 都設 expiration；值規則要搭配 queries_total{status!="success"} 與 query_timestamp
+    if_not: 查詢失敗時 series 在 expiration 後消失，沒設時停在最後一個值
     evidence: tested
     refs: [my-q-exp, my-q-qe-expiration, my-q-qe-query-timestamp]
 
@@ -257,24 +256,29 @@ usage:
     text: >-
       `optimizer_switch` 的 `prefer_ordering_index` 預設開：有 ORDER BY … LIMIT 時 optimizer 會考慮改走能提供排序的索引。
       某一句因此選到慢的計畫時，可以只對那一句用 SET_VAR hint 關掉，不必改全域
+    side: sql
     evidence: code
     refs: [my84-prefer-ordering-index-default, my84-optimizer-switch-hint-updateable, my84-prefer-ordering-index-use]
   - id: gr-joiner-gtid-subset
-    text: >-
-      加入 Group Replication 的成員，自己的 GTID 集合必須是群組的子集；本地多出交易時加入會被拒，沒有可以略過這個檢查的選項。
-      加入前先確認沒有只在這台執行過的交易
+    text: 加入 Group Replication 的成員，自己的 GTID 集合必須是群組的子集；加入前先確認沒有只在這台執行過的交易
+    if_not: 本地多出交易時加入會被拒，沒有可以略過這個檢查的選項
+    side: ops
     evidence: code
     refs: [my84-gr-compare-transaction-sets, my84-gr-joiner-not-subset]
   - id: temptable-no-mmap
     mechanism: temp-tables
     text: >-
-      8.4.7 的 TempTable 預設不用 mmap 檔（`temptable_use_mmap` 預設關）：記憶體用到 `temptable_max_ram` 時配置器回報表滿，
-      由執行端把暫存表搬到磁碟再重試；`temptable_max_ram` 太小時暫存表會頻繁落到磁碟
+      8.4.7 的 TempTable 預設不用 mmap 檔（`temptable_use_mmap` 預設關）：記憶體用到 `temptable_max_ram` 時配置器回報表滿， 由執行端把暫存表搬到磁碟再重試
+    if_not: '`temptable_max_ram` 太小時暫存表會頻繁落到磁碟'
+    related: [temptable-mmap-spill-slow, temptable-aggregate-1114-before-8-0-27]
+    side: db
     evidence: code
     refs: [my84-temptable-use-mmap-default, my84-temptable-mmap-threshold, my84-temptable-agg-file-full, my84-temptable-agg-move-to-disk]
   - id: redo-log-capacity
     mechanism: redo-checkpoint
     text: "`innodb_redo_log_capacity` 的預設是固定的 100 MiB，可以用 SET GLOBAL 線上調整；要多大得自己設"
+    prevents: [redo-capacity-default-too-small]
+    side: db
     evidence: code
     refs: [my84-redo-log-capacity-default]
   - id: dedicated-server-only-when-unset
@@ -282,6 +286,8 @@ usage:
     text: >-
       `innodb_dedicated_server` 只在 `innodb_redo_log_capacity` 沒有明確設定時才套用它算出來的值，並把那個值當成該變數的預設；
       已經明寫設定的變數不會被它覆蓋
+    related: [redo-capacity-default-too-small]
+    side: db
     evidence: code
     refs: [my84-dedicated-capacity-is-set, my84-dedicated-update-default, my84-redo-capacity-def-val]
 
@@ -1425,6 +1431,7 @@ failure_modes:
   - id: purge-blocked-by-read-view
     mechanism: purge
     trigger: 交易開著不結束（含 consistent snapshot），read view 一直留著
+    side: sql
     effect: purge 過不了這個 read view，history list 變長（實驗 50 秒內 13,474，交易結束後 40 秒內降到 156）
     detected_by:
       signals: [undo-history, long-transactions]
@@ -1435,6 +1442,7 @@ failure_modes:
   - id: old-read-view-slows-secondary-index-read
     mechanism: purge
     trigger: 有舊 read view 時，同一列被更新很多次，之後走 secondary index 讀這一列
+    side: sql
     effect: 每次讀都要沿著 undo 找可見版本，成本隨版本數成長（issue 說 O(N²)）；purge 被擋住時不只是 history 變長，也讓查詢變慢
     detected_by:
       signals: [long-transactions, undo-history, slow-queries]
@@ -1444,6 +1452,7 @@ failure_modes:
   - id: redo-capacity-default-too-small
     mechanism: redo-checkpoint
     trigger: 寫入量大，而 innodb_redo_log_capacity 還是預設固定的 100 MiB（沒設、也沒有 innodb_dedicated_server）
+    side: db
     effect: checkpoint 要逼著刷頁，吞吐週期性下跌。lab 的 perf s8 把 redo 縮到 8M 沒有重現（innodb_log_waits 一直 0、吞吐不變），所以這條只是機制推論
     detected_by:
       signals: [throughput-drop, innodb-pressure]
@@ -1453,6 +1462,7 @@ failure_modes:
   - id: redo-consumer-blocks-new-connections
     mechanism: redo-checkpoint
     trigger: 備份工具註冊 redo log consumer，之後 redo 空間被它卡住用完（8.0 系列；issue 的修正在 8.4.0）
+    side: ops
     effect: 寫入等 redo，changelog 寫這也擋住新連線；exporter 的連線同樣進不來，mysql_up 掉下來但看不出原因
     detected_by:
       signals: [db-up, throughput-drop]
@@ -1462,6 +1472,7 @@ failure_modes:
   - id: row-lock-held-by-open-transaction
     mechanism: row-lock
     trigger: 一個交易 UPDATE 後不 commit，其他 session 更新同一批列
+    side: sql
     effect: 等待者排隊；實驗 current_waits 是 8（等於連線數）、1205 錯誤 16 次、commit 速率降到 1.1/s
     detected_by:
       signals: [lock-waits, active-sessions, statement-errors]
@@ -1472,6 +1483,7 @@ failure_modes:
   - id: deadlock-by-lock-order
     mechanism: row-lock
     trigger: 兩個交易以相反順序更新同兩列
+    side: sql
     effect: 其中一個收到 1213 並 rollback，innodb_metrics 的 lock_deadlocks_total 增加。lab 的 deadlock 情境只在 MariaDB 證明過，MySQL 沒有對應的假設
     detected_by:
       signals: [deadlocks, statement-errors]
@@ -1480,6 +1492,7 @@ failure_modes:
   - id: deadlock-by-batch-upsert
     mechanism: row-lock
     trigger: 升到 5.7.26 以後，多個 session 並行批次 INSERT … ON DUPLICATE KEY UPDATE 或 REPLACE
+    side: sql
     effect: deadlock 比舊版多，開發者說屬預期的鎖行為；跨版本比較 deadlock 率時要注意
     detected_by:
       signals: [deadlocks, statement-errors]
@@ -1489,6 +1502,7 @@ failure_modes:
   - id: ddl-behind-open-transaction
     mechanism: metadata-lock
     trigger: 一個交易讀過某張表後不 commit，3 秒後對同一張表下 ALTER TABLE
+    side: sql
     effect: ALTER 等 MDL，後到的語句全部排在後面（實驗 9 個 session 在等、commit 速率 10–15 秒為 0、最長停頓 42 秒）；row lock 等待是 0
     detected_by:
       signals: [metadata-locks, long-transactions, throughput-drop]
@@ -1499,6 +1513,7 @@ failure_modes:
   - id: fk-alter-blocks-parent-reads
     mechanism: metadata-lock
     trigger: 對子表加 FK 的 ALTER，要父表的排他 MDL，而父表上有閒置的交易
+    side: sql
     effect: 父表的 SELECT 全部排在 ALTER 後面；持有者與受害者都不是 ALTER 的那張表
     detected_by:
       signals: [metadata-locks, long-transactions]
@@ -1519,6 +1534,7 @@ failure_modes:
   - id: parallel-applier-retries-without-key
     mechanism: replication-apply
     trigger: replica 上的表沒有主鍵或 unique key，開多執行緒 applier
+    side: sql
     effect: 平行 applier 因鎖衝突回滾重試，延遲比單執行緒大（開發者的說明；頁面沒有量測）
     detected_by:
       signals: [replication-lag, lock-waits]
@@ -1538,6 +1554,7 @@ failure_modes:
   - id: connection-storm
     mechanism: connections
     trigger: 150 條連線反覆「連線 → 全表掃描 → 斷線」30 秒（max_connections=100）
+    side: sql
     effect: 事後 connection_errors_total{error="max_connections"} +4,040、aborted_connects +298；吞吐 108 tx/s
     detected_by:
       signals: [connections, aborted-connects, throughput-drop]
@@ -1548,6 +1565,7 @@ failure_modes:
   - id: tmp-table-spill-to-disk
     mechanism: temp-tables
     trigger: 兩個 client 用 tmp_table_size=64K 反覆 GROUP BY
+    side: db
     effect: created_tmp_disk_tables 9.5/s（84% 的暫存表落到磁碟）；MySQL 的 TempTable 溢出也計入；吞吐不變
     detected_by:
       signals: [tmp-tables]
@@ -1558,6 +1576,7 @@ failure_modes:
   - id: temptable-aggregate-1114-before-8-0-27
     mechanism: temp-tables
     trigger: GROUP BY 的聚合暫存表更新既有群組列時，記憶體超過 temptable_max_ram（issue 回報 8.0.16–8.0.26）
+    side: ops
     effect: 回 1114 table is full，而磁碟與記憶體都還有空間（issue）；8.4.7 的 sql/iterators/composite_iterators.cc 有「搬到磁碟再重試」的處理，issue 說修正在 8.0.27（沒有另外核對 8.0.26 的原始碼）
     detected_by:
       signals: [statement-errors]
@@ -1569,6 +1588,7 @@ failure_modes:
   - id: temptable-mmap-spill-slow
     mechanism: temp-tables
     trigger: temptable_use_mmap 開著且超過 temptable_max_ram（8.0.19 頁面驗證；8.4.7 預設關）
+    side: db
     effect: 溢出寫到 mmap 檔，同一句查詢從 0.25 秒變 4 分鐘（issue）；8.4.7 預設不走這條，升級前後的 tmp-tables 讀法不同
     detected_by:
       signals: [tmp-tables, slow-queries]

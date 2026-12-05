@@ -43,7 +43,7 @@ python3 tools/validate.py              # 0 個錯誤；--refs 列出還沒有參
 python3 tools/build_pages.py
 python3 tools/check_docs_links.py         # nav、相對連結、錨點、[^key]；要先跑 build_pages.py
 python3 -m unittest discover -s tests
-python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G8 缺口計數與清單，不會失敗（G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目；G8 是要靠診斷才知道成因、卻沒有任何診斷方法涵蓋的失效模式，只算有 failure_modes 的卡）
+python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G10 缺口計數與清單，不會失敗（G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目；G8 是要靠診斷才知道成因、卻沒有任何診斷方法涵蓋的失效模式，只算有 failure_modes 的卡；G9 是沒有 if_not 也沒有 prevents 的用法；G10 是沒有任何用法 prevents 指到的失效模式，只算有 failure_modes 的卡，另印各 side 的小計）
 # 缺口只能減少：tests/test_trace.py 比對 catalog/trace-baseline.json，任何一項增加就失敗。
 # 先把缺口修掉；確認是刻意的才更新基準：python3 tools/check_trace.py --write-baseline（diff 一起 commit）
 promtool check rules rules/**/*.yml    # vmalert 的 vlogs 規則用 vmalert -dryRun
@@ -77,7 +77,7 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/docs squidfunk/mkdocs-material:9
 
 每張卡都回答：1 架構（會留下哪些痕跡）、2 正確使用（`usage`，只寫原始碼推理、本機小實驗或標明的官方文件）、3 正確觀測（訊號 `section: observe`）、4 不正確使用時的觀測（`section: misuse`，包含寫得不好的查詢：DB 的 SQL／命令、監控系統的 PromQL／MetricsQL／LogsQL 與 rule）、5 目前無法觀測的痕跡（`blind_spots`，方案 `options` 一行點到為止）。範圍只到 exporter／endpoint 實際輸出的那一層，不往下挖（例如主機只到 node_exporter、kube-state-metrics）。格式見 `docs/contributing.md#five-sections`。`catalog/map.yaml` 由 `tools/build_map.py`（`build_pages.py` 會呼叫）產生並 commit，記錄每張卡屬於哪個 plugin（`plugins.<name>.dir`、`skills`）、各段有哪些項目；上層 skill（selfcheck、rule-review）讀它把每個 target 分派給 `/alert-trust-<db>:<db>`，沒裝時只做通用的正確觀測檢查並提示安裝。`validate.py` 會檢查它是否過期，`tests/test_plugins.py` 檢查 plugin 目錄、版本與 symlink。
 
-機制與失效模式（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey 五張卡）：`mechanisms`、`failure_modes` 兩個選填欄位，格式與 T1–T3 檢查見 `docs/contributing.md#mechanisms`。「資料庫使用」篇章（`docs/usage/`）由這兩個欄位加上 `usage`、`bad_queries`、`blind_spots` 產生，頁面不加新的事實；分組靠三個選填欄位：`usage[].mechanism`（歸到哪個機制，判斷不了就不標）、`usage[].kind: monitoring`（為了監控要做的設定）、`mechanisms[].theme`（跨資料庫的導覽分組）。這個篇章不寫沒有依據的效能比較。從 issue 來的失效模式在釘到 commit 或 lab 重現前一律 `evidence: inferred`，issue 編號寫在 `sources`。
+機制與失效模式（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey 五張卡）：`mechanisms`、`failure_modes` 兩個選填欄位，格式與 T1–T3 檢查見 `docs/contributing.md#mechanisms`。「資料庫使用」篇章（`docs/usage/`）由這兩個欄位加上 `usage`、`bad_queries`、`blind_spots` 產生，頁面不加新的事實；分組靠三個選填欄位：`usage[].mechanism`（歸到哪個機制，判斷不了就不標）、`usage[].kind: monitoring`（為了監控要做的設定）、`mechanisms[].theme`（跨資料庫的導覽分組）。「沒做到會怎樣」與「怎麼優化」靠五個選填欄位：`usage[].if_not`（沒照做時會怎樣，共用那筆的參考）、`usage[].prevents`／`related`（連到失效模式）、`usage[].side`／`failure_modes[].side`（`db`、`sql`、`ops`，決定使用頁的「調資料庫」「調 SQL 與應用」兩個小表），格式與寫作規則見同一節。這個篇章不寫沒有依據的效能比較。從 issue 來的失效模式在釘到 commit 或 lab 重現前一律 `evidence: inferred`，issue 編號寫在 `sources`。
 
 實驗的假設（P2 試點）：實驗參考可以列 `hypotheses`，實測項目用 `tested_by: ["<實驗 ref>#<假設 id>"]` 指過去；E1（假設要 pass）、E2（版本要重疊）與 G7 見 `docs/contributing.md#hypotheses`。新寫的實測項目都要有 `tested_by`。
 

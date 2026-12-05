@@ -52,12 +52,13 @@ contracts: []
 
 usage:
   - id: node-mixin-selector
-    text: node-mixin 的預設 selector 是 `job="node"`，job 名稱不同時每一條規則都回空、不報錯；套用前改 selector，並另加 exporter 停掉的規則
+    text: node-mixin 的預設 selector 是 `job="node"`；套用前改 selector，並另加 exporter 停掉的規則
+    if_not: job 名稱不同時每一條規則都回空、不報錯
     evidence: code
     refs: [res-nm-selector]
   - id: cadvisor-labels
-    text: >-
-      獨立執行的 cAdvisor 沒有 `container` label，只有 id、name、image；`container!=""` 的容器規則在它上面回空，要改用 id 或 name 選
+    text: 獨立執行的 cAdvisor 沒有 `container` label，只有 id、name、image；容器規則要改用 id 或 name 選
+    if_not: '`container!=""` 的規則在它上面回空'
     evidence: tested
     refs: [exp-host-memlimit, res-cadv-labels]
   - id: cadvisor-process-metrics
@@ -77,8 +78,8 @@ usage:
     evidence: code
     refs: [res-nm-fs-readonly, res-ne-fs-readonly, res-ne-fs-deverr]
   - id: memory-limit-threshold
-    text: >-
-      Page cache 會把容器用量推到 limit，working set 在 0.9 附近上下；記憶體比值的門檻離 limit 太近會反覆 pending，要搭配 `for`
+    text: Page cache 會把容器用量推到 limit，working set 在 0.9 附近上下；記憶體比值的門檻要搭配 `for`
+    if_not: 門檻離 limit 太近會反覆 pending
     evidence: tested
     refs: [exp-host-memlimit, res-cadv-wss-calc]
 

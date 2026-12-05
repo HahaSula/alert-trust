@@ -57,30 +57,29 @@ contracts: [grafana-nodata-error, deadman-wait]
 
 usage:
   - id: nodata-error-state
-    text: >-
-      重要 rule 的 `no_data_state`、`exec_err_state` 設成 NoData／Error（契約 grafana-nodata-error）；設 OK 時資料消失或查詢失敗的下一次評估就送 resolved
+    text: 重要 rule 的 `no_data_state`、`exec_err_state` 設成 NoData／Error（契約 grafana-nodata-error）
+    if_not: 設 OK 時資料消失或查詢失敗的下一次評估就送 resolved
     evidence: tested
     refs: [exp-graf-modes, graf-nodata-ok, graf-err-ok]
   - id: provisioning-defaults
     text: >-
-      API 與 provisioning 沒寫時 `execErrState` 是 Alerting、`noDataState` 是 NoData；用 Terraform 或 provisioning 檔建立的 rule 要明確寫，
-      否則資料來源掛掉時 alert 繼續 firing、沒有 DatasourceError
+      API 與 provisioning 沒寫時 `execErrState` 是 Alerting、`noDataState` 是 NoData；用 Terraform 或 provisioning 檔建立的 rule 要明確寫
+    if_not: 否則資料來源掛掉時 alert 繼續 firing、沒有 DatasourceError
     evidence: code
     refs: [graf-api-defaults, graf-prov-err-default, graf-prov-nodata-default]
   - id: datasource-alert-route
-    text: DatasourceError／DatasourceNoData 要有通知路由；原 rule 名稱在 `rulename`，用 alertname 做 matcher 的路由收不到
+    text: DatasourceError／DatasourceNoData 要有通知路由
+    if_not: 原 rule 名稱在 `rulename`，用 alertname 做 matcher 的路由收不到
     evidence: tested
     refs: [exp-graf-modes, graf-ds-error-name]
   - id: external-alertmanager
-    text: >-
-      送外部 Alertmanager 要有 `handleGrafanaManagedAlerts: true` 的 Alertmanager 資料來源，而且 org 的 admin config 存在；
-      從沒設過 admin config 時不建立外部 sender，也沒有錯誤
+    text: '送外部 Alertmanager 要有 `handleGrafanaManagedAlerts: true` 的 Alertmanager 資料來源，而且 org 的 admin config 存在'
+    if_not: 從沒設過 admin config 時不建立外部 sender，也沒有錯誤
     evidence: tested
     refs: [exp-graf-admin, graf-router-choice]
   - id: evaluation-timeout
-    text: >-
-      `evaluation_timeout` 預設 30s、`max_attempts` 預設 3，一次 evaluation 最長約 95 秒。資料來源查詢要明顯短於 30s，
-      否則外部 Alertmanager 在重試期間先把 alert 標成 resolved，Grafana 仍顯示 Alerting
+    text: '`evaluation_timeout` 預設 30s、`max_attempts` 預設 3，一次 evaluation 最長約 95 秒。資料來源查詢要明顯短於 30s'
+    if_not: 否則外部 Alertmanager 在重試期間先把 alert 標成 resolved，Grafana 仍顯示 Alerting
     evidence: tested
     refs: [exp-graf-slow, graf-eval-timeout, graf-default-timeout, graf-default-attempts]
   - id: interval-vs-tick

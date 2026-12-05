@@ -36,11 +36,13 @@ usage:
     evidence: code
     refs: [bl-vmag-maxscrapesize]
   - id: disk-buffer-limit
-    text: "`-remoteWrite.maxDiskUsagePerURL` 預設 0（不限）；設了上限時滿了丟最舊的資料，大小依可容忍的中斷時間估算"
+    text: '`-remoteWrite.maxDiskUsagePerURL` 預設 0（不限）；大小依可容忍的中斷時間估算'
+    if_not: 設了上限時滿了丟最舊的資料
     evidence: code
     refs: [vmag-maxdisk]
   - id: keep-disk-queue
-    text: 不要開 `-remoteWrite.disableOnDiskQueue`；開了之後遠端跟不上時資料直接消失，事後也不會回補
+    text: 不要開 `-remoteWrite.disableOnDiskQueue`
+    if_not: 開了之後遠端跟不上時資料直接消失，事後也不會回補
     evidence: code
     refs: [vmag-nodisk]
   - id: remote-write-queues
