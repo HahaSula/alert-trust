@@ -94,6 +94,34 @@
 
 還沒有 `tested_by` 的實測項目由 `check_trace.py` 計成 G7，進基準檔，只能減少。假設只寫 lab 結果檔裡實際有的數字；另一個版本的結果不同時寫在 `limits`，不要併進同一個假設。
 
+## 元件地圖 {#component-map}
+
+元件卡可以加選填的最上層欄位 `map`，在卡片的架構頁畫出「元件裡有哪幾段、每段有哪些訊號、段與段之間的線、已知的案例經過哪幾段」。圖是 `tools/component_map.py` 產生的 inline SVG，節點是一般連結，不用 JavaScript。目前只有 Prometheus 卡有（[架構頁 #map](architecture/prometheus.md#map)）。
+
+| 欄位 | 內容 |
+|---|---|
+| `map.rows: [{id, title, parts}]` | 由上到下的列；`parts` 是這一列由左到右的 part id。每個 part 恰好出現在一列 |
+| `map.parts: [{id, name, anchor?}]` | 一段。`anchor` 是卡片 `architecture` 頁的錨點（`{#anchor}`），節點連到那一段；沒有對應段落就不寫，節點連到 parts 表那一列（`#part-<id>`）。id 不能是 `external` |
+| `map.flows: [{from, to, to_name?, text, evidence, refs?}]` | 一條線。行程外的終點寫 `to: external` 加 `to_name`（例如 Alertmanager），畫成不能點、虛線框的方框，不算 part |
+| `map.cases: [{id, title, report, steps, outcome?, signals?}]` | 一個已知案例。`report` 是 `docs/` 底下的頁面；`steps: [{part, text, evidence, refs?, also?}]` 依先後順序；`outcome: {text, evidence, refs?, title?, also?}` 是結果，`title` 是顯示在前面的標題（預設「結果」）；`signals` 是這張卡的訊號 id |
+| `signals[].part`、`silent_failures[].part`、`blind_spots[].part` | 這一筆屬於哪一段。卡片有 `map` 時每個訊號都要有 `part` |
+
+**箭頭的意思**：A → B 是 A 的資料或工作交給 B，或 A 卡住、出問題時 B 會受影響；是哪一種寫在 `text` 裡。
+
+**畫線的規則**：只畫既有頁面已經有、帶註腳的說法。`text` 取自那一句（可以縮短，不能加新的事實），`refs` 用那一句原本的註腳 id，`evidence` 用那一句的等級。找不到帶註腳的句子支持時寫 `evidence: inferred`、不帶 `refs`，圖上畫虛線。不要為了補線去找新的來源；需要新的依據時，先把它寫進頁面（附參考），再畫線。
+
+**案例的規則**：每一步取自 `report` 頁的句子與它的註腳，數字逐字照抄。一句裡混了不同證據等級時拆開：主句放觀察到的現象，選填的 `also: [{text, evidence, refs?}]`（步驟與 `outcome` 都可以用，檢查規則和步驟相同）放機制或推算，各自顯示證據標籤與註腳；不要用一個等級蓋過整句。
+
+**頁面上的標記**（獨立一行，只能放在卡片的 `architecture` 頁）：
+
+| 標記 | 換成 |
+|---|---|
+| `<!-- component-map: <卡片 id> -->` | 地圖與「線的依據」表（`#map-flows`）：每條線的說明、證據等級與註腳 |
+| `<!-- component-map-parts: <卡片 id> -->` | 「每一段有什麼」表（`#map-parts`）：每段的訊號（連到元件頁）、靜默失效、盲區、出現在哪個案例；每列有 `#part-<id>` |
+| `<!-- component-map-cases: <卡片 id> -->` | 每個案例一節（`#case-<id>`）：標上步驟編號的圖、步驟、結果、看哪些訊號、完整內容的連結 |
+
+`hooks/refs.py` 在其他處理之前替換標記，所以表裡的 `[^key]` 會變成註腳。`tools/validate.py` 檢查欄位（`tools/catalog.py` 的 `check_component_map`）與標記；`tools/check_docs_links.py` 把標記產生的錨點算進頁面。`catalog/map.yaml` 的 `cards.<id>.map` 是同一份資料的文字版（parts 的訊號與筆數、flows 的起訖與證據、cases 的步驟順序與訊號），給 skill 與 AI 讀，不用讀圖。`map` 裡的項目重述既有頁面的句子，不計入 G7。檢查版面：`python3 tools/component_map.py <卡片 id> [--case <案例 id>]` 印出 SVG。
+
 ## 新增一個監控元件或 target
 
 1. 在 `catalog/components/`（監控元件）或 `catalog/targets/`（exporter 加上它背後的服務）新增 `<id>.yaml`，格式照 `catalog/components/prometheus.yaml`。必填：`id`、`name`、`kind`、`family`、`status`、`stages`、`role`、`signals`。

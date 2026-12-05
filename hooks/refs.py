@@ -1,5 +1,8 @@
 """MkDocs hook: turn [^key] markers into footnotes using catalog/refs.yaml and catalog/refs-code.yaml.
 
+Also: `name` links to the glossary, `<!-- figure: name -->` inline SVG, `<!-- map: plugins -->` and the
+component-map markers (`<!-- component-map: id -->`, `-parts`, `-cases`; tools/component_map.py).
+
 Pages only write the marker; the full citation (pinned source line or experiment result) is appended here,
 so every page cites sources the same way and links are maintained in one place.
 """
@@ -124,9 +127,36 @@ def map_plugins_table(markdown: str, src_uri: str) -> str:
     return MAP_PLUGINS.sub(lambda _: "\n".join(rows), markdown)
 
 
+# ---------- component maps from the `map` field of a card ----------
+CM_MARKER = re.compile(r"^<!-- component-map(?:-parts|-cases)?: [a-z0-9_]+ -->$", re.M)
+
+
+def component_maps(markdown: str, src_uri: str) -> str:
+    """Replace the component-map markers (tools/component_map.py). The module and the cards are loaded fresh each
+    time a page has a marker, so `mkdocs serve` picks up changes to the catalog and the generator."""
+    if not CM_MARKER.search(markdown):
+        return markdown
+    import importlib.util
+    import sys
+    tools = os.path.join(ROOT, "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    mods = {}
+    for name in ("catalog", "component_map"):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(tools, name + ".py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+        mods[name] = mod
+    cards = {c["id"]: c for c in mods["catalog"].load_components(ROOT)}
+    return mods["component_map"].expand(markdown, src_uri, cards, ROOT)
+
+
 _terms_hook = on_page_markdown
 
 
 def on_page_markdown(markdown, page, config, files):  # noqa: F811 - adds figures before the other hooks
+    # component maps first: their tables carry [^key] footnotes and `name` links, which the hooks below fill in
+    markdown = component_maps(markdown, page.file.src_uri)
     markdown = map_plugins_table(inline_figures(markdown), page.file.src_uri)
     return _terms_hook(markdown, page, config, files)

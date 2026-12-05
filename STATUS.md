@@ -52,6 +52,7 @@
 | CLI 與 rule-review 讀 Kubernetes 的 rule 物件（A1）：PrometheusRule、VMRule、`List`、多文件 YAML（helm render）、ConfigMap；共用讀檔函式 `tools/rulefile.py`，略過的物件與 0 個 group 都會警告；盤點記每條 rule 的物件與 label、依 rule 物件的 kind 判斷 ruler；`--write-fitted` 保留物件外層；欄位名稱與 operator 產生的 ConfigMap、scrape 設定取得方式釘在 prometheus-operator v0.95.2、VictoriaMetrics operator v0.76.0 | `tools/rulefile.py`、`docs/tools/rule-review.md#k8s-objects`、`plugins/core/skills/rule-review/` |
 | 報告「Prometheus Retention 阻塞分析」：WAL 半筆寫入到 retention 停住的連鎖、啟動時 WAL 修復 log 的讀法、要查的 log、判斷表沒有列的三種情況、處置、上游狀態（2026-12-05 查）；原始碼參考 `p3-rb-*`、`p251-rb-*`（釘 v3.13.5、v2.51.2，上游狀態另釘 v3.13.6、v3.16.0、v3.17.0-rc.0）；實測句只引公開 lab 結果 | `docs/reports/retention-blocking.md`、`catalog/refs.d/retention-report.yaml` |
 | 「正確使用」的沒做到會怎樣與「怎麼優化」：卡片新增選填欄位 `usage[].if_not`、`prevents`、`related`、`side` 與 `failure_modes[].side`（檢查在 `tools/catalog.py`）；缺口 G9（用法沒有 `if_not` 也沒有 `prevents`）、G10（沒有用法 `prevents` 指到的失效模式，依 `side` 小計）；資料庫使用頁每個機制改成「機制 → 會怎麼壞、怎麼觀察 → 怎麼優化、優化後看什麼」，最後一段分成「調資料庫」「調 SQL 與應用」兩個小表，沒寫怎麼調的失效模式列成「還沒有寫怎麼調」；「寫得不好的查詢」改名「SQL 與應用：從訊號找到語句」（錨點不變）；元件頁「正確使用」多一欄「沒做到會怎樣」 | `tools/`、`catalog/`、`docs/contributing.md#mechanisms` |
+| 元件地圖第一張（Prometheus 行程內部）：卡片新增選填欄位 `map`（rows、parts、flows、cases）與訊號／silent_failures／blind_spots 的 `part`（檢查在 `tools/catalog.py`）；`tools/component_map.py` 產生 inline SVG（節點是連結，不用 JavaScript），架構頁新增「地圖」（`#map`，含線的依據與每一段的表）與「案例」（`#cases`，WAL 半筆紀錄與 compaction 用完空間兩條路徑，取自 retention 報告第 1 章）；15 條線中 13 條有帶註腳的句子支持，服務發現 → Scrape loop、Head → 查詢引擎是推論（虛線）；第三列「橫跨各段」放行程、磁碟與跨段的檢查（Watchdog、canary、根因）；案例一步裡混了實測與讀碼時用 `also` 拆開；`catalog/map.yaml` 加 `cards.prometheus.map`；連結檢查認得標記產生的錨點 | `catalog/components/prometheus.yaml`、`tools/component_map.py`、`hooks/refs.py`、`docs/architecture/prometheus.md#map`、`docs/contributing.md#component-map` |
 
 ## 進行中
 
@@ -258,6 +259,7 @@ Review 找到、還沒解決的問題：
 28. **A2：rule 物件有沒有被 operator 選到**：Prometheus／VMAlert 物件的 rule selector 與 namespace selector 對 rule 物件的 label（A1 只記下 `sources.objects` 的 label）。沒被選到的 rule 不會載入，是 Kubernetes 上特有的情況；先把 selector 的語意釘到 operator 原始碼再做。AlertmanagerConfig、VMAlertmanagerConfig 也還沒讀。
 29. **補「怎麼調」**：G10 的失效模式（調查 → 整理 → 查核 → lab），每筆附釘版本的參考或實驗，只收對得到失效模式、調完有訊號回頭看的做法。
 30. **使用頁的版本標籤**：頁首「依據的版本」連到 `targets/versions/<db>.md`；`failure_modes`、`usage`、`diagnostics` 的 `versions` 顯示成標籤；句子裡的版本只在那一筆的參考支持時改成 `versions` 欄位。
+31. **其他元件與資料庫的元件地圖、系統層的地圖**：Prometheus 之外的元件卡與資料庫卡加 `map`，以及跨元件（整條 alert 鏈）的地圖。
 
 ## 已做的決定
 

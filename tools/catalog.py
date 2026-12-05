@@ -469,6 +469,191 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
     return errors
 
 
+# Optional card field `map` (component map; docs/contributing.md#component-map, drawn by tools/component_map.py):
+#   map:
+#     rows:  [{id, title, parts: [part id, ...]}]        top to bottom; parts left to right; every part in exactly one row
+#     parts: [{id, name, anchor?}]                        anchor: a `{#anchor}` on the card's `architecture` page
+#     flows: [{from, to, to_name?, text, evidence, refs?}]
+#         one line between two parts. `to: external` with `to_name` is an end outside the component (drawn as a box
+#         that is not a link and is not a part). text must be a sentence an existing page already has (shortened is
+#         fine), refs the footnote ids that sentence carries; no supporting sentence with a footnote: evidence
+#         inferred, no refs (drawn dashed).
+#     cases: [{id, title, report, steps: [{part, text, evidence, refs?}], outcome?: {text, evidence, refs?, title?},
+#              signals?: [signal id, ...]}]
+#         a known case: the parts it passes in order, each step taken from the `report` page (under docs/) with that
+#         sentence's footnotes; outcome.title is the label shown before the outcome (default 結果).
+#         steps[].also / outcome.also (optional): [{text, evidence, refs?}] when one sentence mixes evidence levels:
+#         the main text keeps what was observed, `also` holds the mechanism or the estimate, each with its own level.
+#   An arrow A → B means: A hands its data or work to B, or B is affected when A stalls or fails; the text says which.
+#   signals[].part, silent_failures[].part, blind_spots[].part: the part the item belongs to. With `map`, every signal
+#   needs one. Evidence follows EVIDENCE; only inferred may go without refs.
+MAP_KEYS = {"rows", "parts", "flows", "cases"}
+MAP_ROW_KEYS = {"id", "title", "parts"}
+MAP_PART_KEYS = {"id", "name", "anchor"}
+MAP_FLOW_KEYS = {"from", "to", "to_name", "text", "evidence", "refs"}
+MAP_CASE_KEYS = {"id", "title", "report", "steps", "outcome", "signals"}
+MAP_STEP_KEYS = {"part", "text", "evidence", "refs", "also"}
+MAP_ALSO_KEYS = {"text", "evidence", "refs"}
+MAP_OUTCOME_KEYS = {"text", "evidence", "refs", "title", "also"}
+MAP_EXTERNAL = "external"
+
+
+def _unknown(x: dict, allowed: set, at: str) -> list[str]:
+    return [f"{at} 不認得 {k!r}（只有 {'、'.join(sorted(allowed))}）" for k in x if k not in allowed]
+
+
+def _text(x: dict, k: str, at: str, errors: list[str]) -> None:
+    if not isinstance(x.get(k), str) or not x[k].strip():
+        errors.append(f"{at} 缺少 {k}")
+
+
+def _page_anchors(path: str) -> set[str]:
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return set()
+    return set(re.findall(r"\{[^}\n]*#([A-Za-z0-9_:.-]+)[^}\n]*\}", text)) | set(re.findall(r'\bid="([^"]+)"', text))
+
+
+def _check_also(x: dict, at: str, all_refs: dict, errors: list[str]) -> None:
+    if "also" not in x:
+        return
+    also = x["also"]
+    if not isinstance(also, list) or not also or not all(isinstance(a, dict) for a in also):
+        errors.append(f"{at} also 要是非空清單，每筆 {{text, evidence, refs}}")
+        return
+    for k, a in enumerate(also):
+        aat = f"{at}.also[{k}]"
+        errors += _unknown(a, MAP_ALSO_KEYS, aat)
+        _text(a, "text", aat, errors)
+        _evidence_refs(a, aat, all_refs, errors)
+
+
+def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[str]:
+    """Shape of `map` and of the `part` fields (see the notes above)."""
+    where = card.get("_path", card.get("id", "?"))
+    errors: list[str] = []
+    m = card.get("map")
+    tagged = [(f, i, x) for f in ("signals", "silent_failures", "blind_spots")
+              for i, x in enumerate(card.get(f) or []) if isinstance(x, dict) and "part" in x]
+    if m is None:
+        errors += [f"{where}: {f}[{x.get('id', i)}] 有 part，但卡片沒有 map" for f, i, x in tagged]
+        return errors
+    if not isinstance(m, dict):
+        return [f"{where}: map 要是對應表（rows、parts、flows、cases）"]
+    at = f"{where}: map"
+    errors += _unknown(m, MAP_KEYS, at)
+    for k in ("rows", "parts"):
+        if not isinstance(m.get(k), list) or not m[k]:
+            errors.append(f"{at}.{k} 要是非空清單")
+    for k in ("flows", "cases"):
+        if k in m and not isinstance(m[k], list):
+            errors.append(f"{at}.{k} 要是清單")
+    plist = [p for p in m.get("parts") or [] if isinstance(p, dict)] if isinstance(m.get("parts"), list) else []
+    rows = [r for r in m.get("rows") or [] if isinstance(r, dict)] if isinstance(m.get("rows"), list) else []
+    flows = [f for f in m.get("flows") or [] if isinstance(f, dict)] if isinstance(m.get("flows"), list) else []
+    cases = [c for c in m.get("cases") or [] if isinstance(c, dict)] if isinstance(m.get("cases"), list) else []
+    part_ids = _ids(plist, f"{at}.parts", errors)
+    if MAP_EXTERNAL in part_ids:
+        errors.append(f"{at}.parts 的 id 不能是 {MAP_EXTERNAL}（保留給行程外的終點）")
+    _ids(rows, f"{at}.rows", errors)
+    _ids(cases, f"{at}.cases", errors)
+    arch = (card.get("architecture") or "").partition("#")[0]
+    anchors = _page_anchors(os.path.join(root, "docs", arch)) if arch else set()
+    for i, p in enumerate(plist):
+        pat = f"{at}.parts[{p.get('id', i)}]"
+        errors += _unknown(p, MAP_PART_KEYS, pat)
+        _text(p, "name", pat, errors)
+        if "anchor" in p:
+            if not arch:
+                errors.append(f"{pat} 有 anchor，但卡片沒有 architecture 頁")
+            elif not isinstance(p["anchor"], str) or p["anchor"] not in anchors:
+                errors.append(f"{pat} anchor {p['anchor']!r} 不在 docs/{arch}（要有 {{#{p['anchor']}}}）")
+    seen_in_row: dict[str, int] = {}
+    for i, r in enumerate(rows):
+        rat = f"{at}.rows[{r.get('id', i)}]"
+        errors += _unknown(r, MAP_ROW_KEYS, rat)
+        _text(r, "title", rat, errors)
+        rp = r.get("parts")
+        if not isinstance(rp, list) or not rp:
+            errors.append(f"{rat} parts 要是非空的 part id 清單")
+            continue
+        for pid in rp:
+            if pid not in part_ids:
+                errors.append(f"{rat} parts 的 {pid!r} 不是 map.parts 的 id")
+            seen_in_row[pid] = seen_in_row.get(pid, 0) + 1
+    for pid in sorted(part_ids):
+        if seen_in_row.get(pid, 0) != 1:
+            errors.append(f"{at}: part {pid!r} 要剛好出現在一列（目前 {seen_in_row.get(pid, 0)} 次）")
+    pairs = set()
+    for i, f in enumerate(flows):
+        fat = f"{at}.flows[{i}]"
+        errors += _unknown(f, MAP_FLOW_KEYS, fat)
+        if f.get("from") not in part_ids:
+            errors.append(f"{fat} from {f.get('from')!r} 不是 map.parts 的 id")
+        if f.get("to") == MAP_EXTERNAL:
+            _text(f, "to_name", fat, errors)
+        else:
+            if f.get("to") not in part_ids:
+                errors.append(f"{fat} to {f.get('to')!r} 不是 map.parts 的 id，也不是 {MAP_EXTERNAL}")
+            if "to_name" in f:
+                errors.append(f"{fat} to_name 只用在 to: {MAP_EXTERNAL}")
+        if f.get("from") == f.get("to"):
+            errors.append(f"{fat} from 和 to 相同")
+        key = (f.get("from"), f.get("to"), f.get("to_name"))
+        if key in pairs:
+            errors.append(f"{fat} 同一條線重複（{f.get('from')} → {f.get('to_name') or f.get('to')}）")
+        pairs.add(key)
+        _text(f, "text", fat, errors)
+        _evidence_refs(f, fat, all_refs, errors)
+    sig_ids = {s.get("id") for s in card.get("signals") or [] if isinstance(s, dict)}
+    for i, c in enumerate(cases):
+        cat = f"{at}.cases[{c.get('id', i)}]"
+        errors += _unknown(c, MAP_CASE_KEYS, cat)
+        _text(c, "title", cat, errors)
+        rep = c.get("report")
+        if not isinstance(rep, str) or not rep.endswith(".md") or not os.path.exists(os.path.join(root, "docs", rep)):
+            errors.append(f"{cat} report {rep!r} 不是 docs/ 底下存在的頁面")
+        steps = c.get("steps")
+        if not isinstance(steps, list) or not steps:
+            errors.append(f"{cat} steps 要是非空清單")
+            steps = []
+        for n, st in enumerate(steps, 1):
+            sat = f"{cat}.steps[{n}]"
+            if not isinstance(st, dict):
+                errors.append(f"{sat} 要是對應表")
+                continue
+            errors += _unknown(st, MAP_STEP_KEYS, sat)
+            if st.get("part") not in part_ids:
+                errors.append(f"{sat} part {st.get('part')!r} 不是 map.parts 的 id")
+            _text(st, "text", sat, errors)
+            _evidence_refs(st, sat, all_refs, errors)
+            _check_also(st, sat, all_refs, errors)
+        if "outcome" in c:
+            oc = c["outcome"]
+            if not isinstance(oc, dict):
+                errors.append(f"{cat}.outcome 要是對應表")
+            else:
+                errors += _unknown(oc, MAP_OUTCOME_KEYS, f"{cat}.outcome")
+                _text(oc, "text", f"{cat}.outcome", errors)
+                if "title" in oc:
+                    _text(oc, "title", f"{cat}.outcome", errors)
+                _evidence_refs(oc, f"{cat}.outcome", all_refs, errors)
+                _check_also(oc, f"{cat}.outcome", all_refs, errors)
+        sigs = c.get("signals")
+        if sigs is not None:
+            if not isinstance(sigs, list) or not all(isinstance(s, str) for s in sigs):
+                errors.append(f"{cat} signals 要是訊號 id 清單")
+            else:
+                errors += [f"{cat} signals 的 {s!r} 不在這張卡" for s in sigs if s not in sig_ids]
+    for f, i, x in tagged:
+        if x["part"] not in part_ids:
+            errors.append(f"{where}: {f}[{x.get('id', i)}] part {x['part']!r} 不是 map.parts 的 id")
+    errors += [f"{where}#{s.get('id')}: 卡片有 map，每個訊號都要有 part"
+               for s in card.get("signals") or [] if isinstance(s, dict) and "part" not in s]
+    return errors
+
+
 # P2 harness (piloted on the MariaDB card and its two labs).
 # Optional field on an experiment ref (catalog/refs.yaml, refs.d/*.yaml):
 #   hypotheses: [{id, claim, versions, method, expect: {appear?, disappear?}, result, limits?}]
@@ -525,7 +710,9 @@ def check_hypotheses(all_refs: dict) -> list[str]:
 
 
 def evidence_items(card: dict):
-    """(where, item) for every dict inside a card that carries `evidence` (signals, usage, failure_modes ...)."""
+    """(where, item) for every dict inside a card that carries `evidence` (signals, usage, failure_modes ...).
+    `map` is left out: its flows and case steps restate sentences of existing pages and carry those sentences'
+    footnotes, so they are not separate tested items (no tested_by, not counted by G7)."""
     def walk(obj, where: str):
         if isinstance(obj, dict):
             if "evidence" in obj:
@@ -536,7 +723,7 @@ def evidence_items(card: dict):
         elif isinstance(obj, list):
             for i, x in enumerate(obj):
                 yield from walk(x, f"{where}[{x['id']}]" if isinstance(x, dict) and x.get("id") else f"{where}[{i}]")
-    yield from walk({k: v for k, v in card.items() if k != "evidence"}, card.get("_path", card.get("id", "?")))
+    yield from walk({k: v for k, v in card.items() if k not in ("evidence", "map")}, card.get("_path", card.get("id", "?")))
 
 
 def check_tested_by(card: dict, all_refs: dict) -> list[str]:

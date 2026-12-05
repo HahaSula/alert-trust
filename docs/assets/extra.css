@@ -146,3 +146,24 @@
 
 /* ids used as link text inside tables (signal ids, usage ids) stay on one line */
 .md-typeset table:not([class]) a > code { white-space: nowrap; }
+
+/* 元件地圖（tools/component_map.py 產生的 inline SVG）：節點是連結，案例經過的段落用強調色 */
+.at-fig .cm-band { fill: var(--at-mute-bg); stroke: none; }
+.at-fig .cm-row { font: 700 13px var(--f-body); fill: var(--f-muted); }
+.at-fig .cm-node { fill: var(--f-bg); stroke: var(--f-fg); stroke-width: 1.2; }
+.at-fig .cm-node-step { fill: var(--at-accent-bg); stroke: var(--at-accent); stroke-width: 2; }
+.at-fig .cm-node-ext { fill: none; stroke: var(--f-muted); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.at-fig .cm-name { font: 700 14.5px var(--f-body); fill: var(--f-fg); }
+.at-fig .cm-count { font: 400 12px var(--f-body); fill: var(--f-muted); }
+.at-fig .cm-ext .cm-name, .at-fig .cm-ext .cm-count { fill: var(--f-muted); }
+.at-fig .cm-ln { stroke: var(--f-muted); stroke-width: 1.4; fill: none; }
+.at-fig .cm-ln-inferred { stroke-dasharray: 5 4; }
+.at-fig .cm-ah { fill: var(--f-muted); }
+.at-fig .cm-edge:hover .cm-ln { stroke: var(--f-fg); stroke-width: 2.2; }
+.at-fig .cm-badge { fill: var(--at-accent); }
+.at-fig .cm-badge-t { font: 700 12px var(--f-mono); fill: var(--f-bg); }
+.at-fig .cm-legend { font: 400 12px var(--f-body); fill: var(--f-muted); }
+.at-fig a.cm-link { cursor: pointer; }
+.at-fig a.cm-link:hover .cm-node { stroke-width: 2.4; }
+.at-fig a.cm-link:focus-visible { outline: none; }
+.at-fig a.cm-link:focus-visible .cm-node { stroke: var(--at-accent); stroke-width: 3; }

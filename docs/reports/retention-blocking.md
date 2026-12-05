@@ -11,6 +11,8 @@
 
 ## 1. 連鎖過程
 
+這一章的連鎖與下面的兩條路徑在 Prometheus 內部經過哪幾段、先後順序，畫在[架構頁的案例](../architecture/prometheus.md#cases)。
+
 1. **寫入中途失敗。**一筆紀錄跨頁時 flush 失敗，已進 buffer 的部分留下、其餘被丟棄；原始碼的 TODO 註明這個缺陷。讀取時，紀錄序列不合會回傳 `unexpected full record` 或 `unexpected first record`；`Reader` 的讀取迴圈呼叫這個檢查[^p3-rb-reader-validate][^p251-rb-reader-validate]。
     - 機制：<span class="at-chip at-ev-code">讀碼</span>[^p3-rb-wal-todo][^p251-rb-wal-todo][^p3-rb-unexpected-full][^p3-rb-unexpected-first]
     - 磁碟寫滿再重啟：2.51.2、3.13.5 的 log 各計到 3 行 `unexpected full record`<span class="at-chip at-ev-tested">實測</span>[^exp-prom-disk-logs]。`EVIDENCE.md` 寫 2.55.1、3.15.1 印的是 `unexpected first record`，只有文字，沒有計數[^exp-prom-storage]

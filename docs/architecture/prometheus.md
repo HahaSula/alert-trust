@@ -11,6 +11,14 @@ Prometheus 大部分工作是並行的，但每條路徑上都有單序的環節
 **圖**　Prometheus 單一行程內的資料流。資料從 scrape 進入，rule 讀取後把結果寫回同一條路徑，firing 的 alert 再經 notifier 送出。紅框是實驗中最常讓 rule 失準、又不會報錯的兩個單序環節；綠色虛線是不依賴受測行程的外部觀察路徑。編號對應下方各段：1 scrape、2 WAL、3 rule group、4 查詢引擎、5 alert 狀態、6 notifier、7 TSDB 維護、8 Head。[^p-scrape-run][^p-wal-log][^p-group-eval][^p-engine-queue][^p-notifier-wait][^p-db-run][^exp-prom-silent][^exp-prom-cpu]
 {: .at-caption }
 
+## 地圖：每一段有哪些訊號 {#map}
+
+上一張圖畫資料怎麼流，這張圖把同樣的段落排成三列，每個方框寫這一段有幾個訊號、靜默失效與盲區。點方框跳到下面那一段；沒有獨立段落的（行程與設定、磁碟、跨段的檢查）跳到圖下的表。箭頭 A → B 的意思是：A 的資料或工作交給 B，或 A 卡住、出問題時 B 會受影響；是哪一種寫在「線的依據」的說明裡。實線是頁面上有帶註腳的句子支持的線；虛線是推論，沒有句子支持。
+
+<!-- component-map: prometheus -->
+
+<!-- component-map-parts: prometheus -->
+
 ## 服務發現 {#service-discovery}
 
 每個 provider 一條 goroutine，彼此並行，最快 5 秒同步一次 target 清單。卡住時 target 清單更新變慢。
@@ -145,6 +153,12 @@ Time retention 以**最新 block 的 MaxTime** 為基準，不是牆上時間[^p
 - 磁碟剩餘空間不在 Prometheus 自己的 metric 裡，要靠 node_exporter 或 kubelet（`disk-free` 訊號）。
 
 判斷表沒有列的情況（只設 `retention.size`、block 範圍造成的晚刪、`meta.json` 讀不到），以及啟動時 WAL 修復 log 的讀法，見[Prometheus Retention 阻塞分析](../reports/retention-blocking.md)。
+
+## 案例：在圖上看它經過哪幾段 {#cases}
+
+下面兩個案例取自[Prometheus Retention 阻塞分析](../reports/retention-blocking.md)第 1 章（第二個案例的恢復取自第 5 章），圖上的編號是先後順序，每一步的依據列在圖下。
+
+<!-- component-map-cases: prometheus -->
 
 ## 升級會改變這些嗎
 

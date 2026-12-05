@@ -9,6 +9,8 @@ Checks: required fields and enums, unique ids, every source/contract/rule refere
 every alerting rule has a runbook_url that points at an existing signal, every contract has an
 anchor in docs/contracts.md, every `evidence: tested` item cites a ref of kind experiment (E1), catalog/map.yaml is current and every card has a plugin (build_map.py), the optional `versions` field on signals ({min, max, note, refs}; min inclusive,
 max exclusive; refs must exist) and the rule annotation `alert_trust_min_version` (a version string).
+The optional component map (`map`, `part`; tools/catalog.py check_component_map) and the component-map markers in
+docs (the card has `map`, the marker sits on its architecture page).
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_map as M  # noqa: E402
 import catalog as C  # noqa: E402
+import component_map as CM  # noqa: E402
 
 
 def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
@@ -71,7 +74,9 @@ def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
             if not os.path.exists(path):
                 errors.append(f"{where}: architecture 頁 {page} 不存在")
             elif anchor and ("{#" + anchor + "}") not in open(path, encoding="utf-8").read() \
-                    and f'id="{anchor}"' not in open(path, encoding="utf-8").read():
+                    and f'id="{anchor}"' not in open(path, encoding="utf-8").read() \
+                    and anchor not in CM.marker_anchors(open(path, encoding="utf-8").read(),
+                                                        {c.get("id"): c for c in components}):
                 errors.append(f"{where}: architecture 頁 {page} 沒有錨點 #{anchor}")
         if card.get("kind") not in C.KINDS:
             errors.append(f"{where}: kind {card.get('kind')!r} 無效")
@@ -88,6 +93,7 @@ def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
 
         fs_errors, fs_missing = C.check_five_sections(card, all_refs)
         errors += C.check_mechanisms(card, all_refs)
+        errors += C.check_component_map(card, all_refs, root)
         errors += C.check_tested_by(card, all_refs)
         errors += fs_errors
         no_section += fs_missing
@@ -183,6 +189,7 @@ def check_refs(components: list[dict], contracts: dict, root: str) -> tuple[list
         if r.get("kind") == "experiment" and not r.get("url") and r.get("visibility") != "private":
             errors.append(f"refs: {key} 沒有 url，也沒有標 visibility: private")
     docs = os.path.join(root, "docs")
+    cards = {c.get("id"): c for c in components}
     for dirpath, _, names in os.walk(docs):
         if os.path.relpath(dirpath, docs).startswith("components"):
             continue  # generated from the catalog, checked below
@@ -193,6 +200,9 @@ def check_refs(components: list[dict], contracts: dict, root: str) -> tuple[list
                 for fig in re.findall(r"^<!-- figure: ([a-z0-9-]+) -->$", text, re.M):
                     if not os.path.exists(os.path.join(docs, "assets", "figures", fig + ".svg")):
                         errors.append(f"{os.path.relpath(path, root)}: 圖 {fig} 不存在")
+                # component-map markers: the card has `map` and the page is its architecture page
+                errors += [f"{os.path.relpath(path, root)}: {e}" for e in
+                           CM.marker_problems(os.path.relpath(path, docs).replace(os.sep, "/"), text, cards)]
                 for m in DOC_MARK.finditer(text):
                     if m.group(1) not in refs and f"[^{m.group(1)}]:" not in text:
                         errors.append(f"{os.path.relpath(path, root)}: 參考 [^{m.group(1)}] 不存在")

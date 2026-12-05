@@ -17,7 +17,7 @@ alert-trust 回答兩個問題：
 |---|---|---|
 | `catalog/components/*.yaml` | 監控元件卡：prometheus、alertmanager、vmalert、vmagent、victoriametrics、victorialogs、observer | 手寫 |
 | `catalog/targets/*.yaml` | Target 卡：mysql、mariadb、postgres_exporter 等（MySQL 與 MariaDB 各一張，共用 mysqld_exporter） | 手寫 |
-| `catalog/map.yaml` | 五段與 plugin 的索引（給 skill 讀） | **產生**：`tools/build_map.py`，要 commit |
+| `catalog/map.yaml` | 五段與 plugin 的索引（給 skill 讀）；有 `map` 的卡另有 `cards.<id>.map`（元件地圖的文字版） | **產生**：`tools/build_map.py`，要 commit |
 | `catalog/target-pattern.yaml` | 每張 target 卡必須回答的標準問題（validate 強制） | 手寫 |
 | `catalog/contracts.yaml` | 信任契約；每個 id 在 `docs/contracts.md` 要有 `{#id}` 錨點 | 手寫 |
 | `catalog/terms.yaml` | 名詞表：每個設定與 metric 的設定位置、預設值、觀察方式；頁面中反引號名稱自動連結到這裡 | 手寫 |
@@ -26,7 +26,7 @@ alert-trust 回答兩個問題：
 | `catalog/refs.yaml`、`refs.d/*.yaml` | 實驗參考，也可放手動核對過的原始碼參考 | 手寫 |
 | `rules/<component>/*.yml`、`rules/targets/*.yml` | 規則範本；每條都有 `labels.tier` 與 `annotations.runbook_url` | 手寫 |
 | `tools/` | `validate.py`、`build_pages.py`、`check_coverage.py`、`review.py`（一鍵入口）、`inventory.py`、`check_metric_sources.py`、`fit_contracts.py`、`proposal_check.py`（提案檔的佔位值與新 rule 測試）、`rules_to_snapshot.py`、`collect.py`、`check_metrics.py`、`gen_code_refs.py`、`check_docs_links.py`（網站的連結與註腳）、`catalog.py`（loader）、`rulefile.py`（讀使用者給的 rule 檔：一般檔、多文件 YAML、PrometheusRule、VMRule、List、ConfigMap；讀 rule 檔的工具都經過它） | 手寫 |
-| `hooks/refs.py` | MkDocs hook：`[^key]` 變註腳、反引號名稱連到名詞表、`<!-- figure: name -->` 內嵌 SVG | 手寫 |
+| `hooks/refs.py` | MkDocs hook：`[^key]` 變註腳、反引號名稱連到名詞表、`<!-- figure: name -->` 內嵌 SVG、`<!-- component-map: id -->`（與 `-parts`、`-cases`）換成 `tools/component_map.py` 產生的元件地圖 | 手寫 |
 | `docs/` | 網站；`docs/components/*.md`、`docs/reference/*.md`、`docs/usage/*.md` 由 `build_pages.py` 產生，不 commit；`docs/guide/*.md` 是路線頁，只帶路、不放新的事實 | 混合 |
 | `docs/assets/figures/*.svg` | 圖；顏色用 class，由 `docs/assets/extra.css` 對應主題 | 手寫 |
 | `.claude-plugin/marketplace.json` | Marketplace：列出 `plugins/` 下的 11 個 plugin；`renames` 把舊的 `alert-trust` 對到 `alert-trust-core` | 手寫 |
@@ -78,6 +78,8 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/docs squidfunk/mkdocs-material:9
 每張卡都回答：1 架構（會留下哪些痕跡）、2 正確使用（`usage`，只寫原始碼推理、本機小實驗或標明的官方文件）、3 正確觀測（訊號 `section: observe`）、4 不正確使用時的觀測（`section: misuse`，包含寫得不好的查詢：DB 的 SQL／命令、監控系統的 PromQL／MetricsQL／LogsQL 與 rule）、5 目前無法觀測的痕跡（`blind_spots`，方案 `options` 一行點到為止）。範圍只到 exporter／endpoint 實際輸出的那一層，不往下挖（例如主機只到 node_exporter、kube-state-metrics）。格式見 `docs/contributing.md#five-sections`。`catalog/map.yaml` 由 `tools/build_map.py`（`build_pages.py` 會呼叫）產生並 commit，記錄每張卡屬於哪個 plugin（`plugins.<name>.dir`、`skills`）、各段有哪些項目；上層 skill（selfcheck、rule-review）讀它把每個 target 分派給 `/alert-trust-<db>:<db>`，沒裝時只做通用的正確觀測檢查並提示安裝。`validate.py` 會檢查它是否過期，`tests/test_plugins.py` 檢查 plugin 目錄、版本與 symlink。
 
 機制與失效模式（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey 五張卡）：`mechanisms`、`failure_modes` 兩個選填欄位，格式與 T1–T3 檢查見 `docs/contributing.md#mechanisms`。「資料庫使用」篇章（`docs/usage/`）由這兩個欄位加上 `usage`、`bad_queries`、`blind_spots` 產生，頁面不加新的事實；分組靠三個選填欄位：`usage[].mechanism`（歸到哪個機制，判斷不了就不標）、`usage[].kind: monitoring`（為了監控要做的設定）、`mechanisms[].theme`（跨資料庫的導覽分組）。「沒做到會怎樣」與「怎麼優化」靠五個選填欄位：`usage[].if_not`（沒照做時會怎樣，共用那筆的參考）、`usage[].prevents`／`related`（連到失效模式）、`usage[].side`／`failure_modes[].side`（`db`、`sql`、`ops`，決定使用頁的「調資料庫」「調 SQL 與應用」兩個小表），格式與寫作規則見同一節。這個篇章不寫沒有依據的效能比較。從 issue 來的失效模式在釘到 commit 或 lab 重現前一律 `evidence: inferred`，issue 編號寫在 `sources`。
+
+元件地圖（目前只有 Prometheus 卡）：選填欄位 `map`（rows、parts、flows、cases）與訊號、silent_failures、blind_spots 的 `part`，格式與檢查見 `docs/contributing.md#component-map`（檢查在 `tools/catalog.py` 的 `check_component_map`）。圖與表由 `tools/component_map.py` 產生，`hooks/refs.py` 在架構頁的三個標記處插入；線與案例的每一句都要對得到既有頁面帶註腳的句子，對不到的寫 `inferred`（虛線）。
 
 實驗的假設（P2 試點）：實驗參考可以列 `hypotheses`，實測項目用 `tested_by: ["<實驗 ref>#<假設 id>"]` 指過去；E1（假設要 pass）、E2（版本要重疊）與 G7 見 `docs/contributing.md#hypotheses`。新寫的實測項目都要有 `tested_by`。
 

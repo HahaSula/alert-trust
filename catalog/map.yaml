@@ -1,6 +1,7 @@
 # 產生的檔案，不要手改：由 tools/build_map.py（tools/build_pages.py 會呼叫）從 catalog/components、catalog/targets 產生。
 # Skill 讀這份決定元件屬於哪個 plugin、每段有哪些項目；tools/validate.py 會檢查它是否過期。
 # 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。
+# cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。
 sections:
 - id: architecture
   title: 架構
@@ -210,6 +211,192 @@ cards:
     - 長查詢佔住 block reader 讓 reload 停住
     - OOM 或 crash loop 的原因
     - 查詢撞到 `--query.max-samples` 的是哪一條、撞的是哪一個上限
+    map:
+      rows:
+      - id: write
+        title: 寫入路徑
+        parts:
+        - service-discovery
+        - scrape-loop
+        - wal
+        - head
+        - tsdb-maintenance
+      - id: read
+        title: 讀取與告警路徑
+        parts:
+        - query-engine
+        - rule-group
+        - alert-state
+        - notifier
+      - id: shared
+        title: 橫跨各段
+        parts:
+        - process
+        - disk
+        - cross
+      parts:
+      - id: service-discovery
+        name: 服務發現
+        anchor: service-discovery
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: scrape-loop
+        name: Scrape loop
+        anchor: scrape-loop
+        signals:
+        - job-freshness
+        - scrape-ratio
+        silent_failures: 1
+        blind_spots: 0
+      - id: wal
+        name: WAL 寫入
+        anchor: wal
+        signals:
+        - wal-write-failed
+        silent_failures: 1
+        blind_spots: 0
+      - id: head
+        name: Head
+        anchor: head
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: tsdb-maintenance
+        name: TSDB 維護
+        anchor: tsdb-maintenance
+        signals:
+        - tsdb-maintenance
+        - size-retention
+        silent_failures: 1
+        blind_spots: 1
+      - id: query-engine
+        name: 查詢引擎
+        anchor: query-engine
+        signals:
+        - query-slots
+        silent_failures: 0
+        blind_spots: 2
+      - id: rule-group
+        name: Rule group
+        anchor: rule-group
+        signals:
+        - rule-group-ratio
+        - rule-group-running
+        - rule-failures
+        silent_failures: 1
+        blind_spots: 2
+      - id: alert-state
+        name: Alert 狀態
+        anchor: alert-state
+        signals:
+        - for-reset
+        silent_failures: 0
+        blind_spots: 0
+      - id: notifier
+        name: Notifier
+        anchor: notifier
+        signals:
+        - notify-to-alertmanager
+        - notify-early-warning
+        silent_failures: 0
+        blind_spots: 0
+      - id: process
+        name: 行程與設定
+        signals:
+        - prometheus-down
+        - crash-loop
+        - memory-limit
+        - config-reload
+        silent_failures: 1
+        blind_spots: 1
+      - id: disk
+        name: 磁碟（資料目錄）
+        signals:
+        - disk-free
+        silent_failures: 0
+        blind_spots: 0
+      - id: cross
+        name: 跨段的檢查
+        signals:
+        - watchdog
+        - known-true-canary
+        - root-cause
+        silent_failures: 0
+        blind_spots: 0
+      flows:
+      - from: service-discovery
+        to: scrape-loop
+        evidence: inferred
+      - from: scrape-loop
+        to: wal
+        evidence: code
+      - from: rule-group
+        to: wal
+        evidence: code
+      - from: wal
+        to: head
+        evidence: code
+      - from: head
+        to: tsdb-maintenance
+        evidence: code
+      - from: tsdb-maintenance
+        to: wal
+        evidence: code
+      - from: head
+        to: query-engine
+        evidence: inferred
+      - from: query-engine
+        to: tsdb-maintenance
+        evidence: code
+      - from: head
+        to: rule-group
+        evidence: code
+      - from: query-engine
+        to: rule-group
+        evidence: code
+      - from: rule-group
+        to: alert-state
+        evidence: code
+      - from: alert-state
+        to: notifier
+        evidence: code
+      - from: notifier
+        to: external
+        to_name: Alertmanager
+        evidence: code
+      - from: disk
+        to: wal
+        evidence: tested
+      - from: tsdb-maintenance
+        to: disk
+        evidence: tested
+      cases:
+      - id: disk-full-wal
+        title: 磁碟突然寫滿，WAL 留下半筆紀錄
+        report: reports/retention-blocking.md
+        steps:
+        - wal
+        - tsdb-maintenance
+        - disk
+        - head
+        signals:
+        - wal-write-failed
+        - tsdb-maintenance
+        - size-retention
+        - disk-free
+      - id: compaction-fills-disk
+        title: 空間被 compaction 用完，reload 停止
+        report: reports/retention-blocking.md
+        steps:
+        - disk
+        - tsdb-maintenance
+        - wal
+        signals:
+        - tsdb-maintenance
+        - wal-write-failed
+        - disk-free
+        - root-cause
   thanos:
     name: Thanos
     kind: infra

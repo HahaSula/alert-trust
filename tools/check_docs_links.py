@@ -9,6 +9,8 @@ Checks
   2. every relative Markdown link points to an existing file; a `#anchor` must exist in the target page.
      Anchors a page has: explicit `{#id}` / `id="..."`, and the toc slug of each heading without an explicit id
      (Python-Markdown's default slugify, which drops non-ASCII characters).
+     Anchors the component-map markers add (`#map-flows`, `#map-parts`, `#part-<id>`, `#case-<id>`) count when
+     the page has the marker; a marker must name a card with `map` and sit on that card's architecture page.
   3. every `[^key]` marker is defined in catalog/refs-code.yaml, catalog/refs.yaml, catalog/refs.d/*.yaml
      or on the page itself (`[^key]: ...`).
 
@@ -146,6 +148,13 @@ def main() -> int:
     pages = sorted(os.path.relpath(p, DOCS) for p in glob.glob(os.path.join(DOCS, "**", "*.md"), recursive=True))
     texts = {p: open(os.path.join(DOCS, p), encoding="utf-8").read() for p in pages}
     anchors = {p: anchors_of(t) for p, t in texts.items()}
+    # anchors added by the component-map markers (hooks/refs.py fills them in at build time)
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import catalog as C
+    import component_map as CM
+    cards = {c.get("id"): c for c in C.load_components()}
+    for p, t in texts.items():
+        anchors[p] |= CM.marker_anchors(t, cards)
     refs = load_refs()
     problems: dict[str, list[str]] = {}
 
@@ -187,6 +196,8 @@ def main() -> int:
                 k = m.group(1)
                 if k not in refs and k not in defined:
                     add(page, f"line {n}: footnote [^{k}] is not in catalog refs nor defined on the page")
+        for msg in CM.marker_problems(page.replace(os.sep, "/"), text, cards):
+            add(page, msg)
         for m in re.finditer(r"^<!-- figure: ([a-z0-9-]+) -->$", text, re.M):
             if not os.path.exists(os.path.join(DOCS, "assets", "figures", m.group(1) + ".svg")):
                 add(page, f"figure {m.group(1)} has no docs/assets/figures/{m.group(1)}.svg")

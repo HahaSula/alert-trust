@@ -15,6 +15,7 @@ import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
+import component_map as CM  # noqa: E402
 
 MAP_PATH = os.path.join(C.ROOT, "catalog", "map.yaml")
 
@@ -61,7 +62,8 @@ GUIDES = {"mysql": "targets/mysql.md", "mariadb": "targets/mariadb.md", "postgre
 
 HEADER = ("# 產生的檔案，不要手改：由 tools/build_map.py（tools/build_pages.py 會呼叫）從 catalog/components、catalog/targets 產生。\n"
           "# Skill 讀這份決定元件屬於哪個 plugin、每段有哪些項目；tools/validate.py 會檢查它是否過期。\n"
-          "# 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。\n")
+          "# 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。\n"
+          "# cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。\n")
 
 
 def plugin_of(card_id: str) -> str | None:
@@ -97,6 +99,10 @@ def card_entry(card: dict) -> dict:
         # questions that change conclusions for this component: tools/inventory.py asks them, ranked high
         e["must_ask"] = [{k: q[k] for k in ("id", "question", "why", "refs", "applies_when", "answer_key", "effects", "default") if k in q}
                          for q in card["must_ask"]]
+    if CM.has_map(card):
+        # the component map as data (tools/component_map.py index): parts with their signal ids and how many
+        # silent failures / blind spots, flows (from, to, evidence), cases (steps as the parts in order, signals)
+        e["map"] = CM.index(card)
     return e
 
 

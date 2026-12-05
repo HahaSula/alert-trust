@@ -12,22 +12,27 @@ architecture: architecture/prometheus.md
 
 silent_failures:
   - text: "Scrape 耗時（`scrape_duration_seconds`）超過 `scrape_interval` 時 tick 被丟掉，實際間隔拉長，`for` 反覆重置、alert 永遠不 firing；這時 `prometheus_rule_evaluation_failures_total` 是 0，`up` 是 1。"
+    part: scrape-loop
     evidence: tested
     source: art-prom
     refs: [exp-prom-silent, p-alert-delete]
   - text: "Rule group 耗時（`prometheus_rule_group_last_duration_seconds`）超過這個 group 的 `evaluation_interval` 時跳過 evaluation，`/api/v1/rules` 的 `health` 仍是 `ok`。"
+    part: rule-group
     evidence: tested
     source: art-prom
     refs: [exp-prom-cpu, p-group-missed]
   - text: 磁碟寫滿再釋放空間後，寫入看似恢復，WAL 已留下半筆紀錄，要到下一次 checkpoint 才失敗。
+    part: wal
     evidence: tested
     source: art-prom
     refs: [exp-prom-storage]
   - text: 可用空間被 compaction 用完時 reload 停止，retention 不再執行。
+    part: tsdb-maintenance
     evidence: tested
     source: art-prom
     refs: [exp-prom-storage, p-db-run]
   - text: "Crash loop 時 `vector(1)` 與不帶 `for` 的 heartbeat 每次啟動都立刻恢復。"
+    part: process
     evidence: tested
     source: art-prom
     refs: [exp-prom-heartbeat]
@@ -137,6 +142,7 @@ usage:
 
 signals:
   - id: prometheus-down
+    part: process
     section: observe
     tier: 1
     question: 行程活著嗎
@@ -150,6 +156,7 @@ signals:
     rules: [rules/prometheus/meta.yml#PrometheusDown, rules/prometheus/meta.yml#PrometheusMissing]
 
   - id: watchdog
+    part: cross
     section: observe
     tier: 1
     question: 評估 → 通知 → 接收端整條活著嗎
@@ -164,6 +171,7 @@ signals:
     rules: [rules/prometheus/canary.yml#Watchdog]
 
   - id: job-freshness
+    part: scrape-loop
     section: observe
     tier: 1
     question: 每個關鍵 job 都有新資料嗎
@@ -185,6 +193,7 @@ signals:
       - rules/prometheus/targets.yml#TargetJobMissing
 
   - id: known-true-canary
+    part: cross
     section: observe
     tier: 1
     question: 依賴真實資料的判斷會成立嗎
@@ -199,6 +208,7 @@ signals:
     rules: [rules/prometheus/canary.yml#KnownTrueCanary]
 
   - id: rule-group-ratio
+    part: rule-group
     section: misuse
     tier: 1
     question: Rule group 跑得完嗎
@@ -218,6 +228,7 @@ signals:
     contract: group-within-interval
 
   - id: rule-group-running
+    part: rule-group
     section: observe
     tier: 1
     question: 每個 rule group 還在評估嗎
@@ -231,6 +242,7 @@ signals:
     rules: [rules/prometheus/meta.yml#RuleGroupStale]
 
   - id: rule-failures
+    part: rule-group
     section: observe
     tier: 1
     question: Rule 有沒有評估失敗
@@ -244,6 +256,7 @@ signals:
     rules: [rules/prometheus/meta.yml#RuleEvaluationFailures]
 
   - id: notify-to-alertmanager
+    part: notifier
     section: observe
     tier: 1
     question: 送得到 Alertmanager 嗎
@@ -263,6 +276,7 @@ signals:
       - rules/prometheus/meta.yml#NoAlertmanagerDiscovered
 
   - id: notify-early-warning
+    part: notifier
     section: misuse
     tier: 2
     question: 通知在丟之前有沒有先變慢、堆積
@@ -286,6 +300,7 @@ signals:
     contract: resend-endsat
 
   - id: wal-write-failed
+    part: wal
     section: misuse
     tier: 1
     question: 資料和 rule 結果寫得進去嗎
@@ -300,6 +315,7 @@ signals:
     rules: [rules/prometheus/meta.yml#WALWriteFailed]
 
   - id: crash-loop
+    part: process
     section: observe
     tier: 1
     question: 有沒有反覆重啟
@@ -313,6 +329,7 @@ signals:
     rules: [rules/prometheus/meta.yml#PrometheusCrashLooping]
 
   - id: for-reset
+    part: alert-state
     section: misuse
     tier: 2
     question: Alert 的 for 有沒有反覆重置
@@ -328,6 +345,7 @@ signals:
     contract: range-window
 
   - id: scrape-ratio
+    part: scrape-loop
     section: misuse
     tier: 2
     question: Scrape 耗時接近 scrape_interval 了嗎
@@ -344,6 +362,7 @@ signals:
     contract: scrape-within-interval
 
   - id: query-slots
+    part: query-engine
     section: misuse
     tier: 2
     question: 查詢 slot 滿了嗎
@@ -360,6 +379,7 @@ signals:
     rules: [rules/prometheus/meta.yml#QueryQueueing]
 
   - id: tsdb-maintenance
+    part: tsdb-maintenance
     section: misuse
     tier: 2
     question: TSDB 維護停了嗎
@@ -390,6 +410,7 @@ signals:
       - rules/prometheus/meta.yml#WALTruncationFailing
 
   - id: size-retention
+    part: tsdb-maintenance
     section: misuse
     tier: 2
     question: Size retention 有在作用、而且沒有刪太多嗎
@@ -411,6 +432,7 @@ signals:
       - rules/prometheus/meta.yml#PrometheusSizeRetentionDeleting
 
   - id: disk-free
+    part: disk
     section: misuse
     tier: 2
     question: 資料目錄還有空間嗎
@@ -426,6 +448,7 @@ signals:
       - rules/prometheus/meta.yml#PrometheusPVCLow
 
   - id: memory-limit
+    part: process
     section: misuse
     tier: 2
     question: 記憶體接近 limit 了嗎
@@ -439,6 +462,7 @@ signals:
     rules: [rules/prometheus/meta.yml#PrometheusMemoryNearLimit]
 
   - id: root-cause
+    part: cross
     section: misuse
     tier: 3
     question: 根因與容量
@@ -460,6 +484,7 @@ signals:
       - rules/prometheus/meta.yml#PrometheusCPUThrottled
 
   - id: config-reload
+    part: process
     section: observe
     tier: 3
     question: 新設定與 rule 檔生效了嗎
@@ -514,36 +539,214 @@ bad_queries:
 # 目前無法觀測的痕跡。category：exporter（元件裡有、沒有輸出成 metric）、other（要靠其他元件）。
 blind_spots:
   - what: 哪一條 rule 或哪一個查詢造成查詢負載
+    part: query-engine
     category: exporter
     why: "`prometheus_engine_*` 只有全域與 slice；rule 層的 metric 只到 group。單條 rule 的 `evaluationTime`、`lastError` 只在 /api/v1/rules"
     workaround: 定期抓 /api/v1/rules，依 evaluationTime 排序
     options: "建議：設 global.query_log_file 記下每個查詢；Grafana 重查詢另走一台 Prometheus 或加查詢限制"
     section: architecture/prometheus.md#query-engine
   - what: Recording rule 造成的 series 暴增來自哪一條
+    part: rule-group
     category: exporter
     why: "/api/v1/status/tsdb 只列 series 最多的 metric 與 label，沒有依 rule 分；rule 寫出的 series 數沒有 metric"
     workaround: 對 recording rule 的輸出名稱做 count by (__name__)
     options: "建議：recording rule 的 group 設 limit，超過時該 rule 失敗、rule_evaluation_failures_total 看得到"
   - what: 永遠回空的 rule（視窗太短、selector 對不到）
+    part: rule-group
     category: exporter
     why: 查詢回空不算失敗，health 是 ok、failures 是 0；從沒進入 pending 的 rule 連 ALERTS_FOR_STATE 都沒有
     workaround: 上線前用 prometheus-trust §6 的探針記錄 rule 當下看到的資料
     options: "建議：rule review 時用 tools/fit_contracts.py 比對視窗與 scrape_interval；selector 用 count() 確認有資料"
     section: reports/prometheus-trust.md#probe
   - what: 長查詢佔住 block reader 讓 reload 停住
+    part: tsdb-maintenance
     category: exporter
     why: 沒有任何失敗計數，只有 reloads_total 停止增加（BlockReloadStalled），看不出是哪個查詢
     workaround: 對照 --query.timeout 與 reload 停止的時間
     options: "建議：開 query log 找出同時段的長查詢；--query.timeout 是佔住時間的上限"
     section: architecture/prometheus.md#retention-diagnosis
   - what: OOM 或 crash loop 的原因
+    part: process
     category: other
     why: 行程重啟期間不在抓資料，Prometheus 自己查不到 OOMKilled
     workaround: 外部 Prometheus 抓 kube-state-metrics 與 cAdvisor
     options: "建議：observer 卡的 k8s-sources；主機上看 host 卡的 oom-kills"
   - what: 查詢撞到 `--query.max-samples` 的是哪一條、撞的是哪一個上限
+    part: query-engine
     category: exporter
     why: 本 repo 沒有核對 max-samples 超限時的錯誤與計數；rule 端只看得到失敗數，rule 層的 metric 只到 group
     workaround: 依 /api/v1/rules 的 lastError 找出失敗的 rule
     options: "建議：依 /api/v1/rules 的 lastError 找失敗的 rule；設 global.query_log_file 記下重查詢（未核對）"
     section: architecture/prometheus.md#query-engine
+
+# 元件地圖（docs/contributing.md#component-map）：架構頁 #map 的圖與 #cases 的案例由這裡產生。
+# flows 與 cases 的每一句取自 docs/architecture/prometheus.md 或 docs/reports/retention-blocking.md 已經有的句子，
+# refs 是那一句原本帶的註腳；找不到帶註腳的句子時寫 inferred、不帶 refs（圖上是虛線）。
+map:
+  rows:
+    - id: write
+      title: 寫入路徑
+      parts: [service-discovery, scrape-loop, wal, head, tsdb-maintenance]
+    - id: read
+      title: 讀取與告警路徑
+      parts: [query-engine, rule-group, alert-state, notifier]
+    - id: shared
+      title: 橫跨各段
+      parts: [process, disk, cross]
+  parts:
+    - { id: service-discovery, name: 服務發現, anchor: service-discovery }
+    - { id: scrape-loop, name: Scrape loop, anchor: scrape-loop }
+    - { id: wal, name: WAL 寫入, anchor: wal }
+    - { id: head, name: Head, anchor: head }
+    - { id: tsdb-maintenance, name: TSDB 維護, anchor: tsdb-maintenance }
+    - { id: query-engine, name: 查詢引擎, anchor: query-engine }
+    - { id: rule-group, name: Rule group, anchor: rule-group }
+    - { id: alert-state, name: Alert 狀態, anchor: alert-state }
+    - { id: notifier, name: Notifier, anchor: notifier }
+    - { id: process, name: 行程與設定 }
+    - { id: disk, name: 磁碟（資料目錄） }
+    - { id: cross, name: 跨段的檢查 }
+  flows:
+    - from: service-discovery
+      to: scrape-loop
+      text: 最快 5 秒同步一次 target 清單；卡住時 target 清單更新變慢
+      evidence: inferred
+    - from: scrape-loop
+      to: wal
+      text: 所有 scrape 的 commit 都經過同一把鎖（`WL.Log`），全域單序
+      evidence: code
+      refs: [p-wal-log]
+    - from: rule-group
+      to: wal
+      text: 所有 rule 的 commit 都經過同一把鎖（`WL.Log`），全域單序
+      evidence: code
+      refs: [p-wal-log]
+    - from: wal
+      to: head
+      text: 重啟時先 reload 再 replay WAL，replay 遇到損毀就走修復
+      evidence: code
+      refs: [p3-rb-open-reload, p251-rb-open-reload]
+    - from: head
+      to: tsdb-maintenance
+      text: "`Compact` 先把 Head 寫成 block 並 reload（retention 在這裡執行）"
+      evidence: code
+      refs: [p3-rb-compact-order, p3-compacthead-reload]
+    - from: tsdb-maintenance
+      to: wal
+      text: "`Compact` 寫完 block 之後才 `truncateWAL`；`Checkpoint` 失敗時，`truncateWAL` 回傳錯誤，不會執行 `Truncate`"
+      evidence: code
+      refs: [p3-rb-compact-order, p3-wal-truncate-call]
+    - from: head
+      to: query-engine
+      text: 查詢讀 Head 與 block 裡的資料
+      evidence: inferred
+    - from: query-engine
+      to: tsdb-maintenance
+      text: "長查詢可能讓 compaction 與 reload 一起停住：Head 落成 block 後要等重疊的查詢結束，刪舊 block 時 `Block.Close` 要等所有 reader 釋放；lab 沒有重現"
+      evidence: code
+      refs: [p3-compact-lock, p3-head-wait-readers, p3-delete-close, p3-block-close-wait]
+    - from: head
+      to: rule-group
+      text: "重啟時要 replay WAL，replay 期間 rule 不執行，之後 `for` 小於 `--rules.alert.for-grace-period`（預設 10m）的 alert 還要重新計時"
+      evidence: code
+      refs: [p-forgrace]
+    - from: query-engine
+      to: rule-group
+      text: rule 和 API 搶同一組 slot，解析與執行各搶一次
+      evidence: code
+      refs: [p-engine-queue]
+    - from: rule-group
+      to: alert-state
+      text: 查詢回傳空結果時 pending 被刪除，`for` 重算
+      evidence: code
+      refs: [p-alert-delete]
+    - from: alert-state
+      to: notifier
+      text: 送出的 alert 帶 `EndsAt = 評估時間 + 4 × max(resend-delay, E)`
+      evidence: code
+      refs: [p-alert-validuntil, p-resenddelay]
+    - from: notifier
+      to: external
+      to_name: Alertmanager
+      text: 2.x 到 3.9：同一批同時送給所有 Alertmanager，等全部回應才送下一批；3.10 起每台 Alertmanager 各一條 queue
+      evidence: code
+      refs: [p-notifier-batch, p-notifier-wait, p3-notifier-queue]
+    - from: disk
+      to: wal
+      text: 磁碟寫滿時 scrape 和 rule 結果同時寫不進去，`prometheus_tsdb_wal_writes_failed_total` 增加
+      evidence: tested
+      refs: [exp-prom-storage]
+    - from: tsdb-maintenance
+      to: disk
+      text: 可用空間被 compaction 用完時 reload 會停止，retention 不再執行
+      evidence: tested
+      refs: [exp-prom-storage]
+  cases:
+    - id: disk-full-wal
+      title: 磁碟突然寫滿，WAL 留下半筆紀錄
+      report: reports/retention-blocking.md
+      steps:
+        - part: wal
+          text: 寫入中途失敗。一筆紀錄跨頁時 flush 失敗，已進 buffer 的部分留下、其餘被丟棄；原始碼的 TODO 註明這個缺陷
+          evidence: code
+          refs: [p3-rb-wal-todo, p251-rb-wal-todo]
+        - part: tsdb-maintenance
+          text: 釋放空間後 checkpoint 失敗：log 出現 `create checkpoint` 與 `WAL truncation in Compact` 各 2 行
+          evidence: tested
+          refs: [exp-prom-disk-logs]
+          also:
+            - text: "`Checkpoint` 失敗時，`truncateWAL` 回傳錯誤，不會執行 `Truncate`"
+              evidence: code
+              refs: [p3-rb-compact-order, p3-compacthead-reload, p3-wal-truncate-call]
+        - part: disk
+          text: WAL 持續長大。實驗中釋放空間 18 分鐘後，WAL 從 83MB 長到 135MB
+          evidence: tested
+          refs: [exp-prom-disk-logs, exp-prom-storage]
+        - part: head
+          text: 重啟。先 reload 再 replay WAL，replay 遇到損毀就走修復
+          evidence: code
+          refs: [p3-rb-open-reload, p251-rb-open-reload]
+      outcome:
+        title: Retention 為什麼停
+        text: reload 正常；WAL 與 rule 寫入失敗，block 數不變
+        evidence: tested
+        refs: [exp-prom-storage]
+        also:
+          - text: time retention 以最新 block 的 `MaxTime` 為基準（block 依 `MaxTime` 由新到舊排序），沒有新 block，基準就不動
+            evidence: code
+            refs: [p3-time-retention, p3-rb-sort-newest]
+      signals: [wal-write-failed, tsdb-maintenance, size-retention, disk-free]
+    - id: compaction-fills-disk
+      title: 空間被 compaction 用完，reload 停止
+      report: reports/retention-blocking.md
+      steps:
+        - part: disk
+          text: 空間被 compaction 用完
+          evidence: tested
+          refs: [exp-prom-diskgap-freed]
+        - part: tsdb-maintenance
+          text: reload 停止
+          evidence: tested
+          refs: [exp-prom-diskgap-freed, exp-prom-storage]
+          also:
+            - text: "`dbAppender.Commit` 不論成功或失敗，只要 `head.compactable()` 就送 compaction 訊號，`DB.run` 每一圈重建 reload 的計時器，計時到不了"
+              evidence: code
+              refs: [p3-rb-commit-signal, p3-rb-run-timer, p251-rb-run-timer]
+        - part: wal
+          text: "實驗的 alert 第一次 firing：`M_WalWriteFailed`（`increase(prometheus_tsdb_wal_writes_failed_total[5m]) > 0`，沒有 `for`）在 360s／370s；`M_ReloadStalled`（`increase(prometheus_tsdb_reloads_total[5m]) == 0`，`for: 3m`）在 565s／575s，這是 alert 的時間，不是 reload 停止的時間"
+          evidence: tested
+          refs: [exp-prom-storage, exp-prom-diskgap-freed]
+          also:
+            - text: 由定義倒推，最後一次 reload 約在 85s／95s（倒推值，不是直接量到，誤差是 evaluation 與 scrape 的間隔），所以 reload 停止後 WAL 還有一段時間寫得進去，之後也失敗
+              evidence: inferred
+              refs: [exp-prom-storage, exp-prom-diskgap-freed]
+      outcome:
+        title: Retention 為什麼停
+        text: reload 停止，retention 不再執行；釋放空間後 reload 自己恢復，沒有重啟
+        evidence: tested
+        refs: [exp-prom-storage, exp-prom-diskgap-freed]
+        also:
+          - text: Retention 在 reload 裡執行，reload 恢復後它才有機會執行；恢復所需時間沒有量
+            evidence: code
+            refs: [p3-rb-blocks-to-delete]
+      signals: [tsdb-maintenance, wal-write-failed, disk-free, root-cause]
