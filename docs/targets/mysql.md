@@ -658,5 +658,6 @@ lab 都在 [`lab/targets/mysql/`](https://github.com/HahaSula/alert-trust/tree/m
 - [`custom-queries/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/custom-queries)：query-exporter 5.2.2 的 6 個情境，約 14 分鐘。[^my-q-exp]
 - [`ash/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/ash)：三台 Group Replication 的 quorum、binlog 預設值、auto_increment 統計快取（同一組 lab 也跑 MariaDB Galera 與 ASH）。[^my-asp-exp]
 - [`trace/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/trace)：exporter 實際送出的 SQL。[^exp-mysql-trace]
+- [`diag/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/diag)：MySQL 8.4.7 告警之後怎麼確認成因：誰擋誰、metadata lock、deadlock 的紀錄、執行中語句的計畫、語句歷史、percona-toolkit 3.7.2（不開 host port）。[^exp-mysql-diag]
 
 8.0.46、8.4.13、9.7.4 沒有跑 lab，差異只讀碼（[版本差異](versions/mysql.md)）。

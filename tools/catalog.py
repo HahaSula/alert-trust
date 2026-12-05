@@ -221,7 +221,8 @@ def check_five_sections(card: dict, all_refs: dict) -> tuple[list[str], int]:
 #   usage[].mechanism (optional): id of a mechanism of the same card that this usage item belongs under.
 #   usage[].kind (optional): only `monitoring` (a setting made for monitoring: exporter, collector, account), never
 #       together with `mechanism`.
-# Gates: T1 every id pointed at exists (mechanism, signals, blind_spots, refs, usage[].mechanism); T2 every failure
+# Gates: T1 every id pointed at exists (mechanism, signals, blind_spots, refs, usage[].mechanism,
+# diagnostics[].covers); T2 every failure
 # mode is accounted for (detected_by has signals, blind_spots or accepted); T3 every mechanism has a failure mode or
 # `not_studied`.
 FAILURE_DETECTED_KEYS = ("signals", "blind_spots", "accepted")
@@ -238,6 +239,96 @@ MECHANISM_THEMES = {
     "other": "其他",
 }
 USAGE_KINDS = {"monitoring": "為了監控要做的設定"}
+# Optional card field (stage 2 of docs/usage/):
+#   diagnostics: [{id, kind, tool, answers, bridge, evidence, refs, needs?, keeps?, cost?, covers?, bridge_note?,
+#                  limits?, tested_by?, versions?}]
+#       one way to find the cause once an alert fired: kind is one of DIAG_KINDS, tool the command / table / tool name
+#       shown as written, answers what it can answer (only what the refs show), needs what has to be on first, keeps
+#       how long / how many it keeps (builtin-history), cost the cost the refs state, covers ids of this card's
+#       failure_modes or blind_spots, bridge (one of DIAG_BRIDGES) how it connects back to monitoring, bridge_note
+#       why that bridge / which signal or collector, limits what the refs do not show. evidence / refs / tested_by /
+#       versions follow the rules of every other item.
+DIAG_KINDS = {
+    "builtin-live": "當下的狀態",
+    "builtin-history": "資料庫自己留的紀錄",
+    "self-diagnosis": "自動收集或自己下結論",
+    "external-tool": "外部工具",
+}
+DIAG_BRIDGES = {
+    "collector": "exporter 已經在收",
+    "custom-query": "可用自訂查詢轉成 metric",
+    "sampler": "要靠取樣器存成歷史",
+    "log": "走 log",
+    "runbook": "告警後人工查",
+    "triggered-capture": "門檻或告警觸發的自動收集",
+}
+DIAG_KEYS = {"id", "kind", "tool", "answers", "needs", "keeps", "cost", "covers", "bridge", "bridge_note", "limits",
+             "evidence", "refs", "tested_by", "versions"}
+DIAG_TEXT_KEYS = ("needs", "keeps", "cost", "bridge_note", "limits")
+
+
+def diagnosis_reasons(f: dict) -> list[str]:
+    """Why a failure mode needs diagnosis to find its cause (empty: it does not). One shared judgement for the
+    usage page (#diagnose-modes) and check_trace.py G8:
+      not_distinguished  distinguishes is false or "partial"
+      blind              detected_by.blind_spots is not empty
+      accepted_only      only `accepted` (no signals, no blind spots)"""
+    d = f.get("detected_by") or {}
+    out = []
+    if f.get("distinguishes") in (False, "partial"):
+        out.append("not_distinguished")
+    if d.get("blind_spots"):
+        out.append("blind")
+    if d.get("accepted") and not d.get("signals") and not d.get("blind_spots"):
+        out.append("accepted_only")
+    return out
+
+
+def diagnostics_covering(card: dict, f: dict) -> list[dict]:
+    """The diagnostics whose `covers` names this failure mode or one of its detected_by.blind_spots."""
+    ids = {f.get("id")} | set((f.get("detected_by") or {}).get("blind_spots") or [])
+    return [x for x in card.get("diagnostics") or [] if isinstance(x, dict) and ids & set(x.get("covers") or [])]
+
+
+def undiagnosed_modes(card: dict) -> list[dict]:
+    """G8: failure modes that need diagnosis and that no diagnostics entry covers."""
+    return [f for f in card.get("failure_modes") or [] if diagnosis_reasons(f) and not diagnostics_covering(card, f)]
+
+
+def _check_diagnostics(card: dict, all_refs: dict, blind_ids: set[str], errors: list[str]) -> None:
+    where = card.get("_path", card.get("id", "?"))
+    if "diagnostics" not in card:
+        return
+    diags = card["diagnostics"]
+    if not isinstance(diags, list):
+        errors.append(f"{where}: diagnostics 要是清單")
+        return
+    _ids(diags, f"{where}: diagnostics", errors)
+    mode_ids = {f.get("id") for f in card.get("failure_modes") or [] if isinstance(f, dict)}
+    for i, x in enumerate(diags):
+        if not isinstance(x, dict):
+            continue
+        at = f"{where}: diagnostics[{x.get('id', i)}]"
+        errors += [f"{at} 不認得 {k!r}（只有 {'、'.join(sorted(DIAG_KEYS))}）" for k in x if k not in DIAG_KEYS]
+        if not isinstance(x.get("kind"), str) or x["kind"] not in DIAG_KINDS:
+            errors.append(f"{at} kind 只能是 {'、'.join(DIAG_KINDS)}")
+        if not isinstance(x.get("bridge"), str) or x["bridge"] not in DIAG_BRIDGES:
+            errors.append(f"{at} bridge 只能是 {'、'.join(DIAG_BRIDGES)}")
+        for k in ("tool", "answers"):
+            if not isinstance(x.get(k), str) or not x[k].strip():
+                errors.append(f"{at} 缺少 {k}")
+        for k in DIAG_TEXT_KEYS:
+            if k in x and not (isinstance(x[k], str) and x[k].strip()):
+                errors.append(f"{at} {k} 要是非空字串")
+        if "covers" in x:
+            cov = x["covers"]
+            if not isinstance(cov, list) or not cov or not all(isinstance(c, str) for c in cov):
+                errors.append(f"{at} covers 要是非空的 id 清單（這張卡的 failure_modes 或 blind_spots）")
+            else:
+                errors += [f"{at} covers 的 {c!r} 不是這張卡 failure_modes 或 blind_spots 的 id（T1）"
+                           for c in cov if c not in mode_ids and c not in blind_ids]
+        errors += [f"{at} {e}" for e in check_versions_field(x, all_refs)]
+        _evidence_refs(x, at, all_refs, errors)
 
 
 def _ids(items: list, at: str, errors: list[str]) -> set[str]:
@@ -264,7 +355,7 @@ def _evidence_refs(x: dict, at: str, all_refs: dict, errors: list[str]) -> None:
 
 
 def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
-    """Shape of mechanisms / failure_modes / blind_spots[].id and the gates T1–T3."""
+    """Shape of mechanisms / failure_modes / blind_spots[].id / diagnostics and the gates T1–T3."""
     where = card.get("_path", card.get("id", "?"))
     errors: list[str] = []
     mechs = card.get("mechanisms") or []
@@ -281,6 +372,7 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
                 errors.append(f"{at} kind 只能是 {'、'.join(USAGE_KINDS)}")
             if "mechanism" in u:
                 errors.append(f"{at} kind 和 mechanism 不能同時出現")
+    _check_diagnostics(card, all_refs, blind_ids, errors)
     if not mechs and not modes:
         return errors
     sig_ids = {s.get("id") for s in card.get("signals", [])}

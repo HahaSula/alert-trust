@@ -1,0 +1,37 @@
+# 診斷方法的輕量實驗：告警響了之後，在資料庫上查不查得出成因。
+#   mdb ：MariaDB 11.4，performance_schema 維持預設（關）
+#   mdbp：MariaDB 11.4，performance_schema=ON
+#   my  ：MySQL 8.4.7（performance_schema 預設開）
+#   pt  ：percona-toolkit 3.7.2，只當 client 用
+# 不開任何 host port、不起 exporter 與 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-mydiag
+x-mdb: &mdb
+  image: mariadb:11.4
+  environment: { MARIADB_ROOT_PASSWORD: rootpw }
+  volumes: [./init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+  mem_limit: 512m
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 3s
+    retries: 60
+services:
+  mdb:
+    <<: *mdb
+    command: [--innodb-buffer-pool-size=64M, --innodb-print-all-deadlocks=ON]
+  mdbp:
+    <<: *mdb
+    command: [--innodb-buffer-pool-size=64M, --performance-schema=ON]
+  my:
+    image: mysql:8.4.7
+    environment: { MYSQL_ROOT_PASSWORD: rootpw }
+    command: [--innodb-buffer-pool-size=64M, --innodb-print-all-deadlocks=ON]
+    volumes: [./init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-uroot", "-prootpw", "--silent"]
+      interval: 3s
+      retries: 80
+  pt:
+    image: percona/percona-toolkit:3.7.2
+    entrypoint: ["sleep", "3600"]
+    mem_limit: 256m

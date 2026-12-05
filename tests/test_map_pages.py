@@ -178,6 +178,30 @@ def usage_card(**kw):
     return c
 
 
+USAGE_DIAGS = [
+    {"id": "lock-waits", "kind": "builtin-live", "tool": "`sys.innodb_lock_waits`", "answers": "誰在等誰",
+     "needs": "要開 performance_schema", "cost": "每次查詢掃一次", "covers": ["fm-partial", "holder"], "bridge": "runbook",
+     "bridge_note": "告警後查", "evidence": "code", "refs": ["r1"]},
+    {"id": "status-var", "kind": "builtin-live", "tool": "`SHOW STATUS`", "answers": "計數", "bridge": "collector",
+     "bridge_note": "collect.global_status", "evidence": "code", "refs": ["r1"]},
+    {"id": "history", "kind": "builtin-history", "tool": "`events_statements_history`", "answers": "最近的語句",
+     "keeps": "每個 thread 10 筆，重啟後不在", "covers": ["fm-acc"], "bridge": "sampler", "evidence": "inferred",
+     "versions": {"min": "8.0"}},
+    {"id": "digest", "kind": "builtin-history", "tool": "`events_statements_summary_by_digest`", "answers": "依 digest 累計",
+     "bridge": "custom-query", "evidence": "inferred"},
+    {"id": "deadlock-log", "kind": "self-diagnosis", "tool": "`innodb_print_all_deadlocks`", "answers": "每次 deadlock",
+     "limits": "不顯示 deadlock 之前的語句", "covers": ["nope"], "bridge": "log", "evidence": "tested", "refs": ["r2"]},
+    {"id": "pt-stalk", "kind": "external-tool", "tool": "pt-stalk", "answers": "門檻觸發時收集現場",
+     "bridge": "triggered-capture", "evidence": "inferred"},
+]
+
+
+def diag_card(**kw):
+    """usage_card with diagnostics: four kinds, six bridges, covers pointing at a failure mode, a blind spot and a
+    missing id, one item with limits, one with keeps, items without cost."""
+    return usage_card(diagnostics=[dict(x) for x in USAGE_DIAGS], **kw)
+
+
 class UsagePageTest(unittest.TestCase):
     ANCHORS = ["overview", "by-resource", "bad-queries", "diagnose", "other", "monitoring-setup"]
 
@@ -268,6 +292,144 @@ class UsagePageTest(unittest.TestCase):
         c2 = usage_card()
         c2["mechanisms"][1]["theme"] = "connections"
         self.assertNotIn("未分類", B.usage_index([c2, c]))
+
+    def test_without_diagnostics_no_methods_section(self):
+        page = B.usage_page(usage_card())
+        self.assertNotIn("diagnose-methods", page)
+        self.assertNotIn("用什麼確認", page)
+        self.assertEqual(B.usage_page(usage_card(diagnostics=[])), page)
+
+    def test_diagnose_modes_layout(self):
+        page = B.usage_page(usage_card())
+        modes = page[page.index("{#diagnose-modes}"):page.index("{#diagnose-blind}")]
+        self.assertIn("（缺的那一塊寫在同一格）", modes)
+        self.assertIn("| 失效模式 | 為什麼要診斷 |\n|---|---|\n", modes)
+        self.assertNotIn("缺什麼", modes)
+        rows = {r.split("(#f-")[1].split(")")[0]: r for r in modes.splitlines() if "(#f-" in r}
+        # 原因 → 訊號 → 缺 → accepted text, all in one cell
+        self.assertTrue(rows["fm-blind"].endswith("| 有一塊 exporter 看不到<br>訊號：[`too-slow`](../components/mysql.md#too-slow)"
+                                                  "<br>缺：[鎖的持有者](../components/mysql.md#blind) |"), rows["fm-blind"])
+        self.assertTrue(rows["fm-acc"].endswith("| 沒有訊號<br>不會留下計數 |"), rows["fm-acc"])   # no signals: no 訊號 line
+        self.assertTrue(rows["fm-partial"].endswith("| 訊號分不出成因（部分）<br>訊號：[`too-slow`](../components/mysql.md#too-slow) |"))
+        for r in rows.values():
+            self.assertEqual(r.count(" | "), 1, r)
+
+    @staticmethod
+    def method_blocks(page):
+        """{d-<id>: the block of one method} in #diagnose-methods (title line up to the next method, --- or heading)."""
+        sec = page[page.index("{#diagnose-methods}"):page.index("{#diagnose-blind}")]
+        out = {}
+        for chunk in re.split(r'(?=<span id="d-)', sec)[1:]:
+            block = re.split(r"\n(?:---\n|####|###)", chunk)[0]
+            out[chunk.split('"')[1]] = block.rstrip("\n")
+        return sec, out
+
+    def test_diagnose_methods(self):
+        page = B.usage_page(diag_card())
+        self.assertEqual([a for lvl, a in headings(page) if lvl == 2], self.ANCHORS)
+        diag = page[page.index("{#diagnose}"):page.index("{#other}")]
+        pos = [diag.index("{#" + a + "}") for a in ("diagnose-modes", "diagnose-methods", "diagnose-blind", "diagnose-history")]
+        self.assertEqual(pos, sorted(pos))
+        self.assertNotIn("診斷方法的整理還沒做", diag)
+        methods, blocks = self.method_blocks(page)
+        self.assertIn(B.DIAG_METHODS_NOTE, methods)
+        kinds = [methods.index("#### " + t) for t in C.DIAG_KINDS.values()]
+        self.assertEqual(kinds, sorted(kinds))
+        self.assertEqual(sorted(blocks), sorted("d-" + x["id"] for x in USAGE_DIAGS))
+        self.assertNotIn("| 方法", methods)          # no table any more
+        self.assertNotIn("沒有依據", page)
+        self.assertEqual(blocks["d-lock-waits"],
+                         '<span id="d-lock-waits"></span>**`sys.innodb_lock_waits`** <span class="at-chip at-ev-code">讀碼</span>[^r1]'
+                         ' <span class="at-chip at-res-na">告警後人工查</span>\n\n'
+                         "誰在等誰\n\n"
+                         "- **要先有：**要開 performance_schema\n"
+                         "- **代價：**每次查詢掃一次\n"
+                         "- **接回監控：**告警後查\n"
+                         "- **涵蓋：**[`fm-partial`](#f-fm-partial)、[`holder`](../components/mysql.md#blind)")
+        # none of the six lines: no list at all
+        self.assertEqual(blocks["d-pt-stalk"].split("\n\n")[1:], ["門檻觸發時收集現場"])
+        self.assertTrue(blocks["d-pt-stalk"].endswith('<span class="at-chip at-res-na">門檻或告警觸發的自動收集</span>\n\n門檻觸發時收集現場'))
+        self.assertIn("- **接回監控：**collect.global_status", blocks["d-status-var"])
+        self.assertNotIn("涵蓋", blocks["d-status-var"])
+        self.assertIn("- **保留：**每個 thread 10 筆，重啟後不在", blocks["d-history"])
+        self.assertIn('推論</span> <span class="at-chip at-ver">版本：≥ 8.0</span> <span class="at-chip at-res-na">要靠取樣器存成歷史</span>',
+                      blocks["d-history"])
+        self.assertIn("- **沒有顯示：**不顯示 deadlock 之前的語句", blocks["d-deadlock-log"])
+        self.assertTrue(blocks["d-deadlock-log"].endswith("- **涵蓋：**`nope`"))   # dangling id: plain text
+        # label order: 要先有、保留、代價、沒有顯示、接回監控、涵蓋
+        c = diag_card()
+        c["diagnostics"][0].update(keeps="k", limits="l")
+        lines = [ln.split("：**")[0] for ln in self.method_blocks(B.usage_page(c))[1]["d-lock-waits"].splitlines() if ln.startswith("- **")]
+        self.assertEqual(lines, ["- **要先有", "- **保留", "- **代價", "- **沒有顯示", "- **接回監控", "- **涵蓋"])
+        # --- only between two methods of the same kind
+        live = methods[methods.index("{#dk-builtin-live}"):methods.index("{#dk-builtin-history}")]
+        self.assertEqual(live.count("\n---\n"), 1)
+        hist = methods[methods.index("{#dk-builtin-history}"):methods.index("{#dk-self-diagnosis}")]
+        self.assertEqual(hist.count("\n---\n"), 1)
+        for k in ("self-diagnosis", "external-tool"):
+            one = methods[methods.index("{#dk-" + k + "}"):]
+            one = one[:one.index("####", 5)] if "####" in one[5:] else one
+            self.assertNotIn("\n---\n", one, k)
+        for b in C.DIAG_BRIDGES.values():
+            self.assertIn(f'at-res-na">{b}</span>', methods)
+        # a kind without items says so
+        c = diag_card()
+        c["diagnostics"] = [x for x in c["diagnostics"] if x["kind"] != "external-tool"]
+        m2 = B.usage_page(c)
+        m2 = m2[m2.index("{#dk-external-tool}"):m2.index("{#diagnose-blind}")]
+        self.assertIn("卡片沒有列這一類。", m2)
+
+    def test_diagnostics_escape_asterisk(self):
+        c = diag_card()
+        x = c["diagnostics"][0]
+        x.update(answers="看 a/* 與 b_*，也看 `memory/temptable/*`", needs="LAST_ERROR_*、RETRIES_COUNT",
+                 keeps="k*", cost="c*", limits="l*", bridge_note="n*", tool="`events_*`")
+        block = self.method_blocks(B.usage_page(c))[1]["d-lock-waits"]
+        self.assertIn("看 a/\\* 與 b_\\*，也看 `memory/temptable/*`", block)
+        self.assertIn("- **要先有：**LAST_ERROR_\\*、RETRIES_COUNT", block)
+        for k in ("保留：**k", "代價：**c", "沒有顯示：**l", "接回監控：**n"):
+            self.assertIn(k + "\\*", block)
+        self.assertIn("**`events_*`**", block)           # tool as written
+        self.assertNotIn("`events_\\*`", block)
+        # esc() itself is unchanged
+        self.assertEqual(B.esc("a*b|c"), "a*b\\|c")
+
+    def test_diagnose_modes_confirm_column(self):
+        page = B.usage_page(diag_card())
+        modes = page[page.index("{#diagnose-modes}"):page.index("{#diagnose-methods}")]
+        self.assertIn("| 失效模式 | 為什麼要診斷 | 用什麼確認 |\n|---|---|---|", modes)
+        rows = {r.split("(#f-")[1].split(")")[0]: r for r in modes.splitlines() if "(#f-" in r}
+        self.assertEqual(sorted(rows), ["fm-acc", "fm-blind", "fm-partial"])
+        # plain text (no code style) with <wbr> after every . and _, one method per line
+        lw = "[sys.<wbr>innodb_<wbr>lock_<wbr>waits](#d-lock-waits)"
+        self.assertTrue(rows["fm-partial"].endswith(f"| {lw} |"))
+        self.assertTrue(rows["fm-blind"].endswith(f"| {lw} |"))   # via blind spot holder
+        self.assertTrue(rows["fm-acc"].endswith("| [events_<wbr>statements_<wbr>history](#d-history) |"))
+        for r in rows.values():
+            self.assertEqual(r.count(" | "), 2, r)
+        c = diag_card()
+        c["diagnostics"][1]["covers"] = ["fm-partial"]
+        p1 = B.usage_page(c)
+        self.assertIn(f"| {lw}<br>[SHOW STATUS](#d-status-var) |", p1)
+        c = diag_card()
+        c["diagnostics"] = [x for x in c["diagnostics"] if x["id"] != "history"]
+        p2 = B.usage_page(c)
+        self.assertIn("| 還沒有 |", p2[p2.index("{#diagnose-modes}"):p2.index("{#diagnose-methods}")])
+
+    def test_index_bridges_and_counts(self):
+        idx = B.usage_index([usage_card(), diag_card(id="mariadb")])
+        bridges = idx[idx.index("{#bridges}"):idx.index("{#themes}")]
+        self.assertLess(idx.index("{#layers}"), idx.index("{#bridges}"))
+        order = [bridges.index(f">{t}</span>") for t in C.DIAG_BRIDGES.values()]
+        self.assertEqual(order, sorted(order))
+        for b in C.DIAG_BRIDGES:
+            self.assertIn(B.BRIDGE_MEANING[b], bridges)
+        self.assertIn('告警後人工查</span> | 文字或每個 session 一列，不適合做成 metric | 1 |', bridges)
+        # usage_card: 3 modes need diagnosis, none covered; diag_card: all 3 covered
+        self.assertIn("| [1](../components/mysql.md#blind) | 3 | 3 | 還沒整理 |", idx)
+        self.assertIn("| 3 | 0 | [6](mariadb.md#diagnose-methods) |", idx)
+        bare = usage_card(id="etcd", mechanisms=[], failure_modes=[])
+        self.assertIn("| — | — | 還沒整理 |", B.usage_index([bare]))
 
     def test_real_cards(self):
         cards = [c for c in C.load_components() if c["id"] in B.DB_PAGES]

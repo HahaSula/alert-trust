@@ -1710,6 +1710,254 @@ failure_modes:
     detected_by: { accepted: "不偵測：卡片的連線訊號以預設的 one-thread-per-connection 為準，thread pool 的 status 沒有對應的訊號" }
     evidence: inferred
     sources: ["MDEV-26823"]
+diagnostics:
+  - id: innodb-status-transactions
+    kind: builtin-live
+    tool: "`SHOW ENGINE INNODB STATUS` 的 TRANSACTIONS 段"
+    answers: 印出 History list length 與 purge 的進度和狀態；正在等鎖的交易會印等了多久（TRX HAS BEEN WAITING）以及它在等的那把鎖
+    covers: [purge-outpaced-by-writes]
+    bridge: runbook
+    bridge_note: mysqld_exporter 的 `--collect.engine_innodb_status` 只取三個計數（queries_inside_innodb、queries_in_queue、read_views_open_inside_innodb），這一段的其他內容都沒有取出
+    limits: "`nowait` 且拿不到 lock_sys 時，這個函式印一行 SKIP LOCK INFO PRINTING 就結束，後面的內容（含 History list length）都不印"
+    evidence: code
+    refs: [mdb114-dg-histlen-print, mdb114-dg-purge-state-print, mdb114-dg-trx-waiting-print, mdb114-dg-lock-print-skipped, ex021-dg-innodb-status-collector, ex021-dg-innodb-status-three]
+  - id: innodb-status-log-and-buffer
+    kind: builtin-live
+    tool: "`SHOW ENGINE INNODB STATUS` 的 LOG 與 BUFFER POOL 段"
+    answers: LOG 段印 Log sequence number、Last checkpoint at 等 LSN；BUFFER POOL 段印 Free buffers、Modified db pages
+    covers: [redo-log-too-small, buffer-pool-free-pages-exhausted]
+    bridge: runbook
+    bridge_note: mysqld_exporter 的 engine_innodb_status collector 沒有取這兩段
+    limits: 沒有直接印 checkpoint age，只有各個 LSN 的絕對值，要自己相減；輸出裡沒有 redo log 容量，「太小」要另外查
+    evidence: code
+    refs: [mdb114-dg-log-checkpoint-print, mdb114-dg-buf-free-print, mdb114-dg-buf-modified-print, ex021-dg-innodb-status-three]
+  - id: innodb-status-latest-deadlock
+    kind: builtin-live
+    tool: "`SHOW ENGINE INNODB STATUS` 的 LATEST DETECTED DEADLOCK 段"
+    answers: 最近一次 deadlock 的每個交易的語句、它在等的鎖與擋住它的鎖（CONFLICTING WITH，含鎖模式），以及被 rollback 的是哪一個
+    needs: innodb_deadlock_report 預設是 full（lab）；原始碼：BASIC 只印等待的鎖，OFF 時不寫入這次 deadlock 的內容
+    keeps: 只留最近一次（每次 deadlock 從頭重寫同一個暫存檔）
+    covers: [deadlock-by-lock-order, deadlock-by-fk-shared-lock]
+    bridge: runbook
+    bridge_note: engine_innodb_status collector 只取三個計數，沒有取這一段；內容是文字
+    limits: 要留下每一次的 deadlock，見 innodb_print_all_deadlocks。lab 做的是兩個交易以相反順序更新（deadlock-by-lock-order），沒有做 FK 檢查造成的 deadlock，所以 deadlock-by-fk-shared-lock 只能部分回答：FK 造成時鎖模式與語句是否同樣印出沒有試。pt-deadlock-logger 3.7.2 對 11.4.13 同樣的 deadlock 結束碼是 0，但沒有任何輸出（lab，原因沒有查）
+    evidence: tested
+    refs: [mdb114-dg-deadlock-section, mdb114-dg-deadlock-rewind, mdb114-dg-deadlock-victim, ex021-dg-innodb-status-three, exp-mysql-diag]
+    tested_by: ["exp-mysql-diag#d4-mdb-deadlock-status-and-log"]
+  - id: is-innodb-trx
+    kind: builtin-live
+    tool: "`information_schema.INNODB_TRX`"
+    answers: InnoDB 交易的狀態（trx_state）與開始時間（trx_started）；lab 另看到 trx_query 欄，阻擋者是閒置連線時它是 NULL
+    bridge: collector
+    bridge_note: "`--collect.info_schema.innodb_trx` 讀這張表；輸出的是彙總，不含是哪一條連線、哪一句 SQL"
+    limits: 這張表沒有列出誰在等誰（要接 INNODB_LOCK_WAITS）；lab：連線執行 HANDLER ... OPEN 後閒置時，INNODB_TRX 沒有任何列
+    evidence: code
+    refs: [mdb114-dg-is-innodb-trx, ex021-dg-innodb-trx-collector, exp-mysql-diag]
+  - id: is-innodb-lock-waits
+    kind: builtin-live
+    tool: "`information_schema.INNODB_LOCK_WAITS`、`INNODB_LOCKS`"
+    answers: INNODB_LOCK_WAITS 每個等待關係一列，只有四個 id（要求的交易與鎖、擋住它的交易與鎖）；INNODB_LOCKS 給那把鎖在哪張表、哪個索引、哪一筆（lock_data）
+    needs: performance_schema 關著也查得到（lab，預設就是關）
+    covers: [row-lock-held-by-open-transaction, row-lock-blocker]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 INNODB_LOCK_WAITS 或 INNODB_LOCKS 的；誰擋誰是每筆一列
+    limits: 只有 id。lab：阻擋者是閒置連線時，sys.innodb_lock_waits 的 blocking_query 與 INNODB_TRX 的 trx_query 都是 NULL，阻擋者之前跑了哪一句這兩個來源都看不到（lab 只做一個等待者、一個阻擋者）。這兩張表沒有持有者交易本身的狀態與時間
+    evidence: tested
+    refs: [mdb114-dg-is-lock-waits, mdb114-dg-is-lock-waits-blocking, mdb114-dg-is-locks-data, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d1-mdb-lock-waits-without-pfs"]
+  - id: sys-innodb-lock-waits
+    kind: builtin-live
+    tool: "`sys.innodb_lock_waits`"
+    answers: 把上面三張表接成一個 view：等待者與阻擋者的連線 id（waiting_pid、blocking_pid）和語句，並附現成的 KILL 語句（sql_kill_blocking_connection）
+    needs: 安裝腳本要求 mariadb_sys_schema.sql 存在；資料來自 information_schema，performance_schema 關著也查得到（lab，預設就是關）
+    covers: [row-lock-held-by-open-transaction, row-lock-blocker]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；每個等待關係一列，含 SQL 內容
+    limits: 這個 view 的來源是 information_schema 的 innodb_lock_waits、innodb_trx、innodb_locks，不是 performance_schema 的表。lab：阻擋者是閒置連線時 blocking_query 是 NULL，看不到它之前跑的語句
+    evidence: tested
+    refs: [mdb114-dg-sys-lockwaits-from, mdb114-dg-sys-lockwaits-kill, mdb114-dg-sys-schema-install, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d1-mdb-lock-waits-without-pfs"]
+  - id: metadata-lock-info
+    kind: builtin-live
+    tool: "`information_schema.METADATA_LOCK_INFO`（plugin metadata_lock_info）"
+    answers: 每個已經拿到的 metadata lock 一列：哪條連線、哪種鎖、哪張表；11.4 另有持有多久（LOCK_TIME_MS）。lab：閒置交易，以及執行 HANDLER ... OPEN 後閒置的連線，都看得到它們握著的 MDL_SHARED_READ
+    needs: plugin 預設沒有載入（lab）；lab 用 INSTALL SONAME 'metadata_lock_info' 載入
+    covers: [ddl-behind-open-transaction, mdl-held-by-handler-open, mdl-holder]
+    bridge: custom-query
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的
+    limits: 只列已授與的鎖，等待中的不在表裡；lab：ALTER 與 SELECT 在等的鎖不在表裡，它們在 PROCESSLIST 的 state 是 Waiting for table metadata lock。lab 沒有接著做 ALTER 來確認 HANDLER OPEN 擋得住 DDL，只做單一張表
+    evidence: tested
+    refs: [mdb114-dg-mdlinfo-table, mdb114-dg-mdlinfo-granted-only, mdb114-dg-mdlinfo-lock-time, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d2-mdb-mdl-info-granted-only", "exp-mysql-diag#d3-mdb-handler-open-holds-mdl"]
+  - id: processlist-columns
+    kind: builtin-live
+    tool: "`information_schema.PROCESSLIST` 的 MariaDB 欄位"
+    answers: 除了一般欄位，還有 TIME_MS、STAGE、PROGRESS、MEMORY_USED、MAX_MEMORY_USED、EXAMINED_ROWS、QUERY_ID
+    covers: [running-statement-detail]
+    bridge: collector
+    bridge_note: "`--collect.info_schema.processlist` 讀這張表，但只輸出依 user、host、command、state 分組的連線數與秒數；MariaDB 多出來的欄位與 INFO 都沒有讀"
+    limits: 沒有 digest 與 CPU 時間；只有此刻的 TIME_MS，沒有延遲分布。lab 只看到執行中的 SELECT 的 TIME_MS（約 2500）、MEMORY_USED、EXAMINED_ROWS 有值，這句的 STAGE、MAX_STAGE、PROGRESS 都是 0；哪些語句會回報進度沒有試
+    evidence: tested
+    refs: [mdb114-dg-plist-time-ms, mdb114-dg-plist-examined-rows, mdb114-dg-plist-memory-used, ex021-dg-processlist-collector, exp-mysql-diag]
+    tested_by: ["exp-mysql-diag#d6-mdb-processlist-columns"]
+  - id: show-explain-for
+    kind: builtin-live
+    tool: "`SHOW EXPLAIN FOR <連線 id>`、`SHOW ANALYZE FOR <連線 id>`"
+    answers: 取出另一條連線正在執行的語句的執行計畫（lab：兩列，type ALL、Using join buffer）；SHOW ANALYZE FOR 走同一個函式，lab 多了 r_rows、r_filtered 兩欄實際數字
+    covers: [slow-query-plan, scan-waits-on-rows-outside-range]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；每條連線一份計畫
+    limits: lab：對閒置連線回 ERROR 1933，連線結束後回 ERROR 1094；只試 SELECT。沒有參數值，也沒有 slow log 原文
+    evidence: tested
+    refs: [mdb114-dg-show-explain-fill, mdb114-dg-show-analyze-fill, mdb114-dg-show-explain-target, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d6-mdb-show-explain-for"]
+  - id: show-slave-status
+    kind: builtin-live
+    tool: "`SHOW SLAVE STATUS`、`SHOW ALL SLAVES STATUS`"
+    answers: 有 Last_SQL_Errno 與 Last_SQL_Error 兩個欄位、Parallel_Mode、SQL thread 目前的狀態；ALL SLAVES 版另有 Retried_transactions
+    covers: [sql-thread-stopped-by-error, replica-error-text]
+    bridge: collector
+    bridge_note: "`--collect.slave_status` 讀它，但只輸出數值欄位；錯誤訊息這類文字欄位沒有輸出"
+    evidence: code
+    refs: [mdb114-dg-slave-last-sql-error, mdb114-dg-slave-parallel-mode, mdb114-dg-slave-retried, ex021-dg-slave-status-queries]
+  - id: applier-status-by-worker
+    kind: builtin-live
+    tool: "`performance_schema.replication_applier_status_by_worker`"
+    answers: 每個平行套用 worker 一列：最後的錯誤碼、錯誤訊息與時間、上一筆交易重試了幾次
+    needs: performance_schema 要開（預設關，要重啟；lab：預設 performance_schema 是 0）；列數取自 slave_parallel_threads
+    covers: [sql-thread-stopped-by-error, replica-error-text]
+    bridge: runbook
+    bridge_note: mysqld_exporter 同名的 collector 查的是 MySQL 才有的欄位，對不上 MariaDB 的這張表，也沒有讀錯誤欄位
+    limits: 這張表是平行 worker 的最後錯誤；SQL thread 本身的狀態在 SHOW SLAVE STATUS。LAST_ERROR_MESSAGE 是文字，沒有錯誤名稱
+    evidence: code
+    refs: [mdb114-dg-applier-worker-error, mdb114-dg-applier-worker-retry, mdb114-dg-applier-worker-rows, mdb114-dg-pfs-enable, ex021-dg-applier-worker-collector, exp-mysql-diag]
+  - id: thread-pool-info
+    kind: builtin-live
+    tool: "`information_schema.THREAD_POOL_GROUPS`、`THREAD_POOL_QUEUES`"
+    answers: 每個 thread group 的連線數、thread 數、排隊長度、有沒有卡住（IS_STALLED）；每個排隊中的請求等了多久
+    needs: 以 plugin thread_pool_info 提供，lab 的預設兩個都是 ACTIVE，但 thread_handling 預設是 one-thread-per-connection；沒有 thread group 時這兩張表是空的
+    covers: [thread-pool-threads-exhausted]
+    bridge: custom-query
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；每個 group 一列的計數
+    limits: 沒有欄位直接標示已到 thread_pool_max_threads，要自己比；lab 只看預設值，沒有在 pool-of-threads 下查過內容
+    evidence: code
+    refs: [mdb114-dg-tpool-queue-length, mdb114-dg-tpool-stalled, mdb114-dg-tpool-queueing-time, mdb114-dg-tpool-plugin, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: gtid-state-variables
+    kind: builtin-live
+    tool: "`gtid_binlog_state`"
+    answers: 這台寫進 binlog 的所有 GTID 的內部狀態
+    covers: [errant-gtid]
+    bridge: custom-query
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有針對 gtid_binlog_state 的 collector（清單裡有 ScrapeGlobalVariables，它怎麼處理這個變數的值不在這項的參考裡）。slave_status collector 另外把 Gtid_IO_Pos、Gtid_Slave_Pos 兩個欄位拆成每個 (domain_id, server_id) 一個序號數字輸出（Gtid_Slave_Pos 欄位與 gtid_slave_pos 變數是否同值沒有核對）
+    limits: 只有 gtid_binlog_state 這一個變數；變數的說明只寫它記錄所有寫進 binlog 的 GTID，是不是 errant 要自己判斷。gtid_slave_pos、gtid_binlog_pos 等變數在這項的參考沒有顯示
+    evidence: code
+    refs: [mdb114-dg-gtid-binlog-state, mdb114-dg-gtid-binlog-state-desc, ex021-dg-slave-status-gtid, ex021-dg-scrapers-list]
+  - id: slow-log-verbosity
+    kind: builtin-history
+    tool: slow log 加 `log_slow_verbosity`
+    answers: 每筆慢語句的掃描與回傳列數；log_slow_verbosity 加 engine 多記讀了幾頁，加 query_plan 多記有沒有全表掃描與暫存表，加 explain 附上執行計畫
+    needs: slow_query_log 預設關（lab：預設是 0）
+    keeps: 預設是檔案，也可以是表（由 log_output 決定）
+    covers: [slow-query-plan, scan-waits-on-rows-outside-range]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 slow log 內容的；每句 SQL 一筆文字
+    limits: log_slow_verbosity 的預設值是空的（lab）
+    evidence: code
+    refs: [mdb114-dg-slowlog-off-default, mdb114-dg-slowlog-verbosity-names, mdb114-dg-slowlog-pages, mdb114-dg-slowlog-query-plan, mdb114-dg-slowlog-explain, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: innodb-print-all-deadlocks
+    kind: builtin-history
+    tool: "`innodb_print_all_deadlocks`"
+    answers: 每一次 deadlock 的細節都寫進 error log，內容和 LATEST DETECTED DEADLOCK 相同；lab：error log 多了 55 行，第一行是 Transactions deadlock detected, dumping detailed information.
+    needs: 預設關，可以線上打開
+    keeps: 在 error log 裡
+    covers: [deadlock-by-lock-order, deadlock-by-fk-shared-lock]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 error log 內容的；每次 deadlock 一段文字
+    limits: lab 做的是兩個交易以相反順序更新（deadlock-by-lock-order），沒有做 FK 檢查造成的 deadlock，所以 deadlock-by-fk-shared-lock 只能部分回答：FK 造成時鎖模式與語句是否同樣寫進 log 沒有試；innodb_deadlock_report 是預設的 full；error log 取自 docker logs
+    evidence: tested
+    refs: [mdb114-dg-all-deadlocks-var, mdb114-dg-all-deadlocks-print, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d4-mdb-deadlock-status-and-log"]
+  - id: innodb-status-output
+    kind: builtin-history
+    tool: "`innodb_status_output`、`innodb_status_output_locks`"
+    answers: 至少每隔 15 秒把 SHOW ENGINE INNODB STATUS 的內容寫進 error log；加開 locks 那一個會多印鎖的細節
+    needs: 兩個都預設關（lab：預設都是 0），可以線上打開；locks 那一個要先開 innodb_status_output
+    keeps: 在 error log 裡
+    covers: [purge-outpaced-by-writes, redo-log-too-small]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 error log 內容的；整份狀態是文字
+    limits: 間隔寫死 15 秒，不能調；呼叫週期不在參考裡，所以只能說至少相隔 15 秒。拿不到 lock_sys 時（nowait）略過整個 TRANSACTIONS 段。LOG 段只有 LSN、沒有 redo log 容量（見 innodb-status-log-and-buffer）
+    evidence: code
+    refs: [mdb114-dg-status-output-var, mdb114-dg-status-output-locks, mdb114-dg-status-output-15s, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: sql-error-log
+    kind: builtin-history
+    tool: plugin `sql_errlog`（SQL_ERROR_LOG）
+    answers: "每個錯誤（預設警告也記）至少記一行：時間、使用者、類型、錯誤碼、錯誤訊息、SQL 原文。lab：ERROR 1062: Duplicate entry '1' for key 'PRIMARY' : INSERT INTO app.hot VALUES (1,0)"
+    needs: plugin 預設沒有載入（lab）；lab 用 INSTALL SONAME 'sql_errlog' 載入
+    keeps: 檔案 sql_errors.log，預設每個 1,000,000 位元組、輪替 9 個（lab 的預設參數：size_limit 1000000、rotations 9、warnings ON、with_db_and_thread_info OFF）
+    covers: [statement-error-code]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；每筆錯誤一行文字
+    limits: lab 試了重複鍵（1062）與 lock wait timeout（1205），都有記到；1205 那一句記了兩行，原因沒有查；沒有試輪替
+    evidence: tested
+    refs: [mdb114-dg-errlog-format, mdb114-dg-errlog-filename, mdb114-dg-errlog-size-limit, mdb114-dg-errlog-rotations, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d7-mdb-sql-errlog-lines"]
+  - id: events-statements-history
+    kind: builtin-history
+    tool: "`performance_schema.events_statements_history`、`events_statements_history_long`"
+    answers: lab：啟用 consumer 後，events_statements_history_long 記得到失敗語句的錯誤碼（MYSQL_ERRNO 1062）與 SQL 原文（SQL_TEXT）。原始碼：events_statements_current 表有這兩個欄位；events_statements_history 是否同欄位，參考沒有確認
+    needs: performance_schema 要開（預設關，要重啟）；即使開了，events_statements_current、history、history_long 三個 consumer 預設都是 NO（lab），lab 用 UPDATE setup_consumers 啟用
+    keeps: 每條連線與全域各有列數上限（兩個 size 變數）；events_statements_history_long 是環狀緩衝
+    covers: [statement-error-code]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀這兩張表的；它的 events_statements collector 讀的是依 digest 彙總的 events_statements_summary_by_digest
+    limits: lab 只看啟用之後的語句，沒有量測啟用的負擔
+    evidence: tested
+    refs: [mdb114-dg-pfs-enable, mdb114-dg-stmt-history-flag, mdb114-dg-stmt-errno, mdb114-dg-stmt-sql-text, mdb114-dg-stmt-history-size, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d8-mdb-statement-consumers-off"]
+  - id: sys-diagnostics
+    kind: self-diagnosis
+    tool: "`CALL sys.diagnostics(...)`"
+    answers: 一次收集一份報告：全域變數、多個 sys view 的前後兩次取值與差值。lab：在 MariaDB 上執行完（exit 0），performance_schema 關時輸出 1178 與 1192 行（兩種參數），開時 1741 與 1860 行
+    needs: sys schema；procedure 裡直接查 performance_schema.threads；說明寫要 SUPER
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；輸出是多段報告
+    limits: 說明列的支援版本只有 MySQL。lab 只看結束碼與行數，沒有檢查報告內容是否完整、哪些段落是空的，也沒有量測執行時對資料庫的影響
+    evidence: code
+    refs: [mdb114-dg-sysdiag-purpose, mdb114-dg-sysdiag-super, mdb114-dg-sysdiag-versions, mdb114-dg-sysdiag-pfs-threads, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: threadpool-blocked-warning
+    kind: self-diagnosis
+    tool: error log 的 `Threadpool could not create additional thread ...`
+    answers: thread pool 卡住超過 30 秒而且已到 thread 上限時，server 自己寫一則訊息：指出上限已到、可以從 extra_port 連進來查、常見成因是 client 長時間佔住資源
+    needs: extra_port 預設沒有開（lab：預設 extra_port 是 0，thread_handling 是 one-thread-per-connection）
+    covers: [thread-pool-threads-exhausted]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；內容是 error log 的文字
+    evidence: code
+    refs: [mdb114-dg-tpool-blocked-msg, mdb114-dg-tpool-blocked-delay, mdb114-dg-extra-port-desc, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: pt-stalk
+    kind: external-tool
+    tool: "`pt-stalk`（percona-toolkit v3.7.2）"
+    answers: 條件成立（--variable 超過 --threshold）時把現場存成檔案，其中有 SHOW ENGINE INNODB STATUS。lab（MariaDB 11.4.13，--no-stalk 直接收集）：得到 innodbstatus1、innodbstatus2、processlist、variables 等檔（另有 slave-status），沒有 ps-locks-transactions 與 threads
+    needs: 觸發預設是 Threads_running 超過 25
+    cost: POD 原文（--collect-gdb，預設關）：This will freeze the server for some period of time, ranging from a second or so to much longer on very busy systems with a lot of memory and many threads in the server.
+    bridge: triggered-capture
+    bridge_note: 觸發後把現場寫成檔案
+    limits: lab 只用 --no-stalk 收集，沒有測門檻觸發，只列檔名、沒有檢查各檔內容；容器裡沒有 gdb，相關收集沒有試。對 MariaDB 沒有收到 ps-locks-transactions 與 threads。lab 與參考都沒有顯示它收到的檔案能確認哪一個失效模式。觸發條件是 Threads_running，少數 session 被卡住而 Threads_running 不高時是否會觸發，沒有核對
+    evidence: code
+    refs: [pt372-dg-stalk-thr2, pt372-dg-stalk-ies, pt372-dg-stalk-risk-gdb, exp-mysql-diag]
+  - id: pt-kill
+    kind: external-tool
+    tool: "`pt-kill --print`（percona-toolkit v3.7.2）"
+    answers: 輪詢 SHOW FULL PROCESSLIST，把符合條件的查詢（--busy-time 執行太久、--idle-time 閒置太久）以 KILL 字串印出；只加 --print（不加 --kill）時不會真的 kill。lab（MariaDB 11.4.13）：加 --match-command Sleep 與 --idle-time 時列出閒置連線的 KILL 行，連續兩秒以上同一個連線 id 還在
+    cost: POD 原文：There are a lot of special rules to follow, such as "don't kill replication threads," so be careful not to kill something important!
+    bridge: triggered-capture
+    bridge_note: 符合條件時印出
+    limits: "--busy-time 與 --idle-time 看 processlist 的 Time（分別限 Command=Query 與 Sleep）；POD 另有 --match-state、--match-info 等條件。輸出只有連線 id、閒置秒數與 NULL（沒有語句），看不出這條閒置連線有沒有開著交易或握著鎖（lab）"
+    evidence: tested
+    refs: [pt372-dg-kill-desc, pt372-dg-kill-sql, pt372-dg-kill-busy, pt372-dg-kill-print, pt372-dg-kill-dont, pt372-dg-kill-state, exp-mysql-diag]
+    tested_by: ["exp-mysql-diag#d1-pt-kill-print-finds-idle"]
+
 bad_queries:
   - case: 全表掃描、缺索引
     signals: [slow-queries, slow-sql-visibility, buffer-pool-misses, throughput-drop]

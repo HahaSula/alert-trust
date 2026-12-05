@@ -12,7 +12,8 @@
    "G4.other_source": 0,
    "G5": 3,
    "G6": 0,
-   "G7": 18
+   "G7": 18,
+   "G8": 0
   },
   "clickhouse": {
    "G1": 0,
@@ -26,7 +27,8 @@
    "G4.other_source": 16,
    "G5": 6,
    "G6": 2,
-   "G7": 46
+   "G7": 46,
+   "G8": 0
   },
   "etcd": {
    "G1": 0,
@@ -40,7 +42,8 @@
    "G4.other_source": 1,
    "G5": 11,
    "G6": 5,
-   "G7": 33
+   "G7": 33,
+   "G8": 0
   },
   "grafana_alerting": {
    "G1": 0,
@@ -54,7 +57,8 @@
    "G4.other_source": 0,
    "G5": 5,
    "G6": 0,
-   "G7": 21
+   "G7": 21,
+   "G8": 0
   },
   "host": {
    "G1": 0,
@@ -68,7 +72,8 @@
    "G4.other_source": 4,
    "G5": 10,
    "G6": 0,
-   "G7": 8
+   "G7": 8,
+   "G8": 0
   },
   "mariadb": {
    "G1": 25,
@@ -82,7 +87,8 @@
    "G4.other_source": 13,
    "G5": 15,
    "G6": 6,
-   "G7": 68
+   "G7": 68,
+   "G8": 7
   },
   "mongodb_exporter": {
    "G1": 6,
@@ -96,7 +102,8 @@
    "G4.other_source": 0,
    "G5": 8,
    "G6": 4,
-   "G7": 38
+   "G7": 38,
+   "G8": 11
   },
   "mysql": {
    "G1": 26,
@@ -110,7 +117,8 @@
    "G4.other_source": 11,
    "G5": 16,
    "G6": 3,
-   "G7": 57
+   "G7": 57,
+   "G8": 3
   },
   "observer": {
    "G1": 0,
@@ -124,7 +132,8 @@
    "G4.other_source": 0,
    "G5": 0,
    "G6": 0,
-   "G7": 9
+   "G7": 9,
+   "G8": 0
   },
   "postgres_exporter": {
    "G1": 22,
@@ -138,7 +147,8 @@
    "G4.other_source": 45,
    "G5": 16,
    "G6": 3,
-   "G7": 61
+   "G7": 61,
+   "G8": 12
   },
   "prometheus": {
    "G1": 0,
@@ -152,7 +162,8 @@
    "G4.other_source": 0,
    "G5": 4,
    "G6": 0,
-   "G7": 30
+   "G7": 30,
+   "G8": 0
   },
   "redis_exporter": {
    "G1": 5,
@@ -166,7 +177,8 @@
    "G4.other_source": 0,
    "G5": 8,
    "G6": 6,
-   "G7": 46
+   "G7": 46,
+   "G8": 12
   },
   "thanos": {
    "G1": 0,
@@ -180,7 +192,8 @@
    "G4.other_source": 0,
    "G5": 9,
    "G6": 0,
-   "G7": 12
+   "G7": 12,
+   "G8": 0
   },
   "tidb": {
    "G1": 0,
@@ -194,7 +207,8 @@
    "G4.other_source": 1,
    "G5": 11,
    "G6": 2,
-   "G7": 37
+   "G7": 37,
+   "G8": 0
   },
   "victorialogs": {
    "G1": 0,
@@ -208,7 +222,8 @@
    "G4.other_source": 0,
    "G5": 4,
    "G6": 0,
-   "G7": 13
+   "G7": 13,
+   "G8": 0
   },
   "victoriametrics": {
    "G1": 0,
@@ -222,7 +237,8 @@
    "G4.other_source": 0,
    "G5": 1,
    "G6": 0,
-   "G7": 10
+   "G7": 10,
+   "G8": 0
   },
   "vmagent": {
    "G1": 0,
@@ -236,7 +252,8 @@
    "G4.other_source": 0,
    "G5": 3,
    "G6": 0,
-   "G7": 4
+   "G7": 4,
+   "G8": 0
   },
   "vmalert": {
    "G1": 0,
@@ -250,7 +267,8 @@
    "G4.other_source": 0,
    "G5": 1,
    "G6": 0,
-   "G7": 13
+   "G7": 13,
+   "G8": 0
   },
   "yugabytedb": {
    "G1": 0,
@@ -264,8 +282,9 @@
    "G4.other_source": 4,
    "G5": 4,
    "G6": 2,
-   "G7": 39
+   "G7": 39,
+   "G8": 0
   }
  },
- "note": "check_trace.py 的缺口計數基準；tests/test_trace.py 在 G1、G2、G3、G5、G6、G7、G4.not_in_list、G4.no_list 任何一項增加時失敗。更新：python3 tools/check_trace.py --write-baseline"
+ "note": "check_trace.py 的缺口計數基準；tests/test_trace.py 在 G1、G2、G3、G5、G6、G7、G8、G4.not_in_list、G4.no_list 任何一項增加時失敗。更新：python3 tools/check_trace.py --write-baseline"
 }

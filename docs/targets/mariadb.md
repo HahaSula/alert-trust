@@ -596,5 +596,6 @@ lab 都在 [`lab/targets/mysql/`](https://github.com/HahaSula/alert-trust/tree/m
 - [`custom-queries/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/custom-queries)：extra_port、METADATA_LOCK_INFO、gtid_binlog_state、ASH 彙總、資料庫停機。[^my-q-exp]
 - [`ash/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/ash)：三台 Galera 的 quorum、沒有 replica 時的 binlog 過期、auto_increment、ASH 取樣器。[^my-asp-exp][^my-asp-exp-ash]
 - [`trace/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/trace)：exporter 實際送出的 SQL。[^exp-mysql-trace]
+- [`diag/`](https://github.com/HahaSula/alert-trust/tree/main/lab/targets/mysql/diag)：MariaDB 11.4.13 告警之後怎麼確認成因：誰擋誰、metadata lock、deadlock 的紀錄、執行中語句的計畫、語句歷史、percona-toolkit 3.7.2（不開 host port）。[^exp-mysql-diag]
 
 10.6、10.11、11.8、12.3 沒有跑 lab，差異只讀碼（[版本差異](versions/mariadb.md)）。

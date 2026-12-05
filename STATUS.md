@@ -5,8 +5,8 @@
 ## 現況
 
 - GitHub repo `HahaSula/alert-trust`，Pages 由 GitHub Actions 發布。
-- 19 張卡（10 個監控與主機元件、9 個資料庫 target）、449 個訊號、623 條規則；`validate.py` 0 錯誤、1 個警告；`--strict` 建置通過。
-- 原始碼參考 105+ 筆（釘版本與行號），實驗參考多數已換成 `lab/` 的公開結果。
+- 19 張卡（10 個監控與主機元件、9 個資料庫 target）、469 個訊號、623 條規則；`validate.py` 0 錯誤、1 個警告；`--strict` 建置通過。
+- 原始碼參考 391 筆（釘版本與行號），實驗參考多數已換成 `lab/` 的公開結果。
 
 ## 已完成
 
@@ -47,6 +47,7 @@
 | 時間契約不合時給兩個方向：目前合格的 rule、方案 A 改 rule（最短合格視窗，可另存）、方案 B 改環境（`scrape_interval`、`query_offset`） | `tools/fit_contracts.py` |
 | metric 來源檢查：每個 metric 要對到 config 的 scrape job、live 快照或使用者回答，不假定（使用者在 v0.1.0 用 opencode 時回報 AI 直接假定來源） | `tools/check_metric_sources.py`、`env/sources.example.yaml` |
 | `rule-review` skill 與流程圖：先確認體系與基礎設施覆蓋，再看時間契約；離線用 `tools/rules_to_snapshot.py` | `plugins/core/skills/rule-review/`、`docs/tools/rule-review.md` |
+| MariaDB／MySQL 告警之後的診斷方法（試點）與小 lab | `catalog/targets/mariadb.yaml`、`mysql.yaml` 的 `diagnostics`、`docs/usage/`、`lab/targets/mysql/diag/` |
 
 ## 進行中
 
@@ -95,9 +96,43 @@
 
 - 「怎麼用比較好」偏少：37 個機制裡只有 22 個歸得到用法，其餘只有「會怎麼壞」。卡片的用法多數是監控設定，不是資料庫本身的用法。
 - etcd、TiDB、YugabyteDB、ClickHouse 四頁沒有機制段（卡片還沒有 `mechanisms`）。
-- 85 個失效模式裡有 66 個要靠診斷才知道成因（訊號分不出、有一塊 exporter 看不到、或沒有訊號）。「出事當下怎麼診斷」目前只列出這些失效模式與卡片已有的方案；診斷方法本身還在整理（先做 MariaDB 與 MySQL）。
+- 85 個失效模式裡有 66 個要靠診斷才知道成因（訊號分不出、有一塊 exporter 看不到、或沒有訊號）。MariaDB、MySQL 的 31 個已有 21 個對得到診斷方法，剩 10 個（MariaDB 7、MySQL 3）；PostgreSQL、MongoDB、Valkey 的 35 個還沒有診斷方法，頁面只列出失效模式與卡片已有的方案。
 - 用法歸類與主題是一個人的判斷，主題只是導覽分組。
 - 寬表格在手機上靠橫向捲動；沒有在真的瀏覽器裡操作過。
+
+### 診斷方法（試點：MariaDB、MySQL）
+
+MariaDB、MySQL 兩張卡新增選填欄位 `diagnostics`：告警響了之後，在資料庫上怎麼確認成因，以及每個方法怎麼接回監控。使用頁「出事當下怎麼診斷」一節由它產生；欄位格式與檢查見 `docs/contributing.md#diagnostics`，缺口檢查是 `tools/check_trace.py` 的 G8。
+
+| 項目 | MariaDB | MySQL |
+|---|---|---|
+| 診斷方法筆數 | 22 | 23 |
+| 依據 | 實測 10、讀碼 12 | 實測 10、讀碼 13 |
+| 種類 | 當下的狀態 13、資料庫自己留的紀錄 5、自動收集或自己下結論 2、外部工具 2 | 當下的狀態 9、資料庫自己留的紀錄 5、自動收集或自己下結論 2、外部工具 7 |
+| 接回監控的方式 | 告警後人工查 9、走 log 5、exporter 已經在收 3、可用自訂查詢轉成 metric 3、門檻或告警觸發的自動收集 2 | 告警後人工查 11、exporter 已經在收 5、走 log 3、門檻或告警觸發的自動收集 3、可用自訂查詢轉成 metric 1 |
+| G8（之前 → 之後） | 18 → 7 | 13 → 3 |
+
+兩張卡都沒有「要靠取樣器存成歷史」（`sampler`）的方法。
+
+Lab：`lab/targets/mysql/diag/`。MariaDB 11.4.13、MySQL 8.4.7、percona-toolkit 3.7.2；21 個假設（`exp-mysql-diag`）全部通過。結果檔兩份：`results/run-20261205.md`、`results/run-d4-20261205.md`。
+
+lab 看到、和直覺或文件讀法不同的（數字照 lab README）：
+
+- MySQL 預設 `log_error_verbosity=2` 時，deadlock 的內容進了 error log（多 38 行），但 0 行含 deadlock 字樣，`performance_schema.error_log` 也沒有列；改成 3 後多 46 行、1 行含字樣（`MY-012468`）。MariaDB 多 55 行，其中 1 行含字樣。
+- `pt-deadlock-logger` 3.7.2：MySQL stdout 3 行，MariaDB 11.4.13 stdout 0 行、結束碼 0。
+- MySQL 的 `sys.schema_table_lock_waits` 有 4 列，其中 2 列的阻擋者是 ALTER 自己的 `SHARED_UPGRADABLE`。
+- MySQL 重複鍵的連線結束後，別的連線查 `events_statements_history` 的 `MYSQL_ERRNO <> 0` 只看到 1064 的 `select $$`；同一條連線自己查得到 1062。
+- `pt-kill` 連 MySQL 8.4.7 新帳號（`caching_sha2_password`）：DSN 不加 `s=1` 結束碼 255，加 `s=1` 結束碼 0。
+
+限制：
+
+- 方法清單不是窮舉：只整理了內建診斷、資料庫自己留的紀錄、sys schema、percona-toolkit。
+- 45 筆裡 25 筆只讀碼（MariaDB 12、MySQL 13）。
+- lab 只看官方映像的預設，每個情境一個等待者、一個阻擋者；沒有做 FK 造成的 deadlock，`pt-stalk` 沒有測門檻觸發。
+- 沒有量測任何方法執行時的負擔，`cost` 只引參考原文。
+- 「接回監控」是依 mysqld_exporter v0.21.0 的 collector 清單與查詢判斷的；`custom-query` 只是指出可以這樣接，沒有實作也沒有實測。
+- 還沒有方法的 10 個失效模式：MariaDB 的 `deadlock-counter-in-find-cycle`、`optimistic-kill-misses-lock-wait`、`parallel-apply-not-parallelizable`、`connections-exhausted`、`galera-apply-stuck-on-certification`、`galera-sync-wait-lost-after-reset`、`binlog-cache-spill-with-full-tmpdir`；MySQL 的 `redo-consumer-blocks-new-connections`、`connections-exhausted`、`connection-storm`。
+- PostgreSQL、MongoDB、Valkey 還沒做。
 
 ## Harness 計畫與 review（2026-11-15）
 
@@ -174,6 +209,7 @@ Review 找到、還沒解決的問題：
 24. **五段遷移時沒有依據而沒寫的「正確使用」**：Prometheus `--query.max-samples`、VM `-search.max*`；Valkey 的 KEYS 改 SCAN、Lua 逾時、slowlog-max-len；MongoDB 建 index、16MB 上限、slowms；etcd 備份、watch／lease 用法；PostgreSQL auto-discover、query-exporter cache_seconds。etcd 請求過大回 InvalidArgument，現有錯誤率規則與 mixin 都不算這個 code。
 25. **手寫 target 頁的五段整理**：「建議的 exporter 設定」與 query-exporter 帳號併入或連到 `usage`；「九個面向一覽」補上拆出的新 id；「效能與故障情境」改由 `bad_queries` 產生或精簡；PG「監測自檢」指向新的 observe 訊號；各頁版本段與「監控模型」段和 usage 重疊。
 26. **bad_queries 沒有依據的部分**：YugabyteDB 鎖衝突與交易時間沒有訊號；Thanos query-errors 沒有 refs；VM `-search.max*` 沒有確認的 metric；PG、TiDB 沒有連線被拒的計數；Prometheus 碰到 `--query.max-samples` 的行為沒有讀碼。
+27. **診斷方法的後續**：PostgreSQL、MongoDB、Valkey 三張卡（35 個失效模式）；MariaDB、MySQL 剩下的 10 個；lab 沒做的：FK 造成的 deadlock、`pt-stalk` 門檻觸發、`pt-deadlock-logger` 對 MariaDB 沒有輸出的原因、`sql_errlog` 的 1205 記兩行的原因。
 
 ## 已做的決定
 

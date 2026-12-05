@@ -43,7 +43,7 @@ python3 tools/validate.py              # 0 個錯誤；--refs 列出還沒有參
 python3 tools/build_pages.py
 python3 tools/check_docs_links.py         # nav、相對連結、錨點、[^key]；要先跑 build_pages.py
 python3 -m unittest discover -s tests
-python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G6 缺口計數與清單，不會失敗（G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目）
+python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G8 缺口計數與清單，不會失敗（G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目；G8 是要靠診斷才知道成因、卻沒有任何診斷方法涵蓋的失效模式，只算有 failure_modes 的卡）
 # 缺口只能減少：tests/test_trace.py 比對 catalog/trace-baseline.json，任何一項增加就失敗。
 # 先把缺口修掉；確認是刻意的才更新基準：python3 tools/check_trace.py --write-baseline（diff 一起 commit）
 promtool check rules rules/**/*.yml    # vmalert 的 vlogs 規則用 vmalert -dryRun
@@ -80,6 +80,8 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/docs squidfunk/mkdocs-material:9
 機制與失效模式（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey 五張卡）：`mechanisms`、`failure_modes` 兩個選填欄位，格式與 T1–T3 檢查見 `docs/contributing.md#mechanisms`。「資料庫使用」篇章（`docs/usage/`）由這兩個欄位加上 `usage`、`bad_queries`、`blind_spots` 產生，頁面不加新的事實；分組靠三個選填欄位：`usage[].mechanism`（歸到哪個機制，判斷不了就不標）、`usage[].kind: monitoring`（為了監控要做的設定）、`mechanisms[].theme`（跨資料庫的導覽分組）。這個篇章不寫沒有依據的效能比較。從 issue 來的失效模式在釘到 commit 或 lab 重現前一律 `evidence: inferred`，issue 編號寫在 `sources`。
 
 實驗的假設（P2 試點）：實驗參考可以列 `hypotheses`，實測項目用 `tested_by: ["<實驗 ref>#<假設 id>"]` 指過去；E1（假設要 pass）、E2（版本要重疊）與 G7 見 `docs/contributing.md#hypotheses`。新寫的實測項目都要有 `tested_by`。
+
+診斷方法（試點：MariaDB、MySQL 兩張卡）：`diagnostics` 是選填欄位，格式、`kind`／`bridge` 的允許值與檢查見 `docs/contributing.md#diagnostics`；使用頁的「出事當下怎麼診斷」由它產生。範圍是告警響了之後在資料庫上確認成因的方法（當下的狀態、資料庫自己留的紀錄、自動收集、外部工具），不是新的監控訊號；每筆都要寫怎麼接回監控（`bridge`）。每一句都要有釘版本的參考或 lab 假設支持，寫不出依據的就不寫。exporter「沒有讀」這類否定句要指到 collector 清單的參考，而且說清楚沒有讀的是什麼（表、log 內容），不要寫成「沒有讀這個變數」。`covers` 只列這個方法真的能確認的失效模式，只能確認一部分時 `limits` 要寫缺什麼；`cost` 只寫參考原文有的（引原文），沒有就不寫，頁面會說明「沒寫不代表沒有代價」；實測項目用 `tested_by` 指到假設。新增一張卡的診斷方法時的流程：調查 → 整理成欄位 → 由另一個人（或另一個 agent）逐句對參考複查 → 修正 → 再複查，最後才寫進卡片並更新 G8 基準。
 
 ## 證據規則（最重要）
 

@@ -1,0 +1,184 @@
+# 診斷方法的輕量實驗（lab/targets/mysql/diag）：告警響了之後，在資料庫上查不查得出成因。
+# 一次執行：MariaDB 11.4.13（performance_schema 關與開各一台）、MySQL 8.4.7、percona-toolkit 3.7.2。
+# 每個假設的數字都取自 results/run-20261205.md 的同名小節（D0～D10）；D4 另有只跑那一節的 results/run-d4-20261205.md
+# （./run.sh d4），多記了 error log 新增行裡含 deadlock 字樣的行數。
+refs:
+  exp-mysql-diag:
+    kind: experiment
+    title: "MySQL 8.4.7／MariaDB 11.4.13 診斷方法實驗：誰擋誰（row lock、metadata lock）、deadlock 的紀錄、執行中語句的計畫、語句歷史、sys.diagnostics、percona-toolkit 3.7.2"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/diag/results/run-20261205.md"
+    hypotheses:
+      - id: d0-mdb-defaults
+        claim: MariaDB 11.4.13 官方映像的預設：metadata_lock_info 與 sql_errlog 兩個 plugin 沒有載入，THREAD_POOL_GROUPS 與 THREAD_POOL_QUEUES 是 ACTIVE；slow_query_log、innodb_status_output、innodb_status_output_locks、performance_schema 都是 0，log_slow_verbosity 是空的，innodb_deadlock_report 是 full
+        versions: ["MariaDB 11.4.13"]
+        method: "D0：啟動後、還沒改任何設定時查 information_schema.PLUGINS 與各個變數"
+        expect:
+          appear: ["PLUGINS 只列出 THREAD_POOL_GROUPS、THREAD_POOL_QUEUES（ACTIVE）", "@@innodb_deadlock_report: full", "@@thread_handling: one-thread-per-connection、@@extra_port: 0"]
+          disappear: ["METADATA_LOCK_INFO、SQL_ERROR_LOG（不在 PLUGINS 裡）"]
+        result: pass
+        limits: 只看 docker 官方映像 mariadb:11.4 的預設，啟動參數只加了 innodb-buffer-pool-size 與 innodb-print-all-deadlocks；套件安裝或其他版本沒有試
+      - id: d1-mdb-lock-waits-without-pfs
+        claim: MariaDB 在 performance_schema 關著時，information_schema.INNODB_LOCK_WAITS 與 sys.innodb_lock_waits 列得出誰擋誰（等待者與阻擋者的連線 id、現成的 KILL 字串）；阻擋者是閒置連線時，blocking_query 與 INNODB_TRX 的 trx_query 都是 NULL
+        versions: ["MariaDB 11.4.13"]
+        method: "D1（mdb）：一條連線 BEGIN 後 UPDATE app.hot id=1 不 commit 並閒置，另一條連線 UPDATE 同一列，3 秒後查"
+        expect:
+          appear: ["INNODB_LOCK_WAITS 一列（requesting_trx_id、blocking_trx_id）", "sys.innodb_lock_waits：waiting_pid、blocking_pid、sql_kill_blocking_connection", "blocking_query: NULL"]
+        result: pass
+        limits: 只做一個等待者、一個阻擋者；阻擋者閒置時它之前跑了哪一句，這兩個來源都看不到
+      - id: d1-my-lock-waits-and-session
+        claim: MySQL 的 performance_schema.data_lock_waits 與 sys.innodb_lock_waits 列得出誰擋誰；阻擋者閒置時 blocking_query 是 NULL，但 sys.session 的 last_statement 有它最後執行的那一句
+        versions: ["MySQL 8.4.7"]
+        method: "D1（my）：同 D1（mdb）的情境，另查 sys.session"
+        expect:
+          appear: ["data_lock_waits 一列（REQUESTING_THREAD_ID、BLOCKING_THREAD_ID）", "sys.innodb_lock_waits 的 blocking_query: NULL", "sys.session：command Sleep、trx_state ACTIVE、last_statement 是那句 UPDATE"]
+        result: pass
+        limits: 阻擋者的交易只有一句；交易裡有多句時 last_statement 只是最後一句，拿鎖的可能是更早的語句（沒有試）
+      - id: d1-pt-kill-print-finds-idle
+        claim: pt-kill 3.7.2 加 --print、--match-command Sleep、--idle-time 時列得出閒置連線的 KILL 行，而且沒有真的 kill（下一秒同一個連線 id 還在）；對 MariaDB 與 MySQL 都一樣
+        versions: ["MariaDB 11.4.13", "MySQL 8.4.7"]
+        method: "D1：阻擋者閒置期間執行 pt-kill --match-command Sleep --match-db app --idle-time 2 --print --run-time 2 --interval 1"
+        expect:
+          appear: ["# <時間> KILL <阻擋者的連線 id> (Db: app) (Sleep N sec) NULL，連續兩秒以上同一個 id"]
+        result: pass
+        limits: 輸出只有連線 id、閒置秒數與 NULL（沒有語句），看不出這條閒置連線有沒有開著交易或握著鎖；連 MySQL 時 DSN 加了 s=1（見 d9-pt-first-connect-needs-tls）
+      - id: d2-mdb-mdl-info-granted-only
+        claim: MariaDB 的 information_schema.METADATA_LOCK_INFO 只列已經拿到的 metadata lock：閒置交易的 MDL_SHARED_READ 看得到（連線 id、持有多久），排在後面的 ALTER 與 SELECT 的等待不在表裡，等待者要從 processlist 的 state 看
+        versions: ["MariaDB 11.4.13"]
+        method: "D2（mdb）：INSTALL SONAME 'metadata_lock_info'；一條連線 BEGIN 後 SELECT app.t2 並閒置，第二條 ALTER TABLE t2，第三條 SELECT t2，3 秒後查"
+        expect:
+          appear: ["METADATA_LOCK_INFO：閒置連線的 MDL_SHARED_READ（app.t2，LOCK_TIME_MS 有值）", "ALTER 那條連線已拿到的 MDL_SHARED_UPGRADABLE", "processlist：ALTER 與 SELECT 都是 Waiting for table metadata lock"]
+          disappear: ["ALTER 在等的那把鎖、SELECT 在等的那把鎖（表裡沒有）"]
+        result: pass
+        limits: plugin 預設沒有載入（見 d0-mdb-defaults）；只做單一張表
+      - id: d2-my-mdl-pending-and-waits
+        claim: MySQL 的 performance_schema.metadata_locks 同時列出 GRANTED 與 PENDING 的鎖，sys.schema_table_lock_waits 把等待者與持有者配對並附 KILL 字串；wait/lock/metadata/sql/mdl 這個 instrument 預設是啟用的
+        versions: ["MySQL 8.4.7"]
+        method: "D2（my）：同 D2（mdb）的情境，沒有改任何 performance_schema 設定；D10 查 setup_instruments"
+        expect:
+          appear: ["metadata_locks：t2 的 SHARED_READ GRANTED（閒置連線）、EXCLUSIVE PENDING（ALTER）、SHARED_READ PENDING（SELECT）", "sys.schema_table_lock_waits 4 列，其中 2 列的 blocking_pid 是閒置連線", "setup_instruments：wait/lock/metadata/sql/mdl ENABLED YES"]
+        result: pass
+        limits: view 的 4 列裡另有 2 列把 ALTER 自己已拿到的 SHARED_UPGRADABLE 列為阻擋者（blocking_pid 是 ALTER 那條連線），照 sql_kill_blocking_connection 去 kill 會殺到 ALTER；最前面的持有者要自己認
+      - id: d3-mdb-handler-open-holds-mdl
+        claim: MariaDB 的連線執行 HANDLER ... OPEN 後閒置時，METADATA_LOCK_INFO 看得到它握著 MDL_SHARED_READ，但 INNODB_TRX 沒有任何列，processlist 只是 Sleep
+        versions: ["MariaDB 11.4.13"]
+        method: "D3：一條連線 HANDLER t3 OPEN 後閒置，3 秒後查三個來源"
+        expect:
+          appear: ["METADATA_LOCK_INFO：MDL_SHARED_READ（app.t3）", "INNODB_TRX 的列數：0", "processlist：Sleep、INFO 是 NULL"]
+        result: pass
+        limits: 沒有接著做 ALTER 來確認它擋得住 DDL；只做 MariaDB
+      - id: d4-mdb-deadlock-status-and-log
+        claim: MariaDB 發生 deadlock 後，SHOW ENGINE INNODB STATUS 的 LATEST DETECTED DEADLOCK 段有每個交易的語句、它在等的鎖與擋住它的鎖（CONFLICTING WITH，含鎖模式）；innodb_print_all_deadlocks=ON 時同樣的內容寫進 error log，第一行含 deadlock 字樣
+        versions: ["MariaDB 11.4.13"]
+        method: "D4（mdb）：兩個交易以相反順序更新 app.hot 的 id=1、id=2；比較容器 log 在前後的行數，run-d4-20261205.md 另外數了新增行裡含 deadlock 字樣的行"
+        expect:
+          appear: ["LATEST DETECTED DEADLOCK 段：UPDATE 語句、WAITING FOR THIS LOCK TO BE GRANTED、CONFLICTING WITH、lock_mode X locks rec but not gap", "error log 多了 55 行，其中 1 行含 deadlock 字樣：第一行 [Note] InnoDB: Transactions deadlock detected, dumping detailed information."]
+        result: pass
+        limits: innodb_deadlock_report 是預設的 full；只做相反順序更新，沒有做 FK 檢查造成的 deadlock；error log 取自 docker logs
+      - id: d4-my-deadlock-log-needs-verbosity-3
+        claim: MySQL 在 innodb_print_all_deadlocks=ON、log_error_verbosity 是預設的 2 時，error log 有 deadlock 的交易細節但沒有任何一行含 deadlock 字樣；改成 3 才多出 [Note] [MY-012468] Transactions deadlock detected 這一行，performance_schema.error_log 也才有這一列
+        versions: ["MySQL 8.4.7"]
+        method: "D4（my）：同 D4（mdb）的 deadlock 做兩次，第二次之前 SET GLOBAL log_error_verbosity=3；比較容器 log 的行數。run-d4-20261205.md 另外數了每次新增行裡含 deadlock 字樣（不分大小寫）的行，並在兩次之後各查一次 performance_schema.error_log"
+        expect:
+          appear: ["verbosity 2：error log 多了 38 行，從 TRANSACTION ...、MySQL thread id ...、UPDATE 語句開始", "verbosity 3：多了 46 行，其中 1 行含 deadlock 字樣：第一行 [Note] [MY-012468] [InnoDB] Transactions deadlock detected, dumping detailed information.", "verbosity 3 之後 performance_schema.error_log：一列 MY-012468（PRIO Note）"]
+          disappear: ["verbosity 2 的 38 行裡含 deadlock 字樣的行（0 行）", "verbosity 2 時 performance_schema.error_log 裡含 deadlock 的列（沒有任何列）"]
+        result: pass
+        limits: 兩次輸出只比較行數、關鍵字行數與前 6 行，沒有逐行比對；error log 取自 docker logs；用關鍵字 deadlock 在 log 上做告警時，預設的詳細程度下不會命中
+      - id: d4-pt-deadlock-logger-mysql-only
+        claim: pt-deadlock-logger 3.7.2 對 MySQL 8.4.7 印得出最近一次 deadlock 的兩個交易（thread、鎖模式、是不是 victim、語句）；對 MariaDB 11.4.13 同樣的 deadlock 結束碼是 0，但沒有任何輸出
+        versions: ["MariaDB 11.4.13", "MySQL 8.4.7"]
+        method: "D4：deadlock 之後執行 pt-deadlock-logger <DSN> --run-time 1 --interval 1，記錄結束碼、stdout 行數與 stderr"
+        expect:
+          appear: ["MySQL：stdout 3 行（表頭加兩個交易），欄位有 victim 與 query"]
+          disappear: ["MariaDB：stdout 0 行、stderr 沒有訊息（SHOW ENGINE INNODB STATUS 同時有 LATEST DETECTED DEADLOCK 段）"]
+        result: pass
+        limits: 沒有查它在 MariaDB 上為什麼沒有輸出；只試了這兩個版本
+      - id: d5-sys-diagnostics-runs
+        claim: CALL sys.diagnostics(...) 在 MariaDB（performance_schema 關與開）與 MySQL 都能執行完並有輸出
+        versions: ["MariaDB 11.4.13", "MySQL 8.4.7"]
+        method: "D0、D5：用 root 執行 CALL sys.diagnostics(1, 1, 'current') 與 (4, 2, 'current')，記錄結束碼與輸出行數；MySQL 另外在剛啟動時跑一次、在 D5 連續跑 5 次"
+        expect:
+          appear: ["MariaDB performance_schema 關：exit 0，1178 與 1192 行", "MariaDB performance_schema 開：exit 0，1741 與 1860 行", "MySQL：exit 0，2591 與 2929 行；另外 6 次也都是 exit 0"]
+        result: pass
+        limits: 只看結束碼與行數，沒有檢查報告內容是否完整、MariaDB 上有哪些段落是空的；沒有量測執行時對資料庫的影響
+      - id: d6-mdb-show-explain-for
+        claim: MariaDB 的 SHOW EXPLAIN FOR 與 SHOW ANALYZE FOR 能對另一條連線執行中的語句取出計畫，ANALYZE 版多了到目前為止的實際數字（r_rows、r_filtered）；對閒置連線回 ERROR 1933，連線結束後回 ERROR 1094
+        versions: ["MariaDB 11.4.13"]
+        method: "D6（mdb）：背景跑一句 app.big 自己 join 自己的 SELECT，2 秒後對它的連線 id 執行兩個指令；KILL QUERY 後再執行一次；另開一條閒置連線執行一次"
+        expect:
+          appear: ["SHOW EXPLAIN FOR：兩列計畫（type ALL、Using join buffer）", "SHOW ANALYZE FOR：多 r_rows、r_filtered 兩欄且有值", "閒置連線：ERROR 1933 Target is not executing an operation with a query plan", "連線結束後：ERROR 1094 Unknown thread id"]
+        result: pass
+        limits: 只試 SELECT；語句已經結束但連線還在的情況是用另一條閒置連線代表的
+      - id: d6-mdb-processlist-columns
+        claim: MariaDB 的 information_schema.PROCESSLIST 對執行中的語句有 TIME_MS、MEMORY_USED、EXAMINED_ROWS 的值
+        versions: ["MariaDB 11.4.13"]
+        method: "D6（mdb）：同一句背景 SELECT 執行約 2.5 秒時查它那一列"
+        expect:
+          appear: ["TIME_MS 約 2500、MEMORY_USED 與 EXAMINED_ROWS 大於 0"]
+        result: pass
+        limits: 這句 SELECT 的 STAGE、MAX_STAGE、PROGRESS 都是 0；哪些語句會回報進度沒有試
+      - id: d6-my-explain-for-connection
+        claim: MySQL 的 EXPLAIN FOR CONNECTION 能對另一條連線執行中的語句取出計畫；對閒置連線回空的結果、沒有錯誤，連線結束後回 ERROR 1094
+        versions: ["MySQL 8.4.7"]
+        method: "D6（my）：同 D6（mdb）的做法，指令換成 EXPLAIN FOR CONNECTION"
+        expect:
+          appear: ["兩列計畫（type ALL、Using join buffer (hash join)）", "閒置連線：沒有任何輸出", "連線結束後：ERROR 1094 Unknown thread id"]
+        result: pass
+        limits: 只試 SELECT；計畫裡的 rows 是估計值，沒有實際執行的數字
+      - id: d7-mdb-sql-errlog-lines
+        claim: MariaDB 載入 sql_errlog plugin 後，每個失敗的語句在 sql_errors.log 記一行，內容有時間、使用者、錯誤碼、錯誤訊息與 SQL 原文；重複鍵（1062）與 lock wait timeout（1205）都有記到
+        versions: ["MariaDB 11.4.13"]
+        method: "D7：INSTALL SONAME 'sql_errlog' 後做一次重複鍵的 INSERT、一次等鎖逾時的 UPDATE，讀 datadir 的 sql_errors.log"
+        expect:
+          appear: ["ERROR 1062: Duplicate entry '1' for key 'PRIMARY' : INSERT INTO app.hot VALUES (1,0)", "ERROR 1205: Lock wait timeout exceeded; try restarting transaction : UPDATE ...（同一句記了兩行）", "預設參數：size_limit 1000000、rotations 9、warnings ON、with_db_and_thread_info OFF"]
+        result: pass
+        limits: 1205 那一句為什麼記兩行沒有查；plugin 預設沒有載入（見 d0-mdb-defaults）；沒有試輪替
+      - id: d8-mdb-statement-consumers-off
+        claim: MariaDB 即使 performance_schema=ON，events_statements_current、history、history_long 三個 consumer 預設都是 NO；啟用後 events_statements_history_long 記得到失敗語句的錯誤碼與 SQL 原文
+        versions: ["MariaDB 11.4.13"]
+        method: "D8（mdbp）：查 setup_consumers；UPDATE setup_consumers 啟用三個 consumer 後做一次重複鍵的 INSERT，從別的連線查 history_long"
+        expect:
+          appear: ["setup_consumers：三列都是 ENABLED NO", "啟用後 history_long 一列：MYSQL_ERRNO 1062、SQL_TEXT 是那句 INSERT"]
+        result: pass
+        limits: 只看啟用之後的語句；沒有量測啟用的負擔
+      - id: d8-my-history-per-connection
+        claim: MySQL 的 events_statements_current 與 history 兩個 consumer 預設是 YES、history_long 是 NO；events_statements_history 只留還連著的連線的語句，連線結束後它的失敗語句從別的連線查不到，同一條連線自己查得到
+        versions: ["MySQL 8.4.7"]
+        method: "D8（my）：沒有改任何設定。一條連線做重複鍵的 INSERT 後斷線，另一條連線查 MYSQL_ERRNO <> 0 的列；再用同一條連線先 INSERT 再查自己的列"
+        expect:
+          appear: ["setup_consumers：current YES、history YES、history_long NO", "同一條連線：自己的列裡有 MYSQL_ERRNO 1062 的 INSERT"]
+          disappear: ["別的連線查：沒有那句 1062 的 INSERT（只有查詢者自己的一列）"]
+        result: pass
+        limits: 從別的連線查到的那一列（1064，select $$）是 mysql 8.4 的 client 連線時自己送的語句，不是測試語句；performance_schema_events_statements_history_size 是預設的 10
+      - id: d8-my-errors-summary-counts
+        claim: MySQL 的 performance_schema.events_errors_summary_global_by_error 依錯誤編號累計次數，連線結束後仍在
+        versions: ["MySQL 8.4.7"]
+        method: "D8（my）：兩次重複鍵（都在已結束或另一條連線）與 D4 的兩次 deadlock 之後查 1062、1205、1213 三個錯誤編號"
+        expect:
+          appear: ["1062 ER_DUP_ENTRY：SUM_ERROR_RAISED 2，LAST_SEEN 有值", "1213 ER_LOCK_DEADLOCK：SUM_ERROR_RAISED 2", "1205：0（這台沒有做等鎖逾時）"]
+        result: pass
+        limits: 只有次數與最後一次時間，沒有語句；沒有試重啟後是否保留
+      - id: d9-pt-first-connect-needs-tls
+        claim: percona-toolkit 3.7.2 的 pt-kill 連 MySQL 8.4.7 新建的帳號（caching_sha2_password）時，DSN 不加 s=1 的第一次連線失敗；加 s=1 成功，之後同一個帳號不加 s=1 也連得上
+        versions: ["MySQL 8.4.7"]
+        method: "D9（my）：CREATE USER ptu 後依序用 h=my,u=ptu,p=…、加 s=1、再不加 s=1 三種 DSN 各執行一次 pt-kill --print，記錄結束碼與 stderr"
+        expect:
+          appear: ["第一次：exit 255，Authentication plugin 'caching_sha2_password' reported error: Authentication requires secure connection", "第二次（s=1）：exit 0", "第三次（不加 s=1）：exit 0"]
+        result: pass
+        limits: 第三次為什麼成功沒有查；server 重啟之後是否又要先走一次 TLS 沒有試；只試 pt-kill，其他 perl 寫的工具沒有逐一試
+      - id: d9-pt-stalk-files
+        claim: pt-stalk 3.7.2 與 pt-mysql-summary 對 MariaDB 與 MySQL 都能執行完；pt-stalk 對 MySQL 收到的檔案多了 ps-locks-transactions、replica-status、threads，對 MariaDB 沒有這三個（另有 slave-status）
+        versions: ["MariaDB 11.4.13", "MySQL 8.4.7"]
+        method: "D9：pt-mysql-summary；pt-stalk --no-stalk --iterations 1 --run-time 5，列出 --dest 目錄裡的檔名"
+        expect:
+          appear: ["兩台都 exit 0", "兩台都有 innodbstatus1、innodbstatus2、processlist、variables", "MySQL 另有 ps-locks-transactions、replica-status、threads"]
+          disappear: ["MariaDB 的清單裡沒有 ps-locks-transactions、threads"]
+        result: pass
+        limits: 用 --no-stalk 直接收集，沒有測門檻觸發；只列檔名，沒有檢查各檔案內容；pt 容器裡沒有 gdb、strace 這類工具，相關的收集沒有試
+      - id: d10-my-defaults
+        claim: MySQL 8.4.7 官方映像的預設：memory/temptable/physical_disk 與 physical_ram 兩個 instrument 是啟用的；SHOW GLOBAL STATUS 有 Innodb_redo_log_checkpoint_lsn 與 Innodb_redo_log_current_lsn；innodb_redo_log_capacity 是 104857600；slow_query_log、log_slow_extra、temptable_use_mmap 都是 0
+        versions: ["MySQL 8.4.7"]
+        method: "D10：全部情境做完後查 setup_instruments、memory_summary_global_by_event_name、SHOW GLOBAL STATUS 與各個變數"
+        expect:
+          appear: ["setup_instruments：memory/temptable/physical_disk、physical_ram 都是 ENABLED YES", "Innodb_redo_log_checkpoint_lsn、Innodb_redo_log_current_lsn 兩列", "@@innodb_redo_log_capacity: 104857600", "@@performance_schema_events_statements_history_size: 10、history_long_size: 10000"]
+        result: pass
+        limits: 只看 docker 官方映像 mysql:8.4.7 的預設（啟動參數只加了 innodb-buffer-pool-size 與 innodb-print-all-deadlocks）；log_error_verbosity 在 D4 被改成 3；沒有製造暫存表溢出，兩個 temptable 的用量都是 0

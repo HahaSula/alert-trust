@@ -1578,6 +1578,267 @@ failure_modes:
     refs: [my84-temptable-use-mmap-default, my84-temptable-mmap-threshold]
     sources: ['Bug #98739']
 
+diagnostics:
+  - id: sys-innodb-lock-waits
+    kind: builtin-live
+    tool: "`sys.innodb_lock_waits`"
+    answers: 每個 row lock 等待一列：阻擋者的連線 id（blocking_pid）與 blocking_query。view 附現成的 KILL 字串，資料來自 performance_schema.data_lock_waits，與 information_schema.innodb_trx 和 data_locks 接起來。lab（8.4.7）：一條連線 UPDATE 後閒置、另一條 UPDATE 同一列，data_lock_waits 列出等待者與阻擋者的 thread
+    needs: view 以呼叫者的權限執行（SQL SECURITY INVOKER）；具體要哪些權限沒有核對
+    covers: [row-lock-held-by-open-transaction, row-lock-blocker]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 performance_schema.data_lock_waits 的；每個等待一列、含連線 id 與語句，不適合做成 metric
+    limits: blocking_query 取自 innodb_trx 的 trx_query；阻擋者閒置時這欄是 NULL（lab），它最後一句要查 sys.session 的 last_statement。lab 的阻擋者交易只有一句，交易裡有多句時拿鎖的可能是更早的語句（沒有試）。只看當下，等待結束後沒有紀錄
+    evidence: tested
+    refs: [my84-dg-ilw-view, my84-dg-ilw-blkq, my84-dg-ilw-kill, my84-dg-sess-inv, my84-dg-dlw-tbl, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d1-my-lock-waits-and-session"]
+  - id: mdl-blockers
+    kind: builtin-live
+    tool: "`performance_schema.metadata_locks`、`sys.schema_table_lock_waits`"
+    answers: metadata_locks 每個 MDL 一列，LOCK_STATUS 為 GRANTED 或 PENDING；sys.schema_table_lock_waits 把同一個物件上 GRANTED 與 PENDING 的列配對，給等待者的語句與秒數、持有者的 pid 與帳號、鎖類型，並附 KILL 字串。lab（8.4.7）：閒置連線的 SHARED_READ GRANTED、ALTER 的 EXCLUSIVE PENDING、後到 SELECT 的 SHARED_READ PENDING 都列得出來
+    needs: instrument wait/lock/metadata/sql/mdl 預設啟用（lab：8.4.7 官方映像 setup_instruments 是 ENABLED YES）；官方測試檔用 UPDATE performance_schema.setup_instruments 啟用它
+    covers: [ddl-behind-open-transaction, fk-alter-blocks-parent-reads, mdl-holder]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 performance_schema.metadata_locks 的；每個鎖一列、含持有者 thread，不適合做成 metric（只有 PENDING 筆數可以另用自訂查詢計數）
+    limits: view 的欄位只有持有者的 pid、帳號、鎖類型，沒有持有者的語句；持有者閒置時它最後跑了什麼要另查。lab 的 view 有 4 列，其中 2 列把 ALTER 自己已拿到的 SHARED_UPGRADABLE 列為阻擋者（blocking_pid 是 ALTER 那條連線），照 sql_kill_blocking_connection 去 kill 會殺到 ALTER；最前面的持有者要自己認。FK ALTER 的父表請求是否會出現 PENDING 列，沒有實測，fk-alter-blocks-parent-reads 只能部分回答。只看當下
+    evidence: tested
+    refs: [my84-dg-mdl-tbl, my84-dg-mdl-instr, my84-dg-stlw-view, my84-dg-stlw-cond, my84-dg-stlw-cols, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d2-my-mdl-pending-and-waits"]
+  - id: sys-session
+    kind: builtin-live
+    tool: "`sys.session`"
+    answers: 每條連線一列（去掉背景 thread）：目前語句、trx_state，以及語句已結束時的 last_statement；交易還開著的閒置連線可以看到它最後一句。lab（8.4.7）：阻擋者閒置時 command 是 Sleep、trx_state 是 ACTIVE、last_statement 是它最後那句 UPDATE
+    bridge: runbook
+    bridge_note: collector `info_schema.processlist` 讀的是 information_schema.processlist，輸出依 command、state 的連線數與秒數，另有依 user、依 host 的連線數；沒有語句也沒有交易狀態
+    limits: last_statement 只是該 thread 最近一句，交易裡有多句時看不到前面的，拿鎖的可能是更早的語句（lab 沒試）；不給 row lock 或 MDL 的持有關係，誰擋住誰要另查 sys.innodb_lock_waits 與 sys.schema_table_lock_waits。只看當下
+    evidence: tested
+    refs: [my84-dg-sess-view, my84-dg-pl-state, my84-dg-pl-last, ex021-dg-processlist-collector, ex021-dg-ex-pl-q, exp-mysql-diag]
+    tested_by: ["exp-mysql-diag#d1-my-lock-waits-and-session"]
+  - id: innodb-trx-history-length
+    kind: builtin-live
+    tool: "`information_schema.INNODB_TRX`、`INNODB_METRICS` 的 `trx_rseg_history_len`"
+    answers: INNODB_TRX 每個進行中的交易一列，含 trx_started 與 trx_mysql_thread_id（可找出最舊的交易與它的連線）；trx_rseg_history_len 是 Undo history 長度的當下值
+    covers: [old-read-view-slows-secondary-index-read]
+    bridge: collector
+    bridge_note: "`info_schema.innodb_trx` 讀 INNODB_TRX，輸出依 trx_state 分組的交易數與最舊年齡；不含連線 id 與語句"
+    limits: 只部分回答 old-read-view：缺的是 read view 的年齡；這裡只確認有 trx_started、trx_mysql_thread_id 與 trx_rseg_history_len。INNODB_TRX 沒有顯示與 MDL 或 row lock 等待的連結，誰擋住誰要另查
+    evidence: code
+    refs: [my84-dg-trx-name, my84-dg-trx-is, my84-dg-mon-hll, ex021-dg-innodb-trx-collector, ex021-dg-ex-trx-q]
+  - id: replication-applier-by-worker
+    kind: builtin-live
+    tool: "`performance_schema.replication_applier_status_by_worker`"
+    answers: 每個 channel 的每個 worker 一列：LAST_ERROR_MESSAGE，以及 APPLYING_TRANSACTION_RETRIES_COUNT 與 LAST_APPLIED_TRANSACTION_LAST_TRANSIENT_ERROR_MESSAGE 這類重試次數與暫時性錯誤
+    covers: [sql-thread-stopped-by-error, replica-error-text, parallel-applier-retries-without-key]
+    bridge: collector
+    bridge_note: "`perf_schema.replication_applier_status_by_worker` 讀同一張表，但查詢只選 CHANNEL_NAME、WORKER_ID 與各個 TIMESTAMP 欄位；LAST_ERROR_*、RETRIES_COUNT、TRANSIENT_ERROR_* 都沒有輸出"
+    limits: sql-thread-stopped-by-error 只在有 worker 列時回答。parallel-applier-retries-without-key 只看得到「在重試、錯誤是什麼」，表上沒有「沒有主鍵」這個欄位，原因要自己對表結構
+    evidence: code
+    refs: [my84-dg-app-err, my84-dg-app-retries, my84-dg-app-transient, ex021-dg-applier-worker-collector, ex021-dg-ex-app-q]
+  - id: show-engine-innodb-status
+    kind: builtin-live
+    tool: "`SHOW ENGINE INNODB STATUS`"
+    answers: 輸出裡可確認的段落：LATEST DETECTED DEADLOCK（最近一次 deadlock 的文字）、History list length、Last checkpoint at（LSN 與 checkpoint）
+    covers: [deadlock-by-batch-upsert, old-read-view-slows-secondary-index-read]
+    bridge: runbook
+    bridge_note: collector `engine_innodb_status` 讀這個指令，只取 queries_inside_innodb、queries_in_queue、read_views_open_inside_innodb 這幾個計數；deadlock 文字、History list length、LSN 都沒有輸出
+    limits: deadlock 只有最近一次（每次新的 deadlock 會 rewind 同一個暫存檔），要每次都留請看 innodb_print_all_deadlocks；那個參數在預設的 log_error_verbosity 下，error log 裡沒有含 deadlock 字樣的行（lab）。LSN 與 checkpoint 只有絕對值，沒有 redo 容量，redo 夠不夠要另查 innodb_redo_log_capacity。old-read-view 只有 History list length，缺的是 read view 的年齡
+    evidence: code
+    refs: [my84-dg-st-dl, my84-dg-st-hll, my84-dg-st-ckpt, my84-dg-dl-rewind, ex021-dg-innodb-status-three, exp-mysql-diag]
+  - id: innodb-redo-status
+    kind: builtin-live
+    tool: "`SHOW GLOBAL STATUS` 的 `Innodb_redo_log_checkpoint_lsn`、`Innodb_redo_log_current_lsn`"
+    answers: 狀態變數表裡有 redo_log_checkpoint_lsn 與 redo_log_current_lsn；innodb_redo_log_capacity 的預設是 100 MiB。lab（8.4.7 官方映像）：SHOW GLOBAL STATUS 有這兩個變數，@@innodb_redo_log_capacity 是 104857600
+    covers: [redo-capacity-default-too-small]
+    bridge: collector
+    bridge_note: "`global_status` 讀 SHOW GLOBAL STATUS，名稱不符合特殊規則的數值變數以 untyped metric 輸出，所以這兩個變數預期會有 series（讀 global_status.go 的推論，沒有實測）"
+    limits: 只部分回答 redo-capacity-default-too-small：缺的是 redo 是否吃緊的判斷，差值多大算吃緊沒有依據；lab 的 s8 沒有重現這個失效模式
+    evidence: code
+    refs: [my84-dg-red-ckpt, my84-dg-red-cur, my84-dg-red-cap, ex021-dg-ex-gs, ex021-dg-ex-gs-def, exp-mysql-diag]
+  - id: explain-for-connection
+    kind: builtin-live
+    tool: "`EXPLAIN FOR CONNECTION <id>`"
+    answers: 對另一條連線「正在執行」的語句印出它目前的執行計畫。lab（8.4.7）：執行中的 SELECT 取得兩列計畫（type ALL、Using join buffer (hash join)）；對閒置連線回空結果、沒有錯誤；連線結束後回 ERROR 1094 Unknown thread id
+    needs: 不是高權限帳號時只能看同一個使用者的連線（原始碼的註解 Can see only connections of this user）
+    covers: [slow-query-plan]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有跑 EXPLAIN 的；結果是每條連線的文字計畫
+    limits: 目標是 prepared statement、在 stored routine 內，或還在 parse／prepare 階段時回 ER_EXPLAIN_NOT_SUPPORTED。語句結束後拿不到計畫（lab）。lab 只試 SELECT，計畫裡的 rows 是估計值。slow-query-plan 只能部分回答：缺的是慢查詢事後的計畫、參數值與 slow log 原文
+    evidence: tested
+    refs: [my84-dg-ex-fc, my84-dg-ex-priv, my84-dg-ex-ps, my84-dg-ex-sphead, my84-dg-ex-unsup, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d6-my-explain-for-connection"]
+  - id: temptable-memory
+    kind: builtin-live
+    tool: "`performance_schema.memory_summary_global_by_event_name` 的 `memory/temptable/%`"
+    answers: 官方測試用這張表看 TempTable 目前用了多少記憶體，並有 memory/temptable/physical_disk 這個事件可看溢出到檔案的量
+    covers: [temptable-mmap-spill-slow]
+    bridge: collector
+    bridge_note: "`perf_schema.memory_events` 讀這張表（where COUNT_ALLOC > 0），輸出配置位元組、釋放位元組與目前使用位元組；memory/temptable/* 預期在裡面（讀碼推論，沒有實測）"
+    limits: 只確認用量，不給哪一句查詢造成。版本差異：temptable_use_mmap 預設在 8.4.7 是 false、在 8.0.46 是 true。lab（8.4.7 官方映像）：memory/temptable/physical_disk 與 physical_ram 兩個 instrument 預設是 ENABLED YES、temptable_use_mmap 是 0；沒有製造溢出，兩個用量都是 0。temptable-aggregate-1114 的成因看不出來
+    evidence: code
+    refs: [my84-dg-tt-basic, my84-dg-tt-disk, my84-dg-tt-mmap, my80-dg-tt-mmap, ex021-dg-ex-mem, exp-mysql-diag]
+  - id: events-statements-history
+    kind: builtin-history
+    tool: "`performance_schema.events_statements_history`、`events_statements_history_long`"
+    answers: 每個語句一列，含 MYSQL_ERRNO 與 SQL_TEXT。lab（8.4.7）：同一條連線自己查得到它剛失敗的 1062 INSERT；連線結束後，從別的連線查不到那句
+    needs: events_statements_history consumer 預設啟用；events_statements_history_long 預設關（lab：8.4.7 官方映像 history YES、history_long NO）
+    keeps: 每個 thread 的列數由 performance_schema_events_statements_history_size 決定（說明寫 Number of rows per thread），預設是 10（lab）；只留還連著的連線的語句，連線結束後別的連線查不到（lab）；重啟後是否保留沒有核對
+    covers: [statement-error-code, slow-query-plan]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 events_statements_history 或 _history_long 的；每句 SQL 一列，不適合做成 metric
+    limits: 只有 SQL 原文和錯誤碼，沒有執行計畫。slow-query-plan 只能部分回答：缺的是執行計畫。連線結束後那句就查不到（lab），要在連線還在時查
+    evidence: tested
+    refs: [my84-dg-sh-errno, my84-dg-sh-sql, my84-dg-sh-cons, my84-dg-sh-consl, my84-dg-sh-size, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d8-my-history-per-connection"]
+  - id: events-errors-summary
+    kind: builtin-history
+    tool: "`performance_schema.events_errors_summary_global_by_error`"
+    answers: 每個錯誤編號一列：ERROR_NAME、SUM_ERROR_RAISED、FIRST_SEEN、LAST_SEEN。lab（8.4.7）：重複鍵 1062 累計 2 次、deadlock 1213 累計 2 次，做完的連線斷線後計數仍在
+    keeps: 累計計數，表可以 TRUNCATE 歸零；連線結束後仍在（lab）；重啟後是否保留沒有試
+    covers: [statement-error-code]
+    bridge: custom-query
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；每個錯誤碼一個計數，錯誤碼數量有限時可用自訂查詢輸出
+    limits: 只有計數與最後一次時間，不含發生的語句與連線
+    evidence: tested
+    refs: [my84-dg-ees-tbl, my84-dg-ees-col, my84-dg-ees-name, my84-dg-ees-trunc, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d8-my-errors-summary-counts"]
+  - id: perf-schema-error-log
+    kind: builtin-history
+    tool: "`performance_schema.error_log`"
+    answers: 每筆 error log 一列：LOGGED、PRIO（System、Error、Warning、Note）、ERROR_CODE、SUBSYSTEM、DATA（文字）。lab（8.4.7）：log_error_verbosity 是 3 且 innodb_print_all_deadlocks 開著時，有一列 MY-012468（PRIO Note）
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀它的；內容是文字
+    limits: 保留筆數、重啟後是否保留，原始碼這個檔案沒有顯示。lab：log_error_verbosity 是預設的 2 時，deadlock 的交易細節進了 error log（38 行），其中沒有含 deadlock 字樣的行，這張表也沒有含 deadlock 的列；改成 3 才有 MY-012468 那一列。目標清單的「頁面損毀」只寫在 error log，有沒有寫進這張表沒有實測
+    evidence: tested
+    refs: [my84-dg-el-name, my84-dg-el-prio, my84-dg-el-data, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d4-my-deadlock-log-needs-verbosity-3"]
+  - id: innodb-print-all-deadlocks
+    kind: builtin-history
+    tool: 參數 `innodb_print_all_deadlocks`
+    answers: 開啟後，每次偵測到 deadlock 都把詳細內容寫進 MySQL error log，不只是 SHOW ENGINE INNODB STATUS 的最近一次。lab（8.4.7）：log_error_verbosity 是預設的 2 時，error log 多了 38 行交易細節，但沒有任何一行含 deadlock 字樣；改成 3 才多出 [Note] [MY-012468] [InnoDB] Transactions deadlock detected 那一行
+    needs: 預設關（說明寫 off by default）；要讓 deadlock 字樣出現在 log，log_error_verbosity 要是 3
+    keeps: 在 error log 檔裡，保留由 log 管理決定
+    covers: [deadlock-by-batch-upsert]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 error log 的；內容是 error log 的文字
+    limits: 用關鍵字 deadlock 在 log 上做告警時，預設的 log_error_verbosity 下不會命中（lab）。lab 只比較行數、含 deadlock 字樣的行數與前 6 行，沒有逐行比對兩次輸出
+    evidence: tested
+    refs: [my84-dg-pad-var, my84-dg-pad-opt, my84-dg-pad-msg, my84-dg-pad-print, exp-mysql-diag, ex021-dg-scrapers-list]
+    tested_by: ["exp-mysql-diag#d4-my-deadlock-log-needs-verbosity-3"]
+  - id: slow-log-extra
+    kind: builtin-history
+    tool: slow query log 與 `log_slow_extra`
+    answers: 每筆含 Query_time、Lock_time、Rows_sent、Rows_examined；log_slow_extra 開啟時多印 Errno、Created_tmp_disk_tables 等
+    needs: slow_query_log 預設關（說明寫要先開它才有其他 slow log 選項）；log_slow_extra 預設關，且對寫進表的輸出沒有作用。lab：8.4.7 官方映像這兩個都是 0
+    keeps: 檔案；保留與輪替原始碼沒有顯示
+    covers: [statement-error-code, slow-query-plan]
+    bridge: log
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有讀 slow log 的；每句一筆文字
+    limits: 沒有執行計畫、沒有參數值，slow-query-plan 只能部分回答
+    evidence: code
+    refs: [my84-dg-sl-on2, my84-dg-sl-extra-def2, my84-dg-sl-extra-help, my84-dg-sl-fmt-errno, my84-dg-sl-fmt-tmp, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: sys-diagnostics
+    kind: self-diagnosis
+    tool: "`CALL sys.diagnostics(...)`"
+    answers: 一次收集一份報告：SHOW ENGINE INNODB STATUS、information_schema.INNODB_TRX、複寫的 SHOW REPLICA STATUS 等。lab（8.4.7）：CALL 能執行完（exit 0）並有輸出
+    needs: 說明寫要 SUPER；in_auto_config 為 medium 或 full 時會暫時改 performance_schema 的設定
+    cost: "說明原文：NOTE: The more that are enabled, the more impact on the performance."
+    covers: [old-read-view-slows-secondary-index-read, deadlock-by-batch-upsert, sql-thread-stopped-by-error]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有呼叫它的；輸出是多段報告
+    limits: 對 diagnostics.sql 搜過 metadata_locks、data_lock、innodb_lock_waits、error_log、events_statements_history，都沒有出現，所以它不收 row lock 阻擋者、MDL、語句歷史。lab 只看結束碼與行數，沒有檢查報告內容是否完整。old-read-view 只部分回答：缺的是 read view 的年齡（有 SHOW ENGINE INNODB STATUS 與 INNODB_TRX）
+    evidence: code
+    refs: [my84-dg-dg-super, my84-dg-dg-note, my84-dg-dg-ies, my84-dg-dg-trx, my84-dg-dg-repl, exp-mysql-diag, ex021-dg-scrapers-list]
+  - id: sys-ps-trace
+    kind: self-diagnosis
+    tool: "`CALL sys.ps_trace_thread(...)`、`CALL sys.ps_trace_statement_digest(...)`"
+    answers: ps_trace_thread 把一個 thread 的 Performance Schema 資料輸出成 DOT 圖；ps_trace_statement_digest 針對一個 digest 追蹤，資料來自 events_statements_history_long
+    needs: 兩者說明都寫 Requires the SUPER privilege for "SET sql_log_bin = 0;"；in_auto_setup 會停用其他 thread 並啟用全部 consumer 與 instrument，結束後還原
+    cost: 說明寫 in_auto_setup 會 disable all other threads and enable all consumers/instruments
+    covers: [slow-query-plan]
+    bridge: runbook
+    bridge_note: mysqld_exporter v0.21.0 的 collector 清單裡沒有呼叫它們的；輸出是 DOT 檔或每句明細
+    limits: ps_trace_thread 不產生執行計畫；ps_trace_statement_digest 會對區間內最慢的樣本語句嘗試 EXPLAIN，可能失敗（說明列了截斷、預設 schema 為 sys、SHOW 不支援三種原因）。slow-query-plan 只能部分回答：只對追蹤區間內的樣本嘗試，已經結束的那一次拿不到，也沒有參數值
+    evidence: code
+    refs: [my84-dg-pt-desc, my84-dg-pt-super, my84-dg-pt-auto, my84-dg-psd-desc, my84-dg-psd-trunc, ex021-dg-scrapers-list]
+  - id: pt-stalk
+    kind: external-tool
+    tool: "`pt-stalk`（percona-toolkit v3.7.2）"
+    answers: 持續查 SHOW GLOBAL STATUS，條件成立時把現場存成檔案：阻擋者與等待者的 join 查詢（performance_schema.data_lock_waits）、performance_schema.metadata_locks 連 threads、SHOW ENGINE INNODB STATUS。lab（8.4.7，--no-stalk 直接收集）：得到 innodbstatus1、innodbstatus2、processlist、variables、ps-locks-transactions、replica-status、threads 等檔
+    needs: 觸發預設是 Threads_running 超過 25；ps-locks-transactions 那份只在 mysql_version 大於 5.6 且 ps_instrumentation_enabled 為 yes 時收，函式內再用 select @@performance_schema 判斷
+    cost: POD 原文（--collect-gdb，預設關）：This will freeze the server for some period of time, ranging from a second or so to much longer on very busy systems with a lot of memory and many threads in the server.
+    covers: [row-lock-held-by-open-transaction, row-lock-blocker, ddl-behind-open-transaction, fk-alter-blocks-parent-reads, mdl-holder, deadlock-by-batch-upsert]
+    bridge: triggered-capture
+    bridge_note: 觸發後把現場寫成檔案
+    limits: lab 只用 --no-stalk 收集，沒有測門檻觸發，只列檔名、沒有檢查各檔內容；容器裡沒有 gdb，相關收集沒有試。腳本沒有收 replication_applier_status_by_worker 與 events_statements_history。觸發條件是 Threads_running，少數 session 被卡住而 Threads_running 不高時是否會觸發，沒有核對。deadlock-by-batch-upsert 只部分回答：收的是 SHOW ENGINE INNODB STATUS，只含最近一次 deadlock，加上門檻觸發，不保證每次都留到
+    evidence: code
+    refs: [pt372-dg-stalk-thr2, pt372-dg-stalk-lw1, pt372-dg-stalk-mdl, pt372-dg-stalk-ies, pt372-dg-stalk-risk-gdb, pt372-dg-stalk-psver, exp-mysql-diag]
+  - id: pt-deadlock-logger
+    kind: external-tool
+    tool: "`pt-deadlock-logger`（percona-toolkit v3.7.2）"
+    answers: 輪詢 SHOW ENGINE INNODB STATUS，解析 LATEST DETECTED DEADLOCK，新的 deadlock 印到 STDOUT，也可存進 --dest 表（欄位有 thread、txn_id、db、tbl、idx、lock_mode、victim、query）。lab（8.4.7）：印出最近一次 deadlock 的兩個交易（stdout 3 行：表頭加兩個交易，欄位有 victim 與 query）
+    needs: "--interval 預設 30 秒；lab 用 pt-kill 連 MySQL 8.4.7 新建的帳號（caching_sha2_password）時，DSN 不加 s=1 的第一次連線失敗；這個工具沒有另外試"
+    covers: [deadlock-by-batch-upsert]
+    bridge: triggered-capture
+    bridge_note: 發現新的 deadlock 就印出並可寫進表
+    limits: mysqld 每次新的 deadlock 會 rewind 同一個暫存檔，而 SHOW ENGINE INNODB STATUS 只印那個檔的內容，所以輪詢間隔內連續發生兩次時前一次可能被蓋掉（讀碼推論，沒有實測）；每次都要留請另開 innodb_print_all_deadlocks。lab 只試了一個 deadlock
+    evidence: tested
+    refs: [pt372-dg-dl-sql, pt372-dg-dl-name, pt372-dg-dl-int, pt372-dg-dl-dest, my84-dg-dl-rewind, my84-dg-st-dl, exp-mysql-diag]
+    tested_by: ["exp-mysql-diag#d4-pt-deadlock-logger-mysql-only"]
+  - id: pt-kill
+    kind: external-tool
+    tool: "`pt-kill --print`（percona-toolkit v3.7.2）"
+    answers: 輪詢 SHOW FULL PROCESSLIST，把符合條件的查詢（--busy-time 執行太久、--idle-time 閒置太久）以 KILL 字串印出，加 --print 時不會真的 kill。lab（8.4.7）：加 --match-command Sleep 與 --idle-time 時列出閒置連線的 KILL 行，連續兩秒以上同一個連線 id 還在
+    needs: 連 MySQL 8.4.7 新建的帳號（caching_sha2_password）時，DSN 不加 s=1 的第一次連線失敗（Authentication requires secure connection）；加 s=1 成功，之後同一個帳號不加也連得上（lab，原因沒有查；server 重啟後是否又要先走一次沒有試）
+    cost: POD 原文：There are a lot of special rules to follow, such as "don't kill replication threads," so be careful not to kill something important!
+    bridge: triggered-capture
+    bridge_note: 符合條件時印出，輸出到 STDOUT，daemonize 時寫到 --log
+    limits: "--busy-time 與 --idle-time 看 processlist 的 Time（分別限 Command=Query 與 Sleep）；POD 另有 --match-state、--match-info 等條件。輸出只有連線 id、閒置秒數與 NULL（沒有語句），看不出這條閒置連線有沒有開著交易或握著鎖（lab）"
+    evidence: tested
+    refs: [pt372-dg-kill-desc, pt372-dg-kill-sql, pt372-dg-kill-busy, pt372-dg-kill-print, pt372-dg-kill-dont, pt372-dg-kill-state, exp-mysql-diag]
+    tested_by: ["exp-mysql-diag#d1-pt-kill-print-finds-idle"]
+  - id: pt-query-digest
+    kind: external-tool
+    tool: "`pt-query-digest`（percona-toolkit v3.7.2）"
+    answers: "預設讀 slow log；以 # 開頭、鍵名大寫開頭的行，其中每個 key: value 都會被抽出來（log_slow_extra 的欄位也會進來）；--explain DSN 對每類的樣本語句執行 EXPLAIN 放進報告"
+    needs: "--explain 要連資料庫；lab 用 pt-kill 連 MySQL 8.4.7 新建的帳號（caching_sha2_password）時，DSN 不加 s=1 的第一次連線失敗；這個工具沒有另外試"
+    covers: [slow-query-plan]
+    bridge: runbook
+    bridge_note: 手動或排程對 slow log 執行；輸出是文字報告
+    limits: "--explain 是在分析當下對樣本語句執行 EXPLAIN，不是出事當下的計畫；slow log 沒開就沒有資料"
+    evidence: code
+    refs: [pt372-dg-qd-desc, pt372-dg-qd-type, pt372-dg-qd-kv, pt372-dg-qd-explain-desc, pt372-dg-qd-explain-sql, exp-mysql-diag]
+  - id: pt-pmp
+    kind: external-tool
+    tool: "`pt-pmp`（percona-toolkit v3.7.2）"
+    answers: 對 mysqld 用 gdb（或 --dumper 指定的 eu-stack）取所有 thread 的 stack trace；不連資料庫
+    needs: 需要 gdb（腳本的指令是 thread apply all bt）
+    cost: POD 原文：This will freeze the program for some period of time, ranging from a second or so to much longer on very busy systems with a lot of memory and many threads in the program.；另：there is also some risk of the server crashing or performing badly after GDB detaches from it.；eu 與 pteu dumper：eu-stack collects stacks with minimal impact and does not cause same issues as GDB does.
+    bridge: runbook
+    bridge_note: 手動執行；輸出是文字
+    limits: 是不經 SQL 連線、從行程內部看 thread 卡在哪的方法；它能不能看出 redo 或連線上限這類成因沒有依據
+    evidence: code
+    refs: [pt372-dg-pmp-desc, pt372-dg-pmp-freeze, pt372-dg-pmp-crash, pt372-dg-pmp-eu, pt372-dg-pmp-gdb]
+  - id: pt-ioprofile
+    kind: external-tool
+    tool: "`pt-ioprofile`（percona-toolkit v3.7.2）"
+    answers: 用 strace 與 lsof 看行程的 I/O，印出每個檔案的 I/O 時間表；不連資料庫
+    needs: POD 寫「You probably need to run this tool as root.」；腳本執行 strace -T -s 0 -f -p <pid>
+    cost: POD 原文：pt-ioprofile works by attaching strace to the process using ptrace(), which will make it run very slowly until strace detaches. ... this should be considered an intrusive tool, and should not be used on production servers unless you are comfortable with that.
+    bridge: runbook
+    bridge_note: 手動執行；輸出是文字
+    limits: 欄位只確認有 read、write、lseek、ftruncate，沒有確認有 fsync 欄位
+    evidence: code
+    refs: [pt372-dg-io-desc, pt372-dg-io-root, pt372-dg-io-strace, pt372-dg-io-risk, pt372-dg-io-intr]
+  - id: pt-heartbeat
+    kind: external-tool
+    tool: "`pt-heartbeat`（percona-toolkit v3.7.2）"
+    answers: 用實際被複寫的資料量延遲：--update 在 source 用 UPDATE 寫一列時間戳記，--monitor 或 --check 在 replica 讀回並與當前時間相減
+    needs: 要有 heartbeat 表（--create-table 可建）；lab 用 pt-kill 連 MySQL 8.4.7 新建的帳號（caching_sha2_password）時，DSN 不加 s=1 的第一次連線失敗；這個工具沒有另外試
+    bridge: collector
+    bridge_note: "`heartbeat`（預設關）讀 heartbeat 表，輸出每個 server_id 的 stored_timestamp_seconds 與 now_timestamp_seconds；collector 的註解寫主要對象就是 pt-heartbeat"
+    limits: 只量時間差，不告訴你延遲或失敗的原因
+    evidence: code
+    refs: [pt372-dg-hb-desc, pt372-dg-hb-upd, ex021-dg-ex-hb-desc, ex021-dg-ex-hb-q, ex021-dg-ex-hb-def, exp-mysql-diag]
+
 bad_queries:
   - case: 全表掃描、缺索引
     signals: [slow-queries, slow-sql-visibility, buffer-pool-misses, throughput-drop]

@@ -42,6 +42,22 @@
 
 `check_trace.py` 對有這兩個欄位的卡多報兩個缺口：G1 是沒有任何失效模式指到的 misuse 訊號；G2 是沒有訊號、只靠 `accepted` 或沒有 `options` 的 blind spot 交代的失效模式。兩者只報告，計數進基準檔，只能減少。
 
+## 診斷方法（試點） {#diagnostics}
+
+選填的最上層欄位 `diagnostics`：告警之後怎麼確認成因，以及每個方法怎麼接回監控。
+
+| 欄位 | 內容 |
+|---|---|
+| `id` | 必填，kebab-case，卡內唯一；使用頁的錨點是 `#d-<id>` |
+| `kind` | 必填：`builtin-live`（當下的狀態）、`builtin-history`（資料庫自己留的紀錄）、`self-diagnosis`（自動收集或自己下結論）、`external-tool`（外部工具） |
+| `tool`、`answers` | 必填：指令、表名或工具名（照原樣顯示）；能回答什麼（只寫依據顯示的） |
+| `bridge` | 必填，怎麼接回監控：`collector`、`custom-query`、`sampler`、`log`、`runbook`、`triggered-capture`；中文標題在 `tools/catalog.py` 的 `DIAG_BRIDGES` |
+| `needs`、`keeps`、`cost`、`bridge_note`、`limits` | 選填：前提；留多久、留幾筆、重啟後在不在；依據明寫的代價；為什麼是這座橋、接到哪個訊號或 collector；依據沒有顯示的事 |
+| `covers` | 選填，這張卡 `failure_modes` 或 `blind_spots` 的 id（併入 T1） |
+| `evidence`、`refs`、`tested_by`、`versions` | 和其他項目相同的規則 |
+
+`check_trace.py` 的 G8：要靠診斷才知道成因的失效模式（`distinguishes` 是 `false` 或 `"partial"`、`detected_by.blind_spots` 有東西，或只有 `accepted`；和使用頁「要靠診斷才知道成因的失效模式」那張表是同一個判斷）當中，沒有任何診斷方法涵蓋的。涵蓋是指 `covers` 含這個失效模式的 id，或含它 `detected_by.blind_spots` 的任一個 id。只算有 `failure_modes` 的卡，計數進基準檔，只能減少。
+
 ## 實驗的假設（試點） {#hypotheses}
 
 「實測」原本只指到整個實驗。一個實驗有很多情境，為了說清楚是哪個情境證明了哪句話，實驗參考可以列出假設，卡片項目再用 `tested_by` 指過去。目前只有 MariaDB 卡與它的兩個 lab 有。

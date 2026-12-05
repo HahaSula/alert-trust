@@ -1266,5 +1266,1087 @@
   "v0.34.2",
   "template/template.go",
   "type Alert struct {"
+ ],
+ "mdb114-dg-histlen-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "History list length %zu"
+ ],
+ "mdb114-dg-purge-state-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "Purge done for trx"
+ ],
+ "mdb114-dg-trx-waiting-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "------- TRX HAS BEEN WAITING"
+ ],
+ "mdb114-dg-lock-print-skipped": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "FAIL TO OBTAIN LOCK MUTEX"
+ ],
+ "ex021-dg-innodb-status-collector": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "return \"engine_innodb_status\""
+ ],
+ "ex021-dg-innodb-status-three": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "queries_inside_innodb"
+ ],
+ "mdb114-dg-log-checkpoint-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "Last checkpoint at"
+ ],
+ "mdb114-dg-buf-free-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "Free buffers"
+ ],
+ "mdb114-dg-buf-modified-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "Modified db pages"
+ ],
+ "mdb114-dg-deadlock-section": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "LATEST DETECTED DEADLOCK"
+ ],
+ "mdb114-dg-deadlock-rewind": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "rewind(lock_latest_err_file)"
+ ],
+ "mdb114-dg-deadlock-victim": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "*** WE ROLL BACK TRANSACTION"
+ ],
+ "mdb114-dg-is-innodb-trx": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "\"INNODB_TRX\","
+ ],
+ "ex021-dg-innodb-trx-collector": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_trx.go",
+  "FROM information_schema.innodb_trx"
+ ],
+ "mdb114-dg-is-lock-waits": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "\"INNODB_LOCK_WAITS\","
+ ],
+ "mdb114-dg-is-lock-waits-blocking": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"blocking_trx_id\""
+ ],
+ "mdb114-dg-is-locks-data": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"lock_data\""
+ ],
+ "mdb114-dg-sys-lockwaits-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/i_s/innodb_lock_waits.sql",
+  "FROM information_schema.innodb_lock_waits w"
+ ],
+ "mdb114-dg-sys-lockwaits-kill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/i_s/innodb_lock_waits.sql",
+  "sql_kill_blocking_query,"
+ ],
+ "mdb114-dg-sys-schema-install": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mysql_install_db.sh",
+  "mysql_sys_schema=\"$buildpkgdatadir/mariadb_sys_schema.sql\""
+ ],
+ "mdb114-dg-mdlinfo-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/metadata_lock_info/metadata_lock_info.cc",
+  "\"METADATA_LOCK_INFO\","
+ ],
+ "mdb114-dg-mdlinfo-granted-only": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/metadata_lock_info/metadata_lock_info.cc",
+  "if (!granted)"
+ ],
+ "mdb114-dg-mdlinfo-lock-time": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/metadata_lock_info/metadata_lock_info.cc",
+  "Column(\"LOCK_TIME_MS\""
+ ],
+ "mdb114-dg-plist-time-ms": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"TIME_MS\""
+ ],
+ "mdb114-dg-plist-examined-rows": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"EXAMINED_ROWS\""
+ ],
+ "mdb114-dg-plist-memory-used": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"MEMORY_USED\""
+ ],
+ "ex021-dg-processlist-collector": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "FROM information_schema.processlist"
+ ],
+ "mdb114-dg-show-explain-fill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int fill_show_explain_or_analyze("
+ ],
+ "mdb114-dg-show-analyze-fill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int fill_show_analyze_tabular("
+ ],
+ "mdb114-dg-show-explain-target": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "void Show_explain_request::call_in_target_thread()"
+ ],
+ "mdb114-dg-slave-last-sql-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "\"Last_SQL_Error\""
+ ],
+ "mdb114-dg-slave-parallel-mode": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "\"Parallel_Mode\""
+ ],
+ "mdb114-dg-slave-retried": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "\"Retried_transactions\""
+ ],
+ "ex021-dg-slave-status-queries": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "\"SHOW ALL SLAVES STATUS\""
+ ],
+ "mdb114-dg-applier-worker-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "\"LAST_ERROR_MESSAGE VARCHAR(1024)"
+ ],
+ "mdb114-dg-applier-worker-retry": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "\"LAST_TRANS_RETRY_COUNT INTEGER"
+ ],
+ "mdb114-dg-applier-worker-rows": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "return opt_slave_parallel_threads;"
+ ],
+ "mdb114-dg-pfs-enable": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"Enable the performance schema.\""
+ ],
+ "ex021-dg-applier-worker-collector": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "FROM performance_schema.replication_applier_status_by_worker"
+ ],
+ "mdb114-dg-tpool-queue-length": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/thread_pool_info.cc",
+  "Column(\"QUEUE_LENGTH\""
+ ],
+ "mdb114-dg-tpool-stalled": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/thread_pool_info.cc",
+  "Column(\"IS_STALLED\""
+ ],
+ "mdb114-dg-tpool-queueing-time": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/thread_pool_info.cc",
+  "Column(\"QUEUEING_TIME_MICROSECONDS\""
+ ],
+ "mdb114-dg-tpool-plugin": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/thread_pool_info.cc",
+  "maria_declare_plugin(thread_pool_info)"
+ ],
+ "mdb114-dg-gtid-binlog-state": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"gtid_binlog_state\","
+ ],
+ "mdb114-dg-gtid-binlog-state-desc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"The internal GTID state of the binlog, used to keep track of all \""
+ ],
+ "mdb114-dg-slowlog-verbosity-names": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "{ \"innodb\", \"query_plan\", \"explain\", \"engine\", \"warnings\", \"full\", 0};"
+ ],
+ "mdb114-dg-slowlog-off-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"Alias for log_slow_query. \""
+ ],
+ "mdb114-dg-slowlog-pages": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "# Pages_accessed: %lu  Pages_read: %lu  "
+ ],
+ "mdb114-dg-slowlog-query-plan": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "LOG_SLOW_VERBOSITY_QUERY_PLAN) &&"
+ ],
+ "mdb114-dg-slowlog-explain": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "print_explain_for_slow_log(thd->lex, thd, &buf)"
+ ],
+ "mdb114-dg-all-deadlocks-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "\"Print all deadlocks to MariaDB error log (off by default)\""
+ ],
+ "mdb114-dg-all-deadlocks-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "\"Transactions deadlock detected,\""
+ ],
+ "mdb114-dg-status-output-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "\"Enable InnoDB monitor output to the error log.\""
+ ],
+ "mdb114-dg-status-output-locks": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "\" Requires innodb_status_output=ON.\""
+ ],
+ "mdb114-dg-status-output-15s": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "difftime(current_time, monitor_state.last_monitor_time) >= 15"
+ ],
+ "mdb114-dg-errlog-format": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/sql_errlog/sql_errlog.c",
+  "event->general_error_code, event->general_command, event->general_query"
+ ],
+ "mdb114-dg-errlog-filename": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/sql_errlog/sql_errlog.c",
+  "\"sql_errors.log\""
+ ],
+ "mdb114-dg-errlog-size-limit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/sql_errlog/sql_errlog.c",
+  "1000000, 100,"
+ ],
+ "mdb114-dg-errlog-rotations": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/sql_errlog/sql_errlog.c",
+  "NULL, NULL, 9, 1, 999, 1);"
+ ],
+ "mdb114-dg-stmt-history-flag": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_events_statements.cc",
+  "flag_events_statements_history= false"
+ ],
+ "mdb114-dg-stmt-errno": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_events_statements.cc",
+  "\"MYSQL_ERRNO INTEGER"
+ ],
+ "mdb114-dg-stmt-sql-text": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_events_statements.cc",
+  "\"SQL_TEXT LONGTEXT"
+ ],
+ "mdb114-dg-stmt-history-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"Number of rows per thread in EVENTS_STATEMENTS_HISTORY.\""
+ ],
+ "mdb114-dg-sysdiag-purpose": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "Create a report of the current status of the server for diagnostics purposes."
+ ],
+ "mdb114-dg-sysdiag-super": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "Requires the SUPER privilege for \"SET sql_log_bin = 0;\"."
+ ],
+ "mdb114-dg-sysdiag-versions": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "* MySQL 5.7: 5.7.9 and later"
+ ],
+ "mdb114-dg-sysdiag-pfs-threads": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "FROM performance_schema.threads WHERE PROCESSLIST_ID = CONNECTION_ID();"
+ ],
+ "mdb114-dg-tpool-blocked-msg": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_generic.cc",
+  "Threadpool could not create additional thread to handle queries"
+ ],
+ "mdb114-dg-tpool-blocked-delay": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_generic.cc",
+  "#define BLOCK_MSG_DELAY (30*1000000)"
+ ],
+ "mdb114-dg-extra-port-desc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"Extra port number to use for tcp connections in a \""
+ ],
+ "ex021-dg-scrapers-list": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/runtime.go",
+  "func AllScrapers(cfg config.Config) []Scraper {"
+ ],
+ "ex021-dg-slave-status-gtid": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "parseMariaDBGtid(ch, \"Gtid_IO_Pos\""
+ ],
+ "pt372-dg-stalk-ies": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-stalk",
+  "-innodbstatus$n"
+ ],
+ "pt372-dg-kill-busy": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-kill",
+  "Match queries that have been running for longer than this time."
+ ],
+ "pt372-dg-stalk-risk-gdb": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-stalk",
+  "This will freeze the server for some period of"
+ ],
+ "pt372-dg-kill-sql": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-kill",
+  "$proc_sth = $dbh->prepare('SHOW FULL PROCESSLIST');"
+ ],
+ "pt372-dg-kill-dont": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-kill",
+  "There are a lot of special rules to follow, such as \"don't kill replication"
+ ],
+ "pt372-dg-stalk-thr2": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-stalk",
+  "type: int; default: 25"
+ ],
+ "pt372-dg-kill-desc": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-kill",
+  "pt-kill captures queries from SHOW PROCESSLIST, filters them, and then either"
+ ],
+ "pt372-dg-kill-state": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-kill",
+  "Match only queries whose State matches this Perl regex."
+ ],
+ "pt372-dg-kill-print": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-kill",
+  "Print a KILL statement for matching queries; does not actually kill queries."
+ ],
+ "my84-dg-ilw-view": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/innodb_lock_waits.sql",
+  "performance_schema.data_lock_waits"
+ ],
+ "my84-dg-ilw-blkq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/innodb_lock_waits.sql",
+  "b.trx_query"
+ ],
+ "my84-dg-ilw-kill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/innodb_lock_waits.sql",
+  "CONCAT('KILL QUERY '"
+ ],
+ "my84-dg-sess-inv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/innodb_lock_waits.sql",
+  "SQL SECURITY INVOKER"
+ ],
+ "my84-dg-dlw-tbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_data_lock_waits.cc",
+  "BLOCKING_ENGINE_TRANSACTION_ID BIGINT unsigned"
+ ],
+ "my84-dg-mdl-tbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_md_locks.cc",
+  "LOCK_STATUS VARCHAR(32)"
+ ],
+ "my84-dg-mdl-instr": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "mysql-test/t/xa_mdl_backup.test",
+  "UPDATE performance_schema.setup_instruments SET ENABLED=1 WHERE name='wait/lock/metadata/sql/mdl';"
+ ],
+ "my84-dg-stlw-view": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/schema_table_lock_waits.sql",
+  "FROM performance_schema.metadata_locks g"
+ ],
+ "my84-dg-stlw-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/schema_table_lock_waits.sql",
+  "p.lock_status = 'PENDING'"
+ ],
+ "my84-dg-stlw-cols": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/schema_table_lock_waits.sql",
+  "blocking_lock_duration,"
+ ],
+ "my84-dg-sess-view": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/sessions.sql",
+  "SELECT * FROM sys.processlist"
+ ],
+ "my84-dg-pl-state": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/processlist.sql",
+  "etc.state AS trx_state"
+ ],
+ "my84-dg-pl-last": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/processlist.sql",
+  "sys.format_statement(esc.sql_text)"
+ ],
+ "ex021-dg-ex-pl-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "GROUP BY user, host, command, state"
+ ],
+ "my84-dg-trx-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "\"INNODB_TRX\""
+ ],
+ "my84-dg-trx-is": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "\"trx_started\""
+ ],
+ "my84-dg-mon-hll": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "\"trx_rseg_history_len\""
+ ],
+ "ex021-dg-ex-trx-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_trx.go",
+  "GROUP BY trx_state"
+ ],
+ "my84-dg-app-err": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "LAST_ERROR_MESSAGE VARCHAR(1024)"
+ ],
+ "my84-dg-app-retries": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "APPLYING_TRANSACTION_RETRIES_COUNT BIGINT UNSIGNED"
+ ],
+ "my84-dg-app-transient": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "LAST_APPLIED_TRANSACTION_LAST_TRANSIENT_ERROR_MESSAGE VARCHAR(1024)"
+ ],
+ "ex021-dg-ex-app-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "LAST_APPLIED_TRANSACTION_ORIGINAL_COMMIT_TIMESTAMP,"
+ ],
+ "my84-dg-st-dl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "LATEST DETECTED DEADLOCK"
+ ],
+ "my84-dg-st-hll": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "History list length "
+ ],
+ "my84-dg-st-ckpt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0log.cc",
+  "Last checkpoint at"
+ ],
+ "my84-dg-dl-rewind": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "rewind(lock_latest_err_file);"
+ ],
+ "my84-dg-red-ckpt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"redo_log_checkpoint_lsn\","
+ ],
+ "my84-dg-red-cur": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"redo_log_current_lsn\""
+ ],
+ "my84-dg-red-cap": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "100 * 1024 * 1024"
+ ],
+ "ex021-dg-ex-gs": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "Generic metric from SHOW GLOBAL STATUS."
+ ],
+ "ex021-dg-ex-gs-def": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"global_status\""
+ ],
+ "my84-dg-ex-fc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "FOR_SYM CONNECTION_SYM real_ulong_num"
+ ],
+ "my84-dg-ex-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/opt_explain.cc",
+  "Can see only connections of this user"
+ ],
+ "my84-dg-ex-ps": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/opt_explain.cc",
+  "!qp->is_ps_query() &&"
+ ],
+ "my84-dg-ex-sphead": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/opt_explain.cc",
+  "qp->get_lex()->sphead == nullptr"
+ ],
+ "my84-dg-ex-unsup": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/opt_explain.cc",
+  "ER_EXPLAIN_NOT_SUPPORTED"
+ ],
+ "my84-dg-tt-basic": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "mysql-test/t/temptable_basic.test",
+  "memory/temptable%"
+ ],
+ "my84-dg-tt-disk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "mysql-test/t/temptable_disk.test",
+  "memory/temptable/physical_disk"
+ ],
+ "my84-dg-tt-mmap": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(temptable_use_mmap)"
+ ],
+ "my80-dg-tt-mmap": [
+  "mysql/mysql-server",
+  "mysql-8.0.46",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(temptable_use_mmap)"
+ ],
+ "ex021-dg-ex-mem": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "FROM performance_schema.memory_summary_global_by_event_name"
+ ],
+ "my84-dg-sh-errno": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_events_statements.cc",
+  "MYSQL_ERRNO INTEGER"
+ ],
+ "my84-dg-sh-sql": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_events_statements.cc",
+  "SQL_TEXT LONGTEXT"
+ ],
+ "my84-dg-sh-cons": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "DEFAULT(true)",
+  5
+ ],
+ "my84-dg-sh-consl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "DEFAULT(false)",
+  14
+ ],
+ "my84-dg-sh-size": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "Number of rows per thread in EVENTS_STATEMENTS_HISTORY."
+ ],
+ "my84-dg-ees-tbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ees_global_by_error.cc",
+  "\"events_errors_summary_global_by_error\","
+ ],
+ "my84-dg-ees-col": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ees_global_by_error.cc",
+  "SUM_ERROR_RAISED  BIGINT unsigned not null"
+ ],
+ "my84-dg-ees-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ees_global_by_error.cc",
+  "ERROR_NAME VARCHAR(64)"
+ ],
+ "my84-dg-ees-trunc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ees_global_by_error.cc",
+  "&pfs_truncatable_acl"
+ ],
+ "my84-dg-el-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_error_log.cc",
+  "\"error_log\","
+ ],
+ "my84-dg-el-prio": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_error_log.cc",
+  "PRIO ENUM ('System', 'Error', 'Warning', 'Note') NOT NULL"
+ ],
+ "my84-dg-el-data": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_error_log.cc",
+  "DATA TEXT NOT NULL"
+ ],
+ "my84-dg-pad-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "print_all_deadlocks, srv_print_all_deadlocks"
+ ],
+ "my84-dg-pad-opt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "Print all deadlocks to MySQL error log (off by default)"
+ ],
+ "my84-dg-pad-msg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "Transactions deadlock detected, dumping"
+ ],
+ "my84-dg-pad-print": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "ib::info(ER_IB_MSG_644) << msg"
+ ],
+ "my84-dg-sl-on2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(opt_slow_log)"
+ ],
+ "my84-dg-sl-extra-def2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(opt_log_slow_extra)"
+ ],
+ "my84-dg-sl-extra-help": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "Has no effect on "
+ ],
+ "my84-dg-sl-fmt-errno": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/log.cc",
+  "Errno: %lu"
+ ],
+ "my84-dg-sl-fmt-tmp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/log.cc",
+  "Created_tmp_disk_tables: %lu"
+ ],
+ "my84-dg-dg-super": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "Requires the SUPER privilege"
+ ],
+ "my84-dg-dg-note": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "NOTE: The more that are enabled, the more impact on the performance."
+ ],
+ "my84-dg-dg-ies": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "SHOW ENGINE INNODB STATUS"
+ ],
+ "my84-dg-dg-trx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "SELECT * FROM information_schema.INNODB_TRX;"
+ ],
+ "my84-dg-dg-repl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/diagnostics.sql",
+  "SHOW REPLICA STATUS"
+ ],
+ "my84-dg-pt-desc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/ps_trace_thread.sql",
+  "Dumps all data within Performance Schema for an instrumented thread,"
+ ],
+ "my84-dg-pt-super": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/ps_trace_thread.sql",
+  "Requires the SUPER privilege"
+ ],
+ "my84-dg-pt-auto": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/ps_trace_thread.sql",
+  "Whether to disable all other threads and enable all consumers/instruments."
+ ],
+ "my84-dg-psd-desc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/ps_trace_statement_digest.sql",
+  "Traces all instrumentation within Performance Schema for a specific"
+ ],
+ "my84-dg-psd-trunc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/procedures/ps_trace_statement_digest.sql",
+  "TRUNCATE TABLE performance_schema.events_statements_history_long;"
+ ],
+ "pt372-dg-stalk-lw1": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-stalk",
+  "FROM performance_schema.data_lock_waits AS w"
+ ],
+ "pt372-dg-stalk-mdl": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-stalk",
+  "from performance_schema.metadata_locks ml join performance_schema.threads t"
+ ],
+ "pt372-dg-dl-sql": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-deadlock-logger",
+  "SHOW /*!40100 ENGINE*/ INNODB STATUS"
+ ],
+ "pt372-dg-dl-name": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-deadlock-logger",
+  "LATEST DETECTED DEADLOCK"
+ ],
+ "pt372-dg-dl-int": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-deadlock-logger",
+  "type: time; default: 30"
+ ],
+ "pt372-dg-dl-dest": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-deadlock-logger",
+  "The L<\"--dest\"> statement uses C<INSERT IGNORE> to eliminate duplicate"
+ ],
+ "pt372-dg-qd-desc": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-query-digest",
+  "pt-query-digest is a sophisticated but easy to use tool for analyzing"
+ ],
+ "pt372-dg-qd-type": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-query-digest",
+  "type: Array; default: slowlog"
+ ],
+ "pt372-dg-qd-kv": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-query-digest",
+  "my @temp = $line =~ m/(\\w+):\\s+(\\S+|\\Z)/g;"
+ ],
+ "pt372-dg-qd-explain-desc": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-query-digest",
+  "Run EXPLAIN for the sample query with this DSN and print results."
+ ],
+ "pt372-dg-qd-explain-sql": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-query-digest",
+  "$sth = $dbh->prepare(\"EXPLAIN /*!50100 PARTITIONS*/"
+ ],
+ "pt372-dg-pmp-desc": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-pmp",
+  "pt-pmp is a read-only tool.  However, collecting GDB stacktraces is achieved by"
+ ],
+ "pt372-dg-pmp-freeze": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-pmp",
+  "will freeze the program for some period of time, ranging from a second or so to"
+ ],
+ "pt372-dg-pmp-crash": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-pmp",
+  "this.  In addition to freezing the server, there is also some risk of the server"
+ ],
+ "pt372-dg-pmp-eu": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-pmp",
+  "eu-stack collects stacks with minimal impact and does not cause same issues as GDB"
+ ],
+ "pt372-dg-pmp-gdb": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-pmp",
+  "-ex 'thread apply all bt' \\"
+ ],
+ "pt372-dg-io-desc": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-ioprofile",
+  "pt-ioprofile uses C<strace> and C<lsof> to watch a process's IO and print out"
+ ],
+ "pt372-dg-io-root": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-ioprofile",
+  "You probably need to run this tool as root."
+ ],
+ "pt372-dg-io-strace": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-ioprofile",
+  "strace -T -s 0 -f -p $proc_pid >> \"$samples\" 2>&1 &"
+ ],
+ "pt372-dg-io-risk": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-ioprofile",
+  "which will make it run very slowly until C<strace> detaches.  In addition to"
+ ],
+ "pt372-dg-io-intr": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-ioprofile",
+  "considered an intrusive tool, and should not be used on production servers"
+ ],
+ "pt372-dg-hb-desc": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-heartbeat",
+  "pt-heartbeat is a two-part MySQL and PostgreSQL replication delay monitoring"
+ ],
+ "pt372-dg-hb-upd": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-heartbeat",
+  "= \"UPDATE $db_tbl SET ts=?\""
+ ],
+ "ex021-dg-ex-hb-desc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "This is mainly targeting pt-heartbeat, but will work with any heartbeat"
+ ],
+ "ex021-dg-ex-hb-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "heartbeatQuery = \"SELECT UNIX_TIMESTAMP(ts), UNIX_TIMESTAMP(%s), server_id from `%s`.`%s`\""
+ ],
+ "ex021-dg-ex-hb-def": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"heartbeat\":"
+ ],
+ "pt372-dg-stalk-psver": [
+  "percona/percona-toolkit",
+  "v3.7.2",
+  "bin/pt-stalk",
+  "[ \"${mysql_version}\" '>' \"5.6\" ]"
  ]
 }

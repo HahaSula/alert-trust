@@ -441,6 +441,19 @@ DISTINGUISH_TEXT = {True: "是", False: "否", "partial": "部分"}
 FM_LEVELS = ("tested", "code", "upstream", "inferred")
 MODELS_ANCHOR = {"mariadb.md": "mysql"}   # targets/models.md section per page file (default: the file's stem)
 UNTHEMED = "未分類"
+DIAG_REASON_TEXT = {"blind": "有一塊 exporter 看不到", "accepted_only": "沒有訊號"}   # not_distinguished: see diag_why
+BRIDGE_CHIP = "res-na"   # neutral chip (docs/assets/extra.css) for the bridge title
+BRIDGE_MEANING = {
+    "collector": "exporter 有 collector 讀這份資料",
+    "custom-query": "沒有 collector，但資料是數值或可計數",
+    "sampler": "資料只有當下，要定期取樣才留得住",
+    "log": "資料寫在 log 裡（error log、slow log、plugin 的 log）",
+    "runbook": "文字或每個 session 一列，不適合做成 metric",
+    "triggered-capture": "出事那一刻把現場存下來的工具",
+}
+DIAG_METHODS_NOTE = "這些方法的依據是原始碼或官方文件，標「實測」的才在本機跑過。沒有寫代價的，是依據沒有提到，不代表沒有代價。"
+DIAG_DETAIL = (("needs", "要先有"), ("keeps", "保留"), ("cost", "代價"), ("limits", "沒有顯示"),
+               ("bridge_note", "接回監控"))   # the labelled list under answers (涵蓋 comes last)
 PERF_BOUNDARY = ("「怎麼用比較好」寫的是哪種用法會碰到哪個機制的極限、原始碼或本機小實驗怎麼證明；"
                  "不寫「快幾成」這類數字，也不做跨資料庫的效能比較。從 issue 來的說法一律是推論。")
 
@@ -472,7 +485,64 @@ def fm_counts(modes: list[dict]) -> str:
 
 
 def not_distinguished(f: dict) -> bool:
-    return f.get("distinguishes") in (False, "partial")
+    return "not_distinguished" in C.diagnosis_reasons(f)
+
+
+def diag_why(f: dict) -> list[str]:
+    """catalog.diagnosis_reasons as page text (the same judgement as check_trace.py G8)."""
+    return [f"訊號分不出成因（{DISTINGUISH_TEXT[f['distinguishes']]}）" if r == "not_distinguished" else DIAG_REASON_TEXT[r]
+            for r in C.diagnosis_reasons(f)]
+
+
+def diag_links(card: dict, f: dict) -> str:
+    """「用什麼確認」: the diagnostics covering this failure mode, one per line, linked to #d-<id> with the tool as
+    plain text (no code style) and <wbr> after every . and _ so long table names can wrap; 還沒有 when none."""
+    def wrap(tool) -> str:
+        return re.sub(r"([._])", r"\1<wbr>", esc(str(tool).replace("`", "")))
+    return "<br>".join(f"[{wrap(x['tool'])}](#d-{x['id']})" for x in C.diagnostics_covering(card, f)) or "還沒有"
+
+
+def diag_text(text) -> str:
+    """Free text of a diagnostics field (not in a table): one line, names in backticks, and every * outside
+    backticks escaped as \\* so Markdown does not read it as emphasis. esc() is left alone (other pages use it)."""
+    parts = re.split(r"(`[^`]*`)", codeify(" ".join(str(text).split())))
+    return "".join(p if p.startswith("`") else p.replace("*", "\\*") for p in parts)
+
+
+def diag_methods(card: dict) -> list[str]:
+    """### 診斷方法 {#diagnose-methods}: per kind (fixed order of catalog.DIAG_KINDS) one block per method, no table:
+    a title line (anchor, tool, evidence, footnotes, versions, bridge), answers, a labelled list, `---` between."""
+    cid = card["id"]
+    modes = {f["id"] for f in card.get("failure_modes") or [] if f.get("id")}
+    blind = {b["id"] for b in card.get("blind_spots") or [] if b.get("id")}
+    diags = [x for x in card.get("diagnostics") or [] if isinstance(x, dict)]
+    out = ["### 診斷方法 {#diagnose-methods}\n", DIAG_METHODS_NOTE + "\n"]
+    for kind, title in C.DIAG_KINDS.items():
+        out.append(f"#### {title} {{#dk-{kind}}}\n")
+        items = [x for x in diags if x.get("kind") == kind]
+        if not items:
+            out.append("卡片沒有列這一類。\n")
+            continue
+        for i, x in enumerate(items):
+            if i:
+                out.append("---\n")
+            out.append(f"<span id=\"d-{x['id']}\"></span>**{x['tool']}** {ev(x['evidence'])}{marks(x)}"
+                       f"{ver_chip(x.get('versions'))} {chip(C.DIAG_BRIDGES[x['bridge']], BRIDGE_CHIP)}\n")
+            out.append(diag_text(x["answers"]) + "\n")
+            lines = [f"- **{label}：**{diag_text(x[k])}" for k, label in DIAG_DETAIL if x.get(k)]
+            covers = []
+            for c in x.get("covers") or []:
+                if c in modes:
+                    covers.append(f"[`{c}`](#f-{c})")
+                elif c in blind:
+                    covers.append(f"[`{c}`](../components/{cid}.md#blind)")
+                else:
+                    covers.append(f"`{c}`")
+            if covers:
+                lines.append("- **涵蓋：**" + "、".join(covers))
+            if lines:
+                out += lines + [""]
+    return out
 
 
 def sig_links(cid: str, ids) -> str:
@@ -592,32 +662,35 @@ def usage_page(card: dict) -> str:
     out.append("## 出事當下怎麼診斷 {#diagnose}\n")
     out.append("### 要靠診斷才知道成因的失效模式 {#diagnose-modes}\n")
     rows = []
+    has_diag = bool(card.get("diagnostics"))
     for f in modes:
         d = f.get("detected_by") or {}
-        why = []
-        if not_distinguished(f):
-            why.append(f"訊號分不出成因（{DISTINGUISH_TEXT[f['distinguishes']]}）")
-        if d.get("blind_spots"):
-            why.append("有一塊 exporter 看不到")
-        if d.get("accepted") and not d.get("signals") and not d.get("blind_spots"):
-            why.append("沒有訊號")
+        why = diag_why(f)
         if not why:
             continue
+        cell = "、".join(why)
+        if d.get("signals"):
+            cell += "<br>訊號：" + sig_links(cid, d["signals"])
         lack = [f"[{esc(blind[b]['what'])}]({comp}#blind)" if b in blind else f"`{b}`" for b in d.get("blind_spots") or []]
+        if lack:
+            cell += "<br>缺：" + "；".join(lack)
         if d.get("accepted"):
-            lack.append(esc(codeify(" ".join(str(d["accepted"]).split()))))
+            cell += "<br>" + esc(codeify(" ".join(str(d["accepted"]).split())))
         rows.append(f"| [{esc(mech_name.get(f['mechanism'], f['mechanism']))}](#m-{f['mechanism']})："
-                    f"[{esc(codeify(' '.join(str(f['trigger']).split())))}](#f-{f['id']}) | {'、'.join(why)} | "
-                    f"{sig_links(cid, d.get('signals') or []) or '—'} | {'；'.join(lack) or '—'} |")
+                    f"[{esc(codeify(' '.join(str(f['trigger']).split())))}](#f-{f['id']}) | {cell} |"
+                    + (f" {diag_links(card, f)} |" if has_diag else ""))
     if not mechs:
         out.append("這個資料庫的失效模式還沒整理。\n")
     elif rows:
-        out.append("三種情況：訊號分不出成因（`distinguishes` 是否或部分）、有一塊 exporter 看不到（缺的那一塊列在最後一欄）、"
+        out.append("三種情況：訊號分不出成因（`distinguishes` 是否或部分）、有一塊 exporter 看不到（缺的那一塊寫在同一格）、"
                    "沒有訊號（卡片寫明接受不偵測的理由）。\n")
-        out.append("| 失效模式 | 為什麼要診斷 | 訊號 | 缺什麼 |\n|---|---|---|---|")
+        out.append("| 失效模式 | 為什麼要診斷 |" + (" 用什麼確認 |" if has_diag else "")
+                   + "\n|---|---|" + ("---|" if has_diag else ""))
         out += rows + [""]
     else:
         out.append("沒有這類失效模式。\n")
+    if has_diag:
+        out += diag_methods(card)
     out.append("### exporter 看不到、卡片有寫方案的 {#diagnose-blind}\n")
     opts = [b for b in card.get("blind_spots") or [] if b.get("options")]
     if opts:
@@ -658,7 +731,7 @@ def usage_page(card: dict) -> str:
 
 
 def usage_index(cards: list[dict]) -> str:
-    """docs/usage/index.md: who it is for, three layers, database × theme, per-database counts."""
+    """docs/usage/index.md: who it is for, three layers, bridges, database × theme, per-database counts."""
     dbs = [c for c in cards if c["id"] in DB_PAGES]
     dbs.sort(key=lambda c: list(DB_PAGES).index(c["id"]))
     # front matter first: the theme table is wide, so this page gives up the right-hand table of contents
@@ -675,6 +748,14 @@ def usage_index(cards: list[dict]) -> str:
            "| 出事當下的診斷 | 告警之後確認成因；訊號分不出成因或 exporter 看不到的部分 | 「出事當下怎麼診斷」 |",
            "| 事後回查 | 資料庫自己留的歷史，見[監控模型](../targets/models.md#tradeoffs)的 (d) 那一列 | 「出事當下怎麼診斷」最後的連結 |",
            ""]
+    out.append("## 監控和診斷之間的橋 {#bridges}\n")
+    out.append("每個診斷方法都寫明怎麼接回監控（卡片 `diagnostics` 的 `bridge`）。exporter 只接得起數得出來的東西；"
+               "文字細節、scrape 間隔之間就消失的事件、連線打滿時 exporter 自己也連不進去的情況，要靠其他幾座。\n")
+    out.append("| 橋 | 意思 | 診斷方法（各資料庫合計） |\n|---|---|---|")
+    for b, title in C.DIAG_BRIDGES.items():
+        n = sum(1 for c in dbs for x in c.get("diagnostics") or [] if isinstance(x, dict) and x.get("bridge") == b)
+        out.append(f"| {chip(title, BRIDGE_CHIP)} | {BRIDGE_MEANING[b]} | {n} |")
+    out.append("")
     # only the themes some mechanism uses, in the fixed order of MECHANISM_THEMES
     used = {m.get("theme") for c in dbs for m in c.get("mechanisms") or []}
     themes = [t for t in C.MECHANISM_THEMES if t in used]
@@ -704,15 +785,20 @@ def usage_index(cards: list[dict]) -> str:
         out.append(f"| [{DB_PAGES[c['id']][0]}]({slug}.md) | " + " | ".join(row) + " |")
     out.append("")
     out.append("## 各資料庫一覽 {#databases}\n")
-    out.append("| 資料庫 | 用法 | 機制 | 失效模式（實測／讀碼／推論） | 訊號分不出成因的 | 看不到的項目 |\n|---|---|---|---|---|---|")
+    out.append("| 資料庫 | 用法 | 機制 | 失效模式（實測／讀碼／推論） | 訊號分不出成因的 | 看不到的項目 | 要靠診斷的失效模式 | "
+               "其中還沒有診斷方法的 | 診斷方法 |\n|---|---|---|---|---|---|---|---|---|")
     for c in dbs:
         slug = usage_slug(c)
         modes = c.get("failure_modes") or []
         mechs = c.get("mechanisms") or []
+        diags = c.get("diagnostics") or []
         out.append(f"| [{DB_PAGES[c['id']][0]}]({slug}.md) | {len(c.get('usage') or [])} | "
                    f"{f'[{len(mechs)}]({slug}.md#by-resource)' if mechs else '還沒整理'} | "
                    f"{fm_counts(modes) if modes else '—'} | {sum(1 for f in modes if not_distinguished(f)) if modes else '—'} | "
-                   f"[{len(c.get('blind_spots') or [])}](../components/{c['id']}.md#blind) |")
+                   f"[{len(c.get('blind_spots') or [])}](../components/{c['id']}.md#blind) | "
+                   f"{sum(1 for f in modes if C.diagnosis_reasons(f)) if modes else '—'} | "
+                   f"{len(C.undiagnosed_modes(c)) if modes else '—'} | "
+                   f"{f'[{len(diags)}]({slug}.md#diagnose-methods)' if diags else '還沒整理'} |")
     out.append("")
     return "\n".join(out)
 

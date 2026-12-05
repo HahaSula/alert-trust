@@ -144,5 +144,124 @@ class GapsTest(unittest.TestCase):
         self.assertIn("  G2 t: accepted（機制 purge，accepted）", text)
 
 
+DIAGS = [
+    {"id": "d-live", "kind": "builtin-live", "tool": "`SHOW ENGINE INNODB STATUS`", "answers": "a", "bridge": "runbook",
+     "covers": ["by-signal"], "evidence": "code", "refs": ["r1"]},
+    {"id": "d-hist", "kind": "builtin-history", "tool": "t", "answers": "a", "bridge": "sampler", "keeps": "k",
+     "covers": ["blind-opt"], "evidence": "inferred"},
+    {"id": "d-self", "kind": "self-diagnosis", "tool": "t", "answers": "a", "bridge": "triggered-capture",
+     "evidence": "inferred", "limits": "l", "cost": "c", "needs": "n", "bridge_note": "b", "versions": {"min": "10.6"}},
+    {"id": "d-ext", "kind": "external-tool", "tool": "t", "answers": "a", "bridge": "log", "evidence": "inferred"},
+    {"id": "d-col", "kind": "builtin-live", "tool": "t", "answers": "a", "bridge": "collector", "evidence": "inferred"},
+    {"id": "d-cq", "kind": "builtin-live", "tool": "t", "answers": "a", "bridge": "custom-query", "evidence": "inferred"},
+]
+EXP = {"r1": {"kind": "code"}, "lab-x": {"kind": "experiment", "hypotheses": [
+    {"id": "h-ok", "result": "pass", "versions": ["MariaDB 11.4.13"]},
+    {"id": "h-bad", "result": "fail", "versions": ["MariaDB 11.4.13"]}]}}
+
+
+class DiagnosticsTest(unittest.TestCase):
+    def test_constants(self):
+        self.assertEqual(list(C.DIAG_KINDS), ["builtin-live", "builtin-history", "self-diagnosis", "external-tool"])
+        self.assertEqual(list(C.DIAG_KINDS.values()), ["當下的狀態", "資料庫自己留的紀錄", "自動收集或自己下結論", "外部工具"])
+        self.assertEqual(list(C.DIAG_BRIDGES), ["collector", "custom-query", "sampler", "log", "runbook", "triggered-capture"])
+        self.assertEqual(list(C.DIAG_BRIDGES.values()), ["exporter 已經在收", "可用自訂查詢轉成 metric", "要靠取樣器存成歷史",
+                                                         "走 log", "告警後人工查", "門檻或告警觸發的自動收集"])
+
+    def test_valid(self):
+        self.assertEqual(C.check_mechanisms(card(diagnostics=copy.deepcopy(DIAGS)), REFS), [])
+        # covers can point at a blind spot on a card without failure modes
+        bare = {"_path": "t.yaml", "signals": [], "blind_spots": [{"id": "b1", "what": "x"}],
+                "diagnostics": [dict(DIAGS[3], covers=["b1"])]}
+        self.assertEqual(C.check_mechanisms(bare, REFS), [])
+
+    def test_shape(self):
+        bad = [{"id": "Bad Id", "kind": "live", "bridge": "exporter", "evidence": "doc", "cover": ["x"]},
+               dict(DIAGS[0], tool="  ", answers=None, cost="", keeps=3),
+               dict(DIAGS[1]),                                       # duplicate id d-hist after the next line
+               dict(DIAGS[1], refs=[]),
+               dict(DIAGS[2], id="d-v", versions={"min": 10.6}),
+               dict(DIAGS[3], id="d-c", covers="by-signal"),
+               dict(DIAGS[0], id="d-code", refs=[])]               # code without refs
+        text = "\n".join(C.check_mechanisms(card(diagnostics=bad), REFS))
+        for frag in ("diagnostics[0] id 要是 kebab-case", "kind 只能是 builtin-live", "bridge 只能是 collector",
+                     "缺少 tool", "缺少 answers", "evidence 只能是", "不認得 'cover'", "cost 要是非空字串",
+                     "keeps 要是非空字串", "id 'd-hist' 重複", "versions.min", "diagnostics[d-c] covers 要是非空的 id 清單",
+                     "diagnostics[d-code] 要有 refs（只有 evidence: inferred 可以沒有）"):
+            self.assertIn(frag, text)
+        self.assertIn("diagnostics 要是清單", errors_of(card(diagnostics={"id": "x"})))
+
+    def test_covers_t1(self):
+        c = card(diagnostics=[dict(DIAGS[0], covers=["by-signal", "blind-opt", "nope"])])
+        text = errors_of(c)
+        self.assertIn("diagnostics[d-live] covers 的 'nope' 不是這張卡 failure_modes 或 blind_spots 的 id（T1）", text)
+        self.assertNotIn("'by-signal' 不是", text)
+        self.assertNotIn("'blind-opt' 不是", text)
+        c["diagnostics"][0]["refs"] = ["r-missing"]
+        self.assertIn("refs 'r-missing' 不存在", errors_of(c))
+
+    def test_tested_uses_existing_gates(self):
+        ok = dict(DIAGS[0], evidence="tested", refs=["r1", "lab-x"], tested_by=["lab-x#h-ok"])
+        c = card(diagnostics=[ok], versions_checked=["MariaDB 11.4.13"])
+        self.assertEqual(C.check_tested_by(c, EXP), [])
+        self.assertEqual(C.check_mechanisms(c, EXP), [])
+        for bad, frag in ((dict(ok, tested_by=["lab-x#h-bad"]), "不是 pass（E1"),
+                          (dict(ok, refs=["r1"]), "要同時列在 refs（E1）"),
+                          (dict(ok, evidence="code"), "evidence 不是 tested")):
+            text = "\n".join(C.check_tested_by(card(diagnostics=[bad]), EXP))
+            self.assertIn("diagnostics[d-live]", text)
+            self.assertIn(frag, text)
+        # E1 in validate.py: tested without an experiment ref
+        import validate as V
+        errs = V.check_tested_refs([card(diagnostics=[dict(DIAGS[0], evidence="tested")])], {}, EXP)
+        self.assertTrue(any("diagnostics[d-live]" in e and "kind: experiment" in e for e in errs), errs)
+
+    def test_needs_diagnosis_is_shared(self):
+        modes = {f["id"]: f for f in CARD["failure_modes"]}
+        self.assertEqual(C.diagnosis_reasons(modes["by-signal"]), ["not_distinguished"])
+        self.assertEqual(C.diagnosis_reasons(modes["by-blind"]), ["blind"])
+        self.assertEqual(C.diagnosis_reasons(modes["accepted"]), ["accepted_only"])
+        self.assertEqual(C.diagnosis_reasons({"detected_by": {"signals": ["s"]}, "distinguishes": True}), [])
+        self.assertEqual(C.diagnosis_reasons({"detected_by": {"signals": ["s"], "accepted": "x"}}), [])
+        self.assertEqual(C.diagnosis_reasons({"detected_by": {"blind_spots": ["b"]}, "distinguishes": False}),
+                         ["not_distinguished", "blind"])
+
+
+class G8Test(unittest.TestCase):
+    def test_without_diagnostics_counts_every_mode_that_needs_diagnosis(self):
+        t = T.trace_card(card(), {}, {})
+        self.assertEqual([g["failure_mode"] for g in t["G8"]], ["by-signal", "by-blind", "by-plain-blind", "accepted"])
+        self.assertEqual(T.counts(t)["G8"], 4)
+
+    def test_covered_by_mode_id_or_blind_spot_id(self):
+        # d-live covers by-signal (its own id); d-hist covers blind-opt, a blind spot of by-blind
+        t = T.trace_card(card(diagnostics=copy.deepcopy(DIAGS)), {}, {})
+        self.assertEqual([g["failure_mode"] for g in t["G8"]], ["by-plain-blind", "accepted"])
+        # a mode that needs no diagnosis never counts, even uncovered
+        c = card()
+        c["failure_modes"][0]["distinguishes"] = True
+        self.assertNotIn("by-signal", [g["failure_mode"] for g in T.trace_card(c, {}, {})["G8"]])
+
+    def test_only_cards_with_failure_modes(self):
+        t = T.trace_card({"id": "t", "signals": [], "diagnostics": copy.deepcopy(DIAGS[3:4])}, {}, {})
+        self.assertEqual(t["G8"], [])
+
+    def test_listed_and_ratcheted(self):
+        self.assertIn("G8", T.RATCHET)
+        self.assertIn("G8", T.COLS)
+        self.assertEqual(T.GAP_LABEL["G8"], "要靠診斷的失效模式沒有診斷方法")
+        text = T.render([dict(T.trace_card(card(), {}, {}), path="t.yaml")])
+        self.assertIn("  G8 t: accepted（機制 purge）", text)
+        self.assertIn("| G7 | G8 |", text)
+
+    def test_real_catalog_totals(self):
+        by = {t["card"]: T.counts(t)["G8"] for t in T.trace()}
+        cards = {c["id"]: c for c in C.load_components()}
+        for cid, n in by.items():
+            if not cards[cid].get("diagnostics"):
+                need = sum(1 for f in cards[cid].get("failure_modes") or [] if C.diagnosis_reasons(f))
+                self.assertEqual(n, need, cid)
+
+
 if __name__ == "__main__":
     unittest.main()
