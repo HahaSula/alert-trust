@@ -1,0 +1,58 @@
+# hot spot 的輕量實驗（lab/targets/mongodb/hotspot）：很多寫入打在同一份文件時，write conflict 的計數怎麼動、exporter 輸出成什麼名稱。
+# 一次執行：MongoDB 8.0.34 單節點 replica set（wiredTigerCacheSizeGB 0.25）、mongosh 2.14.0、Percona mongodb_exporter 0.54.0（--collector.diagnosticdata）。
+# 每個假設的字串都取自 results/run-20261205.md 的同名小節（H0～H2）。衝突的實際次數與成功次數會隨執行變動，不寫進假設；
+# 「相等」「大於 0」由 run.sh 算好印成一行。
+refs:
+  exp-mongodb-hotspot:
+    kind: experiment
+    title: "MongoDB 8.0.34 hot spot 實驗：同一份文件的並行更新與 metrics.operation.writeConflicts、wiredTiger.transaction[\"update conflicts\"]；transaction 裡的 WriteConflict；mongodb_exporter 0.54.0 的對應 metric"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mongodb/hotspot/results/run-20261205.md"
+    hypotheses:
+      - id: h0-conflict-fields-exist
+        claim: "單節點 replica set 啟動、插入幾份文件後，serverStatus 有 metrics.operation.writeConflicts 與 wiredTiger.transaction[\"update conflicts\"] 兩個欄位，初值都是 0；wiredTiger.transaction 裡含 conflict 的 key 只有 update conflicts"
+        versions: ["MongoDB 8.0.34"]
+        method: "H0：rs.initiate、插入 6 份文件後、還沒有並行寫入時讀 db.serverStatus()"
+        expect:
+          appear: ["metrics.operation 有 writeConflicts：true，值 0", "wiredTiger.transaction 有 \"update conflicts\"：true，值 0", "wiredTiger.transaction 裡含 conflict 的 key：update conflicts"]
+        result: pass
+        limits: "只看 mongod 的 replica set member；mongos 沒有試"
+      - id: h1-same-doc-retried-internally
+        claim: "4 條連線同時各對同一份文件 updateOne($inc) 500 次（不用 transaction）：用戶端 4 條都 500 次成功、沒有錯誤，writeConflicts 與 update conflicts 都增加而且增加量相等；衝突在伺服器內部重試掉，用戶端看不到"
+        versions: ["MongoDB 8.0.34"]
+        method: "H1：cli 容器裡 4 個 mongosh 行程同一個起跑時間，各打 _id 1；前後讀 serverStatus"
+        expect:
+          appear: ["{\"w\":0,\"mode\":\"same\",\"txn\":false,\"ok\":500,\"err\":{},\"transientLabel\":0}", "4 條合計：成功 2000 次、WriteConflict 錯誤 0 次", "兩個差相等：true；writeConflicts 的差大於 0：true"]
+        result: pass
+        limits: "衝突次數隨執行變動（兩次執行都在一千多次），只寫有沒有動；只有 4 條連線、單一 replica set member；重試期間 write ticket 的佔用沒有量"
+      - id: h1-same-doc-in-transaction
+        claim: "同樣的並行更新改成每次包在自己的 transaction 裡、出錯不重試時，部分更新失敗回 WriteConflict，每一個都帶 TransientTransactionError 標籤；4 條連線的 WriteConflict 錯誤總數等於 writeConflicts 的增加量，update conflicts 的增加量也相等"
+        versions: ["MongoDB 8.0.34"]
+        method: "H1：同上，每次 startSession → startTransaction → updateOne → commitTransaction；每條連線記錯誤的 codeName 與標籤"
+        expect:
+          appear: ["\"mode\":\"same\",\"txn\":true", "\"err\":{\"WriteConflict\":", "WriteConflict 錯誤次數等於 writeConflicts 的差：true", "兩個差相等：true；writeConflicts 的差大於 0：true"]
+        result: pass
+        limits: "失敗的比例隨執行變動；用戶端重做整個 transaction 的情況沒有試"
+      - id: h1-own-doc-no-conflict
+        claim: "對照組：4 條連線同時各更新自己的文件 500 次，不用與用 transaction 兩輪，writeConflicts 與 update conflicts 都是 +0、用戶端沒有錯誤"
+        versions: ["MongoDB 8.0.34"]
+        method: "H1：4 條連線各打 _id 100～103，其餘同上"
+        expect:
+          appear: ["{\"w\":0,\"mode\":\"own\",\"txn\":false,\"ok\":500,\"err\":{},\"transientLabel\":0}", "{\"w\":0,\"mode\":\"own\",\"txn\":true,\"ok\":500,\"err\":{},\"transientLabel\":0}", "差：writeConflicts +0、update conflicts +0", "1=3072 2=0 100=1000 101=1000 102=1000 103=1000"]
+        result: pass
+        limits: "文件都在同一個 collection、同一個小 B-tree；同一頁上不同 key 的情況沒有另外分析"
+      - id: h1-open-transaction-blocks-writers
+        claim: "一個 transaction 改了文件還沒提交時，另一個 transaction 改同一份文件立刻回 error 112 WriteConflict（帶 TransientTransactionError）；不用 transaction 的一般更新沒有收到錯誤，等了超過 100 毫秒後成功（modifiedCount 1），期間 writeConflicts 增加不只 1，和 update conflicts 增加量相等"
+        versions: ["MongoDB 8.0.34"]
+        method: "H1：第一條連線 startTransaction、更新 _id 2 後 sleep 3 秒再 commit；1.5 秒後第二條連線用 transaction 更新同一份文件，接著第三條連線不用 transaction 更新"
+        expect:
+          appear: ["error 112 WriteConflict；errorLabels [\"TransientTransactionError\"]", "modifiedCount 1；超過 100 毫秒：true；超過 1000 毫秒：false", "writeConflicts 的差大於 1（另一個 transaction 的 WriteConflict 只占 1）：true", "_id 2 的 n：101"]
+        result: pass
+        limits: "等了多久取決於持有者何時提交（這裡不到 1 秒），沒有量；maxTimeMS 在重試迴圈裡是否被理會沒有試"
+      - id: h2-exporter-metric-names
+        claim: "mongodb_exporter 0.54.0 加 --collector.diagnosticdata 時，serverStatus.metrics.operation.writeConflicts 輸出成 mongodb_ss_metrics_operation_writeConflicts，serverStatus.wiredTiger.transaction 的 update conflicts 輸出成 mongodb_ss_wt_txn_update_conflicts；另外有 historyStorageStats、oplog 與 config 庫各 collection 的 update_conflicts（含 update_conflicts 的非 # 行共 8 行）"
+        versions: ["MongoDB 8.0.34"]
+        method: "H2：最後啟動 exporter，從 m1 容器用 bash 的 /dev/tcp 讀一次 /metrics，grep（不分大小寫、不含 # 行）"
+        expect:
+          appear: ["--collector.diagnosticdata", "writeConflicts：1 行", "  mongodb_ss_metrics_operation_writeConflicts", "update_conflicts：8 行", "  mongodb_ss_wt_txn_update_conflicts", "# HELP mongodb_ss_wt_txn_update_conflicts serverStatus.wiredTiger.transaction.update conflicts", "write_conflicts：0 行"]
+        result: pass
+        limits: "只讀一次 /metrics、只試這一組旗標；不加 --collector.diagnosticdata 時沒有試；--compatible-mode 的舊名稱沒有看"

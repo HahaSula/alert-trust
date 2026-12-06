@@ -1,0 +1,140 @@
+# wait_timeout 與 max_statement_time 的輕量實驗（lab/targets/mysql/timeouts）：到期時伺服器切掉什麼、用戶端收到什麼、哪個 status 計數會動、exporter 有沒有輸出。
+# 一次執行：MariaDB 11.4.13（官方映像預設、buffer pool 64M）、mysqld_exporter v0.21.0（預設 collector）。
+# 每個假設的數字都取自 results/run-20261206.md 的同名小節（T0～T4）。「淨」是語句前後的差減掉同一流程的對照（見 delta.py）。
+# 連線 id、時間戳、被切掉的語句做到一半的列數（Handler_read_rnd_next、Handler_update、rows_examined）會隨執行變動，不寫進假設。
+refs:
+  exp-mariadb-timeouts:
+    kind: experiment
+    title: "MariaDB 11.4.13 逾時實驗：wait_timeout 到期（不在交易中、在交易中、帶著 HANDLER OPEN）與 max_statement_time 到期（執行中的查詢、交易內、等 row lock、等 metadata lock、slow log、CALL）時的錯誤、計數與 mysqld_exporter v0.21.0 的預設輸出"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/timeouts/results/run-20261206.md"
+    hypotheses:
+      - id: t0-defaults
+        claim: "MariaDB 11.4.13 官方映像的預設：wait_timeout 與 interactive_timeout 28800、max_statement_time 0.000000（不限制）、idle_transaction_timeout／idle_write_transaction_timeout／idle_readonly_transaction_timeout 都是 0、net_read_timeout 30、net_write_timeout 60、log_warnings 2、thread_handling one-thread-per-connection、lock_wait_timeout 86400、innodb_lock_wait_timeout 50；log_error 是空的（error log 寫到容器的 stderr）"
+        versions: ["MariaDB 11.4.13"]
+        method: "T0：啟動後、還沒改任何設定時 SELECT VERSION() 與 SHOW GLOBAL VARIABLES（啟動參數只加了 buffer pool 大小）"
+        expect:
+          appear: ["11.4.13-MariaDB-ubu2404", "| wait_timeout                      | 28800 ", "| interactive_timeout               | 28800 ", "| max_statement_time                | 0.000000 ", "| idle_transaction_timeout          | 0 ", "| idle_write_transaction_timeout    | 0 ", "| idle_readonly_transaction_timeout | 0 ", "| net_read_timeout                  | 30 ", "| net_write_timeout                 | 60 ", "| log_warnings                      | 2 ", "| thread_handling                   | one-thread-per-connection |", "| lock_wait_timeout                 | 86400 ", "| innodb_lock_wait_timeout          | 50 "]
+        result: pass
+        limits: "只看 docker 官方映像 mariadb:11.4 的預設；設定檔與套件安裝的預設沒有試"
+      - id: t0-status-presence
+        claim: "SHOW GLOBAL STATUS 有 Aborted_clients、Aborted_connects、Max_statement_time_exceeded、Threads_connected"
+        versions: ["MariaDB 11.4.13"]
+        method: "T0：逐一查 information_schema.GLOBAL_STATUS"
+        expect:
+          appear: ["status Aborted_clients：有", "status Aborted_connects：有", "status Max_statement_time_exceeded：有", "status Threads_connected：有"]
+          disappear: ["：沒有"]
+        result: pass
+        limits: "只看這一版有沒有這個名稱；其他版本線沒有比"
+      - id: t1-wait-timeout-closes-connection
+        claim: "SET SESSION wait_timeout=2 的連線（不在交易中）閒置超過 2 秒時，伺服器在到期當下關掉連線：還沒等用戶端再送指令，Threads_connected 已從 2 降到 1、processlist 裡那條連線已經不在、Aborted_clients 已加 1；Aborted_connects 不動。用戶端之後送的每一句都是 ERROR 2006（Server has gone away），之後 Aborted_clients 不再加"
+        versions: ["MariaDB 11.4.13"]
+        method: "T1：背景連線 SET SESSION wait_timeout=2 後閒置 5 秒再送 SELECT 1、SELECT 2（mariadb --disable-reconnect -f）；另一條連線在約 1、3.5、6.5 秒讀 global status 與 information_schema.PROCESSLIST；log_warnings 2 與 1 各做一次，結果相同"
+        expect:
+          appear: ["約 1 秒（還沒到期）：Aborted_clients=0 Aborted_connects=0 Threads_connected=2 ；processlist 裡那條連線的列數：1", "約 3.5 秒（已到期、那條連線還沒再送指令）：Aborted_clients=1 Aborted_connects=0 Threads_connected=1 ；processlist 裡那條連線的列數：0", "約 6.5 秒（那條連線在第 5 秒送了 SELECT 1 之後）：Aborted_clients=1 Aborted_connects=0 Threads_connected=1 ；processlist 裡那條連線的列數：0", "ERROR 2006 (HY000) at line 2: Server has gone away", "ERROR 2006 (HY000) at line 3: Server has gone away"]
+        result: pass
+        limits: "只看 one-thread-per-connection、非互動式用戶端（interactive_timeout 沒有試）；用戶端開著自動重連時看到什麼沒有試；ERROR 2006 是用戶端的訊息，伺服器有沒有先送錯誤封包沒有查"
+      - id: t1-aborted-connection-log
+        claim: "log_warnings 預設 2 時，wait_timeout 到期在 error log 留下 1 行 [Warning] Aborted connection …（Got timeout reading communication packets）；SET GLOBAL log_warnings=1 後同一個流程 error log 新增 0 行，但 Aborted_clients 照樣加 1"
+        versions: ["MariaDB 11.4.13"]
+        method: "T1：用 docker logs 的行數在流程前後取差，數其中含 Aborted connection 的行；log_warnings 2 與 1 各做一次"
+        expect:
+          appear: ["這段時間 error log（docker logs）新增 1 行，其中含 Aborted connection 的 1 行", "[Warning] Aborted connection <id> to db: 'app' user: 'root' host: 'localhost' (Got timeout reading communication packets)", "這段時間 error log（docker logs）新增 0 行，其中含 Aborted connection 的 0 行", "約 3.5 秒（已到期、那條連線還沒再送指令）：Aborted_clients=2 Aborted_connects=0 Threads_connected=1"]
+        result: pass
+        limits: "log_warnings 只試了 2 與 1；log_error 指到檔案時沒有試"
+      - id: t1b-running-statement-not-idle
+        claim: "wait_timeout=2 的連線跑 SELECT SLEEP(4)：回傳 0、沒有錯誤、經過約 4.0 秒，之後同一條連線還能用；Aborted_clients 不動（語句執行中不算閒置）"
+        versions: ["MariaDB 11.4.13"]
+        method: "T1b：同一條連線 SET SESSION wait_timeout=2、SELECT SLEEP(4)、量經過時間、再 SELECT 一句；前後讀 global status"
+        expect:
+          appear: ["| SLEEP(4) |", "|        0 |", "| still usable |", "global status 後：Aborted_clients=2 Aborted_connects=0 Threads_connected=1"]
+        result: pass
+        limits: "只試了 SLEEP；用戶端讀結果很慢（net_write_timeout）的情況沒有試"
+      - id: t2-wait-timeout-rolls-back-transaction
+        claim: "idle_*_transaction_timeout 都是 0 時，wait_timeout=2 也會結束閒置的交易：BEGIN、UPDATE 一列後閒置，約 2.0 秒後伺服器關掉連線、交易 rollback（那筆 +1 沒有留下），等同一列的另一條連線在那時拿到鎖；閒置的那條連線下一句是 ERROR 2006；Aborted_clients 加 1"
+        versions: ["MariaDB 11.4.13"]
+        method: "T2：背景連線 SET SESSION wait_timeout=2、BEGIN、UPDATE hot SET v=v+1 WHERE id=1、記伺服器時間後閒置 5 秒；另一條連線（innodb_lock_wait_timeout=20）UPDATE 同一列 +10 並記拿到鎖的伺服器時間；前後讀 global status"
+        expect:
+          appear: ["idle_transaction_timeout／idle_write_transaction_timeout／idle_readonly_transaction_timeout（global）：0 / 0 / 0", "等待者拿到鎖的時刻 − 閒置交易最後一句的時刻：2.0 秒", "hot id=1 的 v（之後）：10（閒置交易 +1、等待者 +10）", "global status 前：Aborted_clients=2 Aborted_connects=0 Innodb_row_lock_waits=0 Threads_connected=1", "global status 後：Aborted_clients=3 Aborted_connects=0 Innodb_row_lock_waits=1 Threads_connected=1"]
+        result: pass
+        limits: "只試了一列的 UPDATE；error log 那一行在這個情境沒有另外數"
+      - id: t2b-handler-open-released-by-wait-timeout
+        claim: "連線 HANDLER ddl OPEN 後閒置時，另一條連線的 ALTER TABLE ddl 等 metadata lock：那條連線 wait_timeout=2 時，ALTER 在它最後一句之後約 2.0 秒成功（連線被關、HANDLER 隨之關掉）；不設 wait_timeout（預設 28800）時，ALTER 等滿 lock_wait_timeout=10 後收到 ERROR 1205，HANDLER 的那條連線不受影響"
+        versions: ["MariaDB 11.4.13"]
+        method: "T2b：背景連線 HANDLER ddl OPEN、HANDLER ddl READ FIRST 後閒置；另一條連線 SET SESSION lock_wait_timeout=10 後 ALTER TABLE ddl ADD COLUMN；wait_timeout=2 與預設各做一次"
+        expect:
+          appear: ["ALTER 結束的時刻 − HANDLER 那條連線最後一句的時刻：2.0 秒；ddl 的欄位：id,v,c1", "ERROR 1205 (HY000) at line 1: Lock wait timeout exceeded; try restarting transaction", "|           10."]
+        result: pass
+        limits: "只試了 ADD COLUMN；HANDLER 之外拿著 metadata lock 的方式（交易中讀過表）用 wait_timeout 釋放的情況與 T2 同理，沒有另外做"
+      - id: t3-max-statement-time-interrupts-query
+        claim: "SET SESSION max_statement_time=0.1 時，一個不設上限時跑得完（62500 列的結果）的無 index 四表 join 在約 0.10 秒被切掉：ERROR 1969 (70100) Query execution was interrupted (max_statement_time exceeded)；Max_statement_time_exceeded 的 session 與 global 都淨 +1；Handler_read_rnd_next 只做到不設上限時（+7766001）的一部分；Aborted_clients 不動，同一條連線之後還能用"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3：delta.py 在同一條連線語句前後讀 session 與 global status（join_cache_level=0），先不設上限、再設 max_statement_time=0.1；語句後接 SELECT 'usable'"
+        expect:
+          appear: ["  62500", "Handler_read_rnd_next: session +7766001（對照 +0，淨 +7766001）", "ERROR 1969 (70100) at line 7: Query execution was interrupted (max_statement_time exceeded)", "Max_statement_time_exceeded: session +1（對照 +0，淨 +1）; global +1（對照 +0，淨 +1）", "Aborted_clients: session +0（對照 +0，淨 +0）; global +0（對照 +0，淨 +0）", "  0.10", "  usable"]
+        result: pass
+        limits: "只試了一種 CPU 型的查詢；被切掉時做到的列數每次不同"
+      - id: t3-set-statement-same-result
+        claim: "SET STATEMENT max_statement_time=0.1 FOR <同一句> 的結果與 session 設定相同：約 0.10 秒、ERROR 1969、Max_statement_time_exceeded 淨 +1、連線之後還能用"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3：session 的 max_statement_time 維持 0，用 SET STATEMENT … FOR 的寫法再做一次"
+        expect:
+          appear: ["SET STATEMENT max_statement_time=0.1 FOR <同一句>（session 的 max_statement_time 維持 0）："]
+        result: pass
+        limits: "SET STATEMENT 只試了這一個變數"
+      - id: t3-sleep-interrupted-with-error
+        claim: "max_statement_time=1 下的 SELECT SLEEP(3) 不是回傳 1，而是在約 1.00 秒收到 ERROR 1969，Max_statement_time_exceeded 淨 +1，連線之後還能用"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3：SET SESSION max_statement_time=1 後 SELECT SLEEP(3)，量經過時間並 SHOW WARNINGS"
+        expect:
+          appear: ["  1.00", "| Error | 1969 | Query execution was interrupted (max_statement_time exceeded) |"]
+        result: pass
+        limits: "被 KILL QUERY 打斷的 SLEEP 回傳什麼沒有比"
+      - id: t3b-only-statement-rolled-back
+        claim: "max_statement_time 只切那一句、不結束交易：交易內被切掉的 SELECT 之後 @@in_transaction 仍是 1，先前 INSERT 的列在 COMMIT 後留下；更新 2 萬列的 UPDATE 在 0.01 秒被切掉時（不設上限約 0.03 秒）收到 ERROR 1969，Handler_update 有動但交易內查到改到的列數是 0，整句 rollback、沒有留下一部分"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3b：BEGIN、INSERT s 一列、SET STATEMENT max_statement_time=… FOR <查詢或 UPDATE t SET k=k+100000>、查 @@in_transaction 與 t 裡 k >= 100000 的列數、COMMIT；另一條連線再查"
+        expect:
+          appear: ["COMMIT 後從別的連線查 pad='t3b-select' 的列數：1", "|      0.03 |", "|              0 |", "COMMIT 後從別的連線查：app.t 裡 k >= 100000 的列數 0；pad='t3b-update' 的列數 1"]
+        result: pass
+        limits: "只試了 InnoDB；非交易型引擎（Aria、MyISAM）上做到一半被切的寫入沒有試"
+      - id: t3c-row-lock-wait-interrupted
+        claim: "等 row lock 時 max_statement_time=1 先到期：B 等了約 1.00 秒收到 ERROR 1969（不是 1205），Max_statement_time_exceeded +1、Innodb_row_lock_waits +1；B 的交易還在（@@in_transaction 1），先前 INSERT 的列在 COMMIT 後留下"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3c：A 連線 BEGIN、UPDATE hot id=2 後閒置 4 秒；B 連線 SET SESSION max_statement_time=1（innodb_lock_wait_timeout 預設 50）、BEGIN、INSERT s 一列、UPDATE 同一列；前後讀 global status"
+        expect:
+          appear: ["|      1.00 |", "COMMIT 後從別的連線查 pad='t3c' 的列數：1", "global status 前：Aborted_clients=4 Innodb_row_lock_waits=1 Max_statement_time_exceeded=6", "global status 後：Aborted_clients=4 Innodb_row_lock_waits=2 Max_statement_time_exceeded=7"]
+        result: pass
+        limits: "innodb_rollback_on_timeout 沒有調；只試了一列的鎖"
+      - id: t3d-mdl-wait-interrupted
+        claim: "等 metadata lock 時 max_statement_time=1 先到期（lock_wait_timeout=10）：ALTER TABLE 在 Waiting for table metadata lock 狀態等了約 1.01 秒收到 ERROR 1969，欄位沒有加上；ALTER 等待中送出的 SELECT 排在它後面，在 ALTER 收到錯誤的同時回來（相差 0.0 秒）"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3d：A 連線 BEGIN、SELECT ddl 後閒置 5 秒；B 連線 max_statement_time=1、lock_wait_timeout=10 下 ALTER TABLE ddl ADD COLUMN c2；B 等待中讀 processlist，C 連線 SELECT COUNT(*) FROM ddl 並記伺服器時間"
+        expect:
+          appear: ["| Query   | Waiting for table metadata lock | ALTER TABLE ddl ADD COLUMN c2 INT |", "|      1.01 |", "C 回來的時刻與 B 收到錯誤後的時刻相差（絕對值）：0.0 秒；ddl 的欄位：id,v,c1"]
+          disappear: ["id,v,c1,c2"]
+        result: pass
+        limits: "只試了 ADD COLUMN；C 送出時 B 已在等待，C 等的是 B 剩下的時間"
+      - id: t3e-interrupted-statement-in-slow-log
+        claim: "long_query_time=0、log_output=TABLE 時，被 max_statement_time 切掉的那一句仍讓 Slow_queries 淨 +1，並在 mysql.slow_log 留下一列（rows_examined 是做到一半的量）；沒被切掉的兩表 join 一樣淨 +1、rows_examined 250500"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3e：slow_query_log=1、log_output=TABLE；delta.py 的對照不放任何語句（讀 status 的語句本身也算慢查詢）；之後查 mysql.slow_log"
+        expect:
+          appear: ["Slow_queries: session +6（對照 +5，淨 +1）; global +6（對照 +5，淨 +1）", "SET STATEMENT max_statement_time=0.1 FOR SELECT COUNT(*) FROM j1 a JOI |", "|        250500 | SELECT COUNT(*) FROM j1 a JOIN j2 b ON a.x=b.x ", "符合 'JOIN j2 d' 的列數：1"]
+        result: pass
+        limits: "只試了 log_output=TABLE；log_slow_filter 維持預設"
+      - id: t3e-global-limit-applies-to-call
+        claim: "SET GLOBAL max_statement_time=0.1 後的新連線 CALL 一個裡面有慢查詢的 procedure：約 0.10 秒收到 ERROR 1969，Max_statement_time_exceeded 淨 +1"
+        versions: ["MariaDB 11.4.13"]
+        method: "T3e：建 procedure p()（SET join_cache_level=0 與 T3 的四表 join），SET GLOBAL max_statement_time=0.1 後 delta.py 開新連線 CALL p()"
+        expect:
+          appear: ["app 庫裡的 procedure 數：1", "  0.100000"]
+        result: pass
+        limits: "切掉的是 CALL 整句還是裡面那一句沒有分辨；procedure 裡有多句時沒有試"
+      - id: t4-exporter-default-names
+        claim: "mysqld_exporter v0.21.0 預設 collector 輸出 mysql_global_status_max_statement_time_exceeded、mysql_global_status_aborted_clients、mysql_global_status_aborted_connects（另有 _preauth）、mysql_global_status_threads_connected；max_statement_time_exceeded 的值與 SHOW GLOBAL STATUS 相同（10）；threads_connected 是 2，比 exporter 斷線後讀到的 1 多它自己那條連線"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T4：只帶 --mysqld.address、--mysqld.username 啟動 exporter，從容器內讀一次 /metrics，grep 各字串（不含 # HELP／# TYPE 行），再 SHOW GLOBAL STATUS"
+        expect:
+          appear: ["max_statement_time_exceeded：1 行", "mysql_global_status_max_statement_time_exceeded 10", "aborted_clients：1 行", "mysql_global_status_aborted_clients 4", "aborted_connects：2 行", "mysql_global_status_aborted_connects_preauth 0", "threads_connected：1 行", "mysql_global_status_threads_connected 2", "mysql_global_status_max_statement_time_exceeded 的值 10；SHOW GLOBAL STATUS 的 Max_statement_time_exceeded 10"]
+        result: pass
+        limits: "只讀一次 /metrics，沒有起 Prometheus；其他 exporter 版本沒有試"

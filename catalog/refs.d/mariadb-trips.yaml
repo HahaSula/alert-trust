@@ -1,0 +1,106 @@
+# 上限被觸發時的錯誤，算不算進 performance_schema 的 SUM_ERRORS 與 mysqld_exporter 的 mysql_perf_schema_events_statements_sum_errors（lab/targets/mysql/trips）。
+# 一次執行：MariaDB 11.4.13（--performance-schema=ON、--log-bin、buffer pool 64M）、mysqld_exporter v0.21.0（預設 collector 加 --collect.perf_schema.eventsstatementssum）。
+# 每個假設的數字與字串都取自 results/run-20261206.md 的同名小節（T0～T6）。「淨差」＝情境的前後差－對照（同樣的流程、不設上限、不出錯）的前後差。
+# 計數的絕對值會隨執行變動，只寫差（T5 還原後的兩個 metric 值是從 0 開始的累計，例外寫值）。
+refs:
+  exp-mariadb-trips:
+    kind: experiment
+    title: "MariaDB 11.4.13 上限被觸發時的錯誤實驗：max_statement_time（ERROR 1969）、innodb_lock_wait_timeout（ERROR 1205）、max_binlog_cache_size（ERROR 1197）、idle_transaction_timeout（ERROR 2006）與語法錯（ERROR 1064）是否算進 events_statements_summary_by_digest 的 SUM_ERRORS 與 mysqld_exporter v0.21.0 的 mysql_perf_schema_events_statements_sum_errors；max_connections 的下限，以及 max_connections=10 填滿、CONNECTION ADMIN 用掉額外名額時的連線計數與 mysql_up"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/trips/results/run-20261206.md"
+    hypotheses:
+      - id: p0-setup
+        claim: "MariaDB 11.4.13 以 --performance-schema=ON 啟動時，setup_consumers 的 statements_digest 是 YES、events_statements_current 是 NO；mysqld_exporter v0.21.0 加 --collect.perf_schema.eventsstatementssum 後輸出一行不帶 label 的 mysql_perf_schema_events_statements_sum_errors（TYPE counter）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T0：SELECT VERSION()、performance_schema.setup_consumers；從 exporter 容器內讀一次 /metrics，grep 這個名稱"
+        expect:
+          appear: ["11.4.13-MariaDB-ubu2404-log", "exporter 的旗標：--mysqld.address=mdb:3306 --mysqld.username=exporter --collect.perf_schema.eventsstatementssum", "| statements_digest                | YES     |", "| events_statements_current        | NO      |", "不含 # 行時含 mysql_perf_schema_events_statements_sum_errors 的行數：1", "# TYPE mysql_perf_schema_events_statements_sum_errors counter"]
+        result: pass
+        limits: "只看官方映像 mariadb:11.4 加這三個啟動參數；其他 consumer 設定沒有試"
+      - id: p0-syntax-error-not-in-digest
+        claim: "語法錯（SELEC 1，ERROR 1064）不算進 events_statements_summary_by_digest 的 SUM_ERRORS，也不算進 mysql_perf_schema_events_statements_sum_errors（淨差都是 +0）；只算進 events_statements_summary_global_by_event_name 的 statement/sql/error 那一列（淨差 +1）。by_digest 裡沒有 DIGEST_TEXT 含 SELEC 的列"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T0：前後各讀一次兩張表的 SUM(SUM_ERRORS)、global status 與 /metrics；對照把語句換成 SELECT 1"
+        expect:
+          appear: ["| T0 | ERROR 1064 ×1 |", "T0 淨差：digest_SUM_ERRORS +0、global_by_event_name_SUM_ERRORS +1、metric +0", "by_digest 裡 DIGEST_TEXT 含 SELEC 的列數：0", "| statement/sql/error |"]
+        result: pass
+        limits: "只試了一種語法錯；語意錯（例如表不存在）在 MariaDB 會不會有 digest 沒有試；原因沒有查"
+      - id: p0-exporter-scrape-adds-error-outside-digest
+        claim: "mysqld_exporter（預設 collector 加 eventsstatementssum）每讀一次 /metrics，global_by_event_name 的 SUM_ERRORS 加 1（記在 statement/sql/error），by_digest 的 SUM_ERRORS 與 metric 不動；不讀 /metrics 時連續讀兩次不動。每個情境的對照都是 global_by_event_name +1、digest +0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T0：連續讀兩次 global_by_event_name 的 SUM(SUM_ERRORS)、讀一次 /metrics、再讀一次；列出 SUM_ERRORS > 0 的 EVENT_NAME；T0～T6 每個對照的差"
+        expect:
+          appear: ["（中間沒有讀 /metrics，+0）", "（中間讀了一次 /metrics，+1）", "by_digest SUM_ERRORS：0"]
+        result: pass
+        limits: "exporter 送出的哪一句出錯、錯誤碼是什麼沒有查；其他 collector 組合沒有試"
+      - id: p1-max-statement-time-counted
+        claim: "SET SESSION max_statement_time=1 後 SELECT SLEEP(3) 做 3 次：用戶端每次收到 ERROR 1969 (70100)（Query execution was interrupted (max_statement_time exceeded)）；by_digest 的 SUM_ERRORS、mysql_perf_schema_events_statements_sum_errors、Max_statement_time_exceeded 的淨差都是 +3"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T1：對照 max_statement_time=0 下同樣三句；前後讀 (a)(b) 與 Max_statement_time_exceeded"
+        expect:
+          appear: ["| T1 | ERROR 1969 ×3 |", "ERROR 1969 (70100) at line 1: Query execution was interrupted (max_statement_time exceeded)", "T1 淨差：digest_SUM_ERRORS +3、global_by_event_name_SUM_ERRORS +3、metric +3、Max_statement_time_exceeded +3"]
+        result: pass
+        limits: "只試了 SELECT SLEEP；/metrics 只在前後各讀一次，沒有起 Prometheus、沒有算 rate"
+      - id: p2-lock-wait-timeout-counted
+        claim: "另一條連線拿著 row lock 時，innodb_lock_wait_timeout=1 先到期的 UPDATE 做 2 次：ERROR 1205 (HY000)（Lock wait timeout exceeded; try restarting transaction）；by_digest 的 SUM_ERRORS、metric、Innodb_row_lock_waits 的淨差都是 +2"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T2：背景連線 BEGIN、UPDATE hot id=1 後拿著 4 秒；另一條連線 SET SESSION innodb_lock_wait_timeout=1 後 UPDATE 同一列兩次；對照鎖住 id=2"
+        expect:
+          appear: ["| T2 | ERROR 1205 ×2 |", "ERROR 1205 (HY000) at line 1: Lock wait timeout exceeded; try restarting transaction", "T2 淨差：digest_SUM_ERRORS +2、global_by_event_name_SUM_ERRORS +2、metric +2、Innodb_row_lock_waits +2"]
+        result: pass
+        limits: "只試了 UPDATE 一列；innodb_rollback_on_timeout 維持預設"
+      - id: p3-statement-time-during-lock-wait-counted
+        claim: "等 row lock 時 max_statement_time=1 先到期（innodb_lock_wait_timeout 預設 50）的 UPDATE 做 2 次：收到 ERROR 1969（不是 1205）；by_digest 的 SUM_ERRORS、metric、Innodb_row_lock_waits、Max_statement_time_exceeded 的淨差都是 +2"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T3：同 T2，等待的那條連線改設 SET SESSION max_statement_time=1；對照鎖住 id=2"
+        expect:
+          appear: ["| T3 | ERROR 1969 ×2 |", "T3 淨差：digest_SUM_ERRORS +2、global_by_event_name_SUM_ERRORS +2、metric +2、Innodb_row_lock_waits +2、Max_statement_time_exceeded +2"]
+        result: pass
+        limits: "只試了 row lock；metadata lock 等待沒有在這組實驗做"
+      - id: p4-binlog-cache-limit-counted
+        claim: "SET GLOBAL max_binlog_cache_size=4096（與 binlog_cache_size=4096）後，新連線在交易裡一句 INSERT … SELECT 寫入 50 列 × 1000 字元（session binlog_format=ROW）做 2 次：ERROR 1197；by_digest 的 SUM_ERRORS 與 metric 的淨差 +2；失敗的交易不算 Binlog_cache_use 與 Binlog_cache_disk_use（對照各 +2，情境各 +0，淨差 -2）；失敗的列沒有留下（big 只有對照寫入的 100 列）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T4：對照在預設值（32768 與 18446744073709547520）下做同樣兩個交易；情境 SET GLOBAL 後開新連線做，之後還原"
+        expect:
+          appear: ["| T4 | ERROR 1197 ×2 |", "ERROR 1197 (HY000) at line 1: Multi-statement transaction required more than 'max_binlog_cache_size' bytes of storage; increase this mariadbd variable and try again", "T4 淨差：digest_SUM_ERRORS +2、global_by_event_name_SUM_ERRORS +2、metric +2、Binlog_cache_disk_use -2、Binlog_cache_use -2", "big 的列數：100（對照寫入 100 列）"]
+        result: pass
+        limits: "只試了 ROW 格式；預設的 MIXED 下同一句會不會觸發沒有試；COMMIT 前 binlog 實際寫了什麼沒有讀"
+      - id: p4-single-row-event-not-tripped
+        claim: "同樣的上限（4096）下，每個交易只有一句、只寫一列 8000 字元的 INSERT 沒有錯誤（2 次都成功、列都留下）；同一個交易裡兩句同樣的 INSERT，第二句 ERROR 1197、第一句在 COMMIT 後留下。by_digest 的 SUM_ERRORS 與 metric 的淨差 +1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T4b：對照在預設值下做同樣的流程；情境 SET GLOBAL 後開新連線做，之後還原；最後數 big 裡 x、z 開頭的列"
+        expect:
+          appear: ["| T4b | ERROR 1197 ×1 |", "T4b 淨差：digest_SUM_ERRORS +1、global_by_event_name_SUM_ERRORS +1、metric +1", "big 裡 pad 以 x 開頭的列數 4、以 z 開頭的列數 3（對照各寫入 2 列）"]
+        result: pass
+        limits: "只試了 8000 字元一列；單一事件超過上限卻不出錯的原因沒有查"
+      - id: p5-max-connections-floor
+        claim: "SET GLOBAL max_connections=3 回 1 個 warning（1292 Truncated incorrect max_connections value: '3'），實際值是 10；information_schema.SYSTEM_VARIABLES 的 MAX_CONNECTIONS 範圍 10～100000，EXTRA_MAX_CONNECTIONS 預設 1"
+        versions: ["MariaDB 11.4.13"]
+        method: "T5：SET GLOBAL max_connections=3、SHOW WARNINGS、讀 @@GLOBAL.max_connections 與 SYSTEM_VARIABLES，之後還原 151"
+        expect:
+          appear: ["| Warning | 1292 | Truncated incorrect max_connections value: '3' |", "| MAX_CONNECTIONS       | 10                | 100000            |", "max_connections 實際是 10（不是 3）"]
+        result: pass
+        limits: "只試了 SET GLOBAL；啟動參數 --max-connections=3 會不會同樣被調成 10 沒有試"
+      - id: p5-fill-and-admin-slot
+        claim: "max_connections=10、extra_max_connections=1：事先開好的觀察連線（adm，CONNECTION ADMIN）佔一般名額（Threads_connected 1，processlist 裡 exporter 帳號 0 列），一般帳號 app 再開 9 條全部連上（Threads_connected +9）。(i) 第 10 條一般帳號收到 ERROR 1040 (08004): Too many connections，Aborted_connects +1、Max_used_connections +1，Connection_errors_max_connections +0。(ii) CONNECTION ADMIN 帳號再連一條成功（額外名額，Threads_connected +1）。(iii) 它開著時同一種帳號再連一條，用戶端收到 ERROR 2002（TLS handshake 完成前收到錯誤封包：1040 - Too many connections），Connection_errors_max_connections +1、Aborted_connects +1"
+        versions: ["MariaDB 11.4.13"]
+        method: "T5：SET GLOBAL max_connections=10；先開觀察連線（tail -f 餵給 mariadb），每步前後由它讀 information_schema.GLOBAL_STATUS 的四個計數；app 開 10 − Threads_connected 條、保持閒置；(i)(iii) 用新連線送一句看錯誤；之後由觀察連線 KILL、root 還原 151"
+        expect:
+          appear: ["processlist 裡 exporter 帳號的列數：0；全部的列數（含系統執行緒）：1", "9 條裡連上的條數：9", "| 1 | 一般帳號 app 開 9 條 | 連上 9 條 | CONNECTION_ERRORS_MAX_CONNECTIONS +0、ABORTED_CONNECTS +0、THREADS_CONNECTED +9、MAX_USED_CONNECTIONS +8 |", "ERROR 1040 (08004): Too many connections", "| (i) | 再一條一般帳號 app | ERROR 1040 ×1 | CONNECTION_ERRORS_MAX_CONNECTIONS +0、ABORTED_CONNECTS +1、THREADS_CONNECTED +0、MAX_USED_CONNECTIONS +1 |", "| (ii) | CONNECTION ADMIN 帳號 adm 一條（保持開著） | 連上 | CONNECTION_ERRORS_MAX_CONNECTIONS +0、ABORTED_CONNECTS +0、THREADS_CONNECTED +1、MAX_USED_CONNECTIONS +0 |", "ERROR 2002 (HY000): Received error packet before completion of TLS handshake. The authenticity of the following error cannot be verified: 1040 - Too many connections", "| (iii) | (ii) 開著時 adm 再一條 | ERROR 2002 ×1 | CONNECTION_ERRORS_MAX_CONNECTIONS +1、ABORTED_CONNECTS +1、THREADS_CONNECTED +0、MAX_USED_CONNECTIONS +0 |", "觀察連線的輸出裡 ERROR <數字> 的行數：0"]
+        result: pass
+        limits: "只試了 unix socket 上的 mariadb 用戶端；(i) 與 (iii) 為什麼算進不同的計數、(iii) 為什麼是 TLS handshake 階段的錯誤，原因沒有查；SUPER 帳號沒有另外試；thread pool 的 extra_port 沒有試"
+      - id: p5-exporter-refused-when-full
+        claim: "一般名額與額外名額都用掉時讀 /metrics：exporter（沒有 CONNECTION ADMIN）連不進去，mysql_up 0，/metrics 只剩 140 行，沒有任何 mysql_global_status_ 與 mysql_perf_schema_ 行；這次被拒讓 Connection_errors_max_connections +1、Aborted_connects +1。關掉連線、還原 max_connections 後再讀：mysql_up 1、mysql_global_status_connection_errors_total{error=\"max_connections\"} 2、mysql_global_status_aborted_connects 3（T5 開始時都是 0）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T5 (iv)：(ii) 那條開著時從 exporter 容器內讀一次 /metrics，觀察連線在前後讀計數；還原後再讀一次 /metrics"
+        expect:
+          appear: ["mysql_up 的行：mysql_up 0；/metrics 總行數 140；不含 # 行時 mysql_global_status_ 開頭的行數：0；mysql_perf_schema_ 開頭的行數：0", "| (iv) | 讀一次 /metrics（exporter 連線） | mysql_up 0 | CONNECTION_ERRORS_MAX_CONNECTIONS +1、ABORTED_CONNECTS +1、THREADS_CONNECTED +0、MAX_USED_CONNECTIONS +0 |", "開始前：@@GLOBAL.max_connections=151；CONNECTION_ERRORS_MAX_CONNECTIONS=0 ABORTED_CONNECTS=0", "mysql_global_status_connection_errors_total{error=\"max_connections\"} 2", "mysql_global_status_aborted_connects 3"]
+        result: pass
+        limits: "只在額外名額也用掉時讀了 /metrics；只有一般名額滿、額外名額還空著時 exporter 收到的是哪一種拒絕沒有試；沒有起 Prometheus，mysql_up 0 期間 rate() 會怎麼算沒有試"
+      - id: p6-idle-transaction-timeout-not-counted
+        claim: "SET SESSION idle_transaction_timeout=2、BEGIN 後閒置 4 秒：用戶端下一句收到 ERROR 2006（Server has gone away）；by_digest 的 SUM_ERRORS、global_by_event_name、metric 的淨差都是 +0，Aborted_clients +1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "T6：mariadb --disable-reconnect -f，閒置後送 SELECT 2 與 COMMIT；對照不設 idle_transaction_timeout"
+        expect:
+          appear: ["| T6 | ERROR 2006 ×2 |", "ERROR 2006 (HY000) at line 2: Server has gone away", "T6 淨差：digest_SUM_ERRORS +0、global_by_event_name_SUM_ERRORS +0、metric +0、Aborted_clients +1、Threads_connected +0"]
+        result: pass
+        limits: "ERROR 2006 是用戶端的訊息，伺服器有沒有先送錯誤封包沒有查；idle_write_transaction_timeout、idle_readonly_transaction_timeout 沒有試"

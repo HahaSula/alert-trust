@@ -1,0 +1,18 @@
+# 上限被觸發時的錯誤與計數：語句錯誤算不算進 performance_schema 的 SUM_ERRORS 與 mysqld_exporter 的
+# mysql_perf_schema_events_statements_sum_errors；管理連線的名額被用掉時哪些連線計數會動。
+#   mdb     ：MariaDB 11.4（performance_schema 開、binlog 開、buffer pool 64M，其他預設）
+#   exporter：mysqld_exporter v0.21.0，預設 collector 加 --collect.perf_schema.eventsstatementssum
+# 不開任何 host port、不起 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-mdbtrips
+services:
+  mdb:
+    image: mariadb:11.4
+    environment: { MARIADB_ROOT_PASSWORD: rootpw }
+    command: [--performance-schema=ON, --log-bin, --innodb-buffer-pool-size=64M]
+    volumes: [./init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    mem_limit: 768m
+  exporter:
+    image: prom/mysqld-exporter:v0.21.0
+    command: [--mysqld.address=mdb:3306, --mysqld.username=exporter, --collect.perf_schema.eventsstatementssum]
+    environment: { MYSQLD_EXPORTER_PASSWORD: exporterpw }
+    mem_limit: 64m

@@ -1,0 +1,74 @@
+# 調校的設定值與觸發計數，從 mysqld_exporter 的預設輸出看不看得到（lab/targets/mysql/settings）。
+# 一次執行：MariaDB 11.4.13（官方映像預設、buffer pool 64M）、mysqld_exporter v0.21.0（預設 collector，只帶位址與帳號）。
+# 每個假設的數字與字串都取自 results/run-20261206.md 的同名小節（S0～S5）。
+# 會隨執行變動的計數值（Threads_connected、Innodb_history_list_length 等）只寫「有」，不寫值。
+refs:
+  exp-mariadb-settings:
+    kind: experiment
+    title: "MariaDB 11.4.13 設定值與 status 計數實驗：29 個調校用的變數與 17 個觸發計數在 mysqld_exporter v0.21.0 預設輸出裡有沒有、值對不對得上、SET GLOBAL 與 session 值的反映、帳號層級的連線上限"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/settings/results/run-20261206.md"
+    hypotheses:
+      - id: s0-metrics-size
+        claim: "只帶 --mysqld.address、--mysqld.username（預設 collector）的 mysqld_exporter v0.21.0 對 MariaDB 11.4.13 輸出 2858 行；不含 # HELP／# TYPE 時 mysql_global_variables_ 開頭 497 行（SHOW GLOBAL VARIABLES 674 列）、mysql_global_status_ 開頭 536 行（SHOW GLOBAL STATUS 555 列）；mysql_up 1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S0：從 exporter 容器內讀一次 /metrics，wc -l 與 grep -c；同時查 SELECT VERSION() 與 SHOW GLOBAL VARIABLES／STATUS 的列數"
+        expect:
+          appear: ["SELECT VERSION()：11.4.13-MariaDB-ubu2404", "exporter 的版本：version=\"0.21.0\"", "exporter 的旗標：--mysqld.address=mdb:3306 --mysqld.username=exporter ", "/metrics 總行數 2858；mysql_up：mysql_up 1", "mysql_global_variables_ 開頭 497 行；mysql_global_status_ 開頭 536 行", "對照：SHOW GLOBAL VARIABLES 674 列；SHOW GLOBAL STATUS 555 列"]
+        result: pass
+        limits: "行數會隨伺服器的設定與版本變動；只讀這一個版本、官方映像預設"
+      - id: s1-numeric-variables-exported
+        claim: "29 個調校用的變數裡 26 個有同名的 mysql_global_variables_<名稱>，值都與 SHOW GLOBAL VARIABLES 相同：逾時（wait_timeout、interactive_timeout、max_statement_time、idle_*_transaction_timeout 三個、innodb_lock_wait_timeout、lock_wait_timeout）、innodb_rollback_on_timeout（OFF 輸出成 0）、連線上限（max_connections、extra_max_connections、max_user_connections）、purge（innodb_max_purge_lag、innodb_max_purge_lag_delay）、innodb_lru_scan_depth、innodb_log_file_size、binlog（binlog_cache_size、max_binlog_cache_size、binlog_commit_wait_count、binlog_commit_wait_usec、binlog_expire_logs_seconds、expire_logs_days）、slave_connections_needed_for_purge、slave_parallel_threads、thread_pool_max_threads、wsrep_sync_wait。大數輸出成浮點數寫法（innodb_log_file_size 1.00663296e+08、max_binlog_cache_size 1.8446744073709548e+19）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S1：讀一次 /metrics 後立刻 SHOW GLOBAL VARIABLES，table.py 只認完全相同的 metric 名稱，兩邊以浮點數比（ON/OFF 以 1/0 比）"
+        expect:
+          appear: ["| wait_timeout | 28800 | mysql_global_variables_wait_timeout 28800 | 相同 |", "| interactive_timeout | 28800 | mysql_global_variables_interactive_timeout 28800 | 相同 |", "| max_statement_time | 0.000000 | mysql_global_variables_max_statement_time 0 | 相同（字串寫法不同，數值相同） |", "| idle_transaction_timeout | 0 | mysql_global_variables_idle_transaction_timeout 0 | 相同 |", "| idle_write_transaction_timeout | 0 | mysql_global_variables_idle_write_transaction_timeout 0 | 相同 |", "| idle_readonly_transaction_timeout | 0 | mysql_global_variables_idle_readonly_transaction_timeout 0 | 相同 |", "| innodb_lock_wait_timeout | 50 | mysql_global_variables_innodb_lock_wait_timeout 50 | 相同 |", "| innodb_rollback_on_timeout | OFF | mysql_global_variables_innodb_rollback_on_timeout 0 | 相同（OFF→0） |", "| lock_wait_timeout | 86400 | mysql_global_variables_lock_wait_timeout 86400 | 相同 |", "| max_connections | 151 | mysql_global_variables_max_connections 151 | 相同 |", "| extra_max_connections | 1 | mysql_global_variables_extra_max_connections 1 | 相同 |", "| max_user_connections | 0 | mysql_global_variables_max_user_connections 0 | 相同 |", "| innodb_max_purge_lag | 0 | mysql_global_variables_innodb_max_purge_lag 0 | 相同 |", "| innodb_max_purge_lag_delay | 0 | mysql_global_variables_innodb_max_purge_lag_delay 0 | 相同 |", "| innodb_lru_scan_depth | 1536 | mysql_global_variables_innodb_lru_scan_depth 1536 | 相同 |", "| innodb_log_file_size | 100663296 | mysql_global_variables_innodb_log_file_size 1.00663296e+08 | 相同（字串寫法不同，數值相同） |", "| binlog_cache_size | 32768 | mysql_global_variables_binlog_cache_size 32768 | 相同 |", "| max_binlog_cache_size | 18446744073709547520 | mysql_global_variables_max_binlog_cache_size 1.8446744073709548e+19 | 相同（字串寫法不同，數值相同） |", "| binlog_commit_wait_count | 0 | mysql_global_variables_binlog_commit_wait_count 0 | 相同 |", "| binlog_commit_wait_usec | 100000 | mysql_global_variables_binlog_commit_wait_usec 100000 | 相同 |", "| binlog_expire_logs_seconds | 864000 | mysql_global_variables_binlog_expire_logs_seconds 864000 | 相同 |", "| expire_logs_days | 10.000000 | mysql_global_variables_expire_logs_days 10 | 相同（字串寫法不同，數值相同） |", "| slave_connections_needed_for_purge | 1 | mysql_global_variables_slave_connections_needed_for_purge 1 | 相同 |", "| slave_parallel_threads | 0 | mysql_global_variables_slave_parallel_threads 0 | 相同 |", "| thread_pool_max_threads | 65536 | mysql_global_variables_thread_pool_max_threads 65536 | 相同 |", "| wsrep_sync_wait | 0 | mysql_global_variables_wsrep_sync_wait 0 | 相同 |"]
+        result: pass
+        limits: "只看預設值；複寫、Galera、thread pool 沒有開，那些變數只確認有輸出、值是預設；max_binlog_cache_size 以浮點數比較，浮點數表示的精度損失沒有另外看"
+      - id: s1-non-numeric-variables-missing
+        claim: "值不是數字的 slave_parallel_mode（optimistic）、thread_handling（one-thread-per-connection）、binlog_format（MIXED）沒有輸出：沒有同名 metric，用 grep -i 找名稱本身、parallel_mode、值本身（optimistic、conservative、one-thread、pool-of-threads、mixed）都是 0 行；也沒有變成 label（相關的 info 類 metric 只有 mysql_version_info、mysql_transaction_isolation、mysql_galera_variables_info）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S1：同上；沒有同名 metric 的名稱再用 grep -i 在 /metrics（不含 # HELP／# TYPE 行）找，並 grep 以 mysql_version_info、mysql_transaction_isolation、mysql_galera_ 開頭的行"
+        expect:
+          appear: ["slave_parallel_mode：grep -i 'slave_parallel_mode' 符合 0 行", "slave_parallel_mode：grep -i 'parallel_mode' 符合 0 行", "slave_parallel_mode：grep -i 'optimistic' 符合 0 行", "thread_handling：grep -i 'thread_handling' 符合 0 行", "thread_handling：grep -i 'one-thread' 符合 0 行", "thread_handling：grep -i 'pool-of-threads' 符合 0 行", "binlog_format：grep -i 'binlog_format' 符合 0 行", "binlog_format：grep -i 'mixed' 符合 0 行", "mysql_transaction_isolation{level=\"REPEATABLE-READ\"} 1"]
+        result: pass
+        limits: "binlog_format 只看了 MIXED；值是 ROW、STATEMENT 時用 grep 找值本身會撞到其他名稱，沒有試"
+      - id: s2-metric-follows-set-global
+        claim: "SET GLOBAL 之後下一次讀 /metrics 就是新值：wait_timeout 28800→600、max_statement_time 0→30、innodb_lock_wait_timeout 50→7，還原後回到 28800／0／50；max_statement_time 設 0.5 時 metric 是 0.5（SHOW 是 0.500000）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S2：讀 /metrics、SET GLOBAL 三個變數、再讀；max_statement_time 再設 0.5 讀一次；還原後讀一次"
+        expect:
+          appear: ["mysql_global_variables_wait_timeout 600", "mysql_global_variables_max_statement_time 30", "mysql_global_variables_innodb_lock_wait_timeout 7", "SET GLOBAL max_statement_time=0.5 之後（@@GLOBAL.max_statement_time：0.500000）：", "mysql_global_variables_max_statement_time 0.5"]
+        result: pass
+        limits: "只試了這三個變數；寫在設定檔、重啟後生效的變數沒有試；沒有起 Prometheus，抓取間隔造成的延遲沒有看"
+      - id: s3-metric-is-global-only
+        claim: "metric 只反映 global 值：一條連線把 wait_timeout、max_statement_time、innodb_lock_wait_timeout 的 session 值改成 111／2.500000／33 並開著時，/metrics 仍是 28800／0／50。SET GLOBAL wait_timeout=222 之後，之前就開著的那條連線 session 值仍是 111，新開的連線是 222"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S3：背景連線 SET SESSION 三個變數後開著約 8 秒；另一條連線在它開著時讀 /metrics、SET GLOBAL wait_timeout=222、開新連線讀 @@SESSION.wait_timeout；背景連線約 6 秒後再讀自己的 session 值"
+        expect:
+          appear: ["before: session=111 / 2.500000 / 33 global=28800 / 0.000000 / 50", "after SET GLOBAL: session wait_timeout=111 global wait_timeout=222", "new connection: session wait_timeout=222 global wait_timeout=222", "那條連線開著時，processlist 裡 root 的連線數（含讀的這條）：2"]
+        result: pass
+        limits: "只試了 root 一條連線；用戶端或連線池在連線時自己 SET SESSION 的情況沒有試"
+      - id: s4-status-counters-exported
+        claim: "17 個觸發計數裡 16 個有同名的 mysql_global_status_<小寫名稱>：Aborted_clients、Aborted_connects、Max_statement_time_exceeded、Threads_connected、Innodb_row_lock_waits、Innodb_row_lock_current_waits、Innodb_row_lock_time、Innodb_deadlocks、Innodb_history_list_length、Innodb_buffer_pool_wait_free、Binlog_cache_use、Binlog_cache_disk_use、Slow_queries、Threadpool_threads、Threadpool_idle_threads、Slave_skipped_errors。thread_handling 是預設的 one-thread-per-connection 時，Threadpool_threads、Threadpool_idle_threads 也有，值是 0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S4：讀一次 /metrics 後立刻 SHOW GLOBAL STATUS，table.py 只認完全相同的 metric 名稱"
+        expect:
+          appear: ["| Aborted_clients | ", "mysql_global_status_aborted_clients ", "| Aborted_connects | ", "mysql_global_status_aborted_connects ", "| Max_statement_time_exceeded | ", "mysql_global_status_max_statement_time_exceeded ", "| Threads_connected | ", "mysql_global_status_threads_connected ", "| Innodb_row_lock_waits | ", "mysql_global_status_innodb_row_lock_waits ", "| Innodb_row_lock_current_waits | ", "mysql_global_status_innodb_row_lock_current_waits ", "| Innodb_row_lock_time | ", "mysql_global_status_innodb_row_lock_time ", "| Innodb_deadlocks | ", "mysql_global_status_innodb_deadlocks ", "| Innodb_history_list_length | ", "mysql_global_status_innodb_history_list_length ", "| Innodb_buffer_pool_wait_free | ", "mysql_global_status_innodb_buffer_pool_wait_free ", "| Binlog_cache_use | ", "mysql_global_status_binlog_cache_use ", "| Binlog_cache_disk_use | ", "mysql_global_status_binlog_cache_disk_use ", "| Slow_queries | ", "mysql_global_status_slow_queries ", "| Threadpool_threads | ", "mysql_global_status_threadpool_threads ", "| Threadpool_idle_threads | ", "mysql_global_status_threadpool_idle_threads ", "| Slave_skipped_errors | ", "mysql_global_status_slave_skipped_errors ", "@@GLOBAL.thread_handling：one-thread-per-connection", "| Threadpool_threads | 0 | mysql_global_status_threadpool_threads 0 | 相同 |", "| Threadpool_idle_threads | 0 | mysql_global_status_threadpool_idle_threads 0 | 相同 |"]
+        result: pass
+        limits: "只確認名稱有輸出，沒有讓計數真的增加；Threads_connected 的 metric 比讀完之後 SHOW GLOBAL STATUS 多 1，原因沒有查"
+      - id: s4-connection-errors-labelled
+        claim: "Connection_errors_max_connections 沒有同名的 metric；它以 mysql_global_status_connection_errors_total{error=\"max_connections\"} 輸出（同一個 metric 另有 accept、internal、peer_address、select、tcpwrap 五個 label 值）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S4：沒有同名 metric 的名稱用 grep -i 'connection_errors' 找"
+        expect:
+          appear: ["| Connection_errors_max_connections | 0 | 沒有 | exporter 沒有輸出 |", "Connection_errors_max_connections：grep -i 'connection_errors' 符合 6 行", "mysql_global_status_connection_errors_total{error=\"max_connections\"} 0"]
+        result: pass
+        limits: "沒有讓 max_connections 真的被打滿"
+      - id: s5-user-limit-not-exported
+        claim: "CREATE USER … WITH MAX_USER_CONNECTIONS 3 之後（mysql.user 的 max_user_connections=3），預設 collector 沒有任何 metric 帶這個帳號的上限：grep -i 'max_user_connections' 只有全域變數 mysql_global_variables_max_user_connections 0 一行，帳號名稱 0 行"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "S5：建帳號後查 mysql.user，再讀 /metrics 並 grep -i max_user_connections、帳號名稱與 user="
+        expect:
+          appear: ["mysql.user 裡的上限：limited@% max_user_connections=3", "grep -i 'max_user_connections' 符合 1 行", "mysql_global_variables_max_user_connections 0", "grep -i 'limited' 符合 0 行；grep -i 'user=' 符合 0 行", "@@GLOBAL.userstat：0"]
+        result: pass
+        limits: "只看預設 collector；info_schema.userstats 等要旗標的 collector 與 userstat=1 沒有試"

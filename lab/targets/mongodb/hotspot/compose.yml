@@ -1,0 +1,21 @@
+# hot spot 的輕量實驗：很多寫入打在同一份文件時，write conflict 的計數怎麼動。
+#   m1      ：MongoDB 8.0.34，單節點 replica set（rs0），wiredTigerCacheSizeGB 0.25、沒有開認證
+#   cli     ：同一個映像，只當 client 跑 mongosh（寫入的連線不和 mongod 搶同一個容器的記憶體）
+#   exporter：Percona mongodb_exporter 0.54.0，只在 H2 啟動、讀一次 /metrics
+# 不開任何 host port、不起 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-mghotspot
+services:
+  m1:
+    image: mongo:8.0.34
+    command: [mongod, --replSet, rs0, --bind_ip_all, --wiredTigerCacheSizeGB, "0.25"]
+    mem_limit: 512m
+  cli:
+    image: mongo:8.0.34
+    entrypoint: ["sleep", "600"]
+    volumes: [./w.js:/w.js:ro]
+    mem_limit: 512m
+  exporter:
+    image: percona/mongodb_exporter:0.54.0
+    command: ["--mongodb.uri=mongodb://m1:27017/?directConnection=true", "--collector.diagnosticdata"]
+    mem_limit: 96m
+    profiles: [exporter]

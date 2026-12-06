@@ -1,0 +1,18 @@
+# wait_timeout 與 max_statement_time 的輕量實驗：到期時伺服器切掉什麼、用戶端收到什麼、哪個計數會動。
+#   mdb     ：MariaDB 11.4（官方映像的預設設定，只加 buffer pool 64M）
+#   exporter：mysqld_exporter v0.21.0，預設 collector，只在 T4 啟動、讀一次 /metrics
+# 不開任何 host port、不起 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-mdbtimeouts
+services:
+  mdb:
+    image: mariadb:11.4
+    environment: { MARIADB_ROOT_PASSWORD: rootpw }
+    command: [--innodb-buffer-pool-size=64M]
+    volumes: [./init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    mem_limit: 512m
+  exporter:
+    image: prom/mysqld-exporter:v0.21.0
+    command: [--mysqld.address=mdb:3306, --mysqld.username=exporter]
+    environment: { MYSQLD_EXPORTER_PASSWORD: exporterpw }
+    mem_limit: 64m
+    profiles: [exporter]

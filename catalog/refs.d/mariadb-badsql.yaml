@@ -1,0 +1,211 @@
+# bad SQL 的輕量實驗（lab/targets/mysql/badsql）：每種查詢動到哪些 status 計數、調參數之後用戶端看到什麼。
+# 一次執行：MariaDB 11.4.13（buffer pool 64M、開 binlog、重啟時不 dump／load buffer pool）、mysqld_exporter v0.21.0（預設 collector）。
+# 每個假設的數字都取自 results/run-20261205.md 的同名小節（B0～B8）。「淨」是語句前後的差減掉同一流程只做 DO 1 的差（見 delta.py）。
+# 連線 id、時間、checkpoint age 的實際值會隨執行變動，不寫進假設。
+refs:
+  exp-mariadb-badsql:
+    kind: experiment
+    title: "MariaDB 11.4.13 bad SQL 實驗：全表掃描、heavy join、大排序、暫存表落到磁碟、大量回傳的 status 計數；Slow_queries 與 log_slow_filter；連線上限；checkpoint age 與 mysqld_exporter v0.21.0 的預設輸出；idle_transaction_timeout、innodb_lock_wait_timeout、max_binlog_cache_size、binlog_cache_size 的結果"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/badsql/results/run-20261205.md"
+    hypotheses:
+      - id: b0-defaults
+        claim: "MariaDB 11.4.13 官方映像的預設：join_cache_level 2、join_buffer_size 262144、sort_buffer_size 2097152、tmp_table_size 與 tmp_memory_table_size 16777216、max_heap_table_size 16777216、tmp_disk_table_size 18446744073709551615、query_cache_type OFF、innodb_adaptive_hash_index OFF、innodb_doublewrite ON、innodb_undo_tablespaces 3、long_query_time 10、idle_transaction_timeout 0、innodb_lock_wait_timeout 50、max_user_connections 0、extra_port 0；log_slow_filter 不含 not_using_index"
+        versions: ["MariaDB 11.4.13"]
+        method: "B0：啟動後、還沒改任何設定時 SHOW GLOBAL VARIABLES（啟動參數只加了 buffer pool 大小、binlog 與 buffer pool 的 dump／load 開關）"
+        expect:
+          appear: ["| join_cache_level           | 2 ", "| join_buffer_size           | 262144 ", "| sort_buffer_size           | 2097152 ", "| tmp_memory_table_size      | 16777216 ", "| tmp_disk_table_size        | 18446744073709551615 ", "| query_cache_type           | OFF ", "| innodb_adaptive_hash_index | OFF ", "| innodb_doublewrite         | ON ", "| innodb_undo_tablespaces    | 3 ", "| idle_transaction_timeout   | 0 ", "| innodb_lock_wait_timeout   | 50 ", "| max_user_connections       | 0 ", "| extra_port                 | 0 ", "admin,filesort,filesort_on_disk,filesort_priority_queue,full_join,full_scan,query_cache,query_cache_miss,tmp_table,tmp_table_on_disk"]
+          disappear: ["變數 extra_port：沒有", "變數 tmp_memory_table_size：沒有"]
+        result: pass
+        limits: "只看 docker 官方映像 mariadb:11.4 的預設；設定檔與套件安裝的預設沒有試"
+      - id: b0-status-presence
+        claim: "SHOW GLOBAL STATUS 有 Innodb_checkpoint_age、Innodb_checkpoint_max_age、Bytes_sent、Binlog_cache_disk_use、Slave_skipped_errors；沒有 Tmp_space_used 與 Innodb_os_log_fsyncs"
+        versions: ["MariaDB 11.4.13"]
+        method: "B0：逐一查 information_schema.GLOBAL_STATUS"
+        expect:
+          appear: ["status Innodb_checkpoint_age：有", "status Innodb_checkpoint_max_age：有", "status Bytes_sent：有", "status Binlog_cache_disk_use：有", "status Slave_skipped_errors：有", "status Tmp_space_used：沒有", "status Innodb_os_log_fsyncs：沒有"]
+        result: pass
+        limits: "只看這一版有沒有這個名稱；其他版本線沒有比"
+      - id: b1-full-scan-counters
+        claim: "對沒有 index 的欄位下 WHERE 掃 2 萬列：Select_scan 淨 +1、Handler_read_rnd_next 淨 +20001、Innodb_buffer_pool_read_requests 淨 +87；頁都在 buffer pool 時 Innodb_buffer_pool_reads、Innodb_data_reads 都是 +0"
+        versions: ["MariaDB 11.4.13"]
+        method: "B1：同一條連線在 SELECT COUNT(*) FROM t WHERE k = 500 前後讀 SHOW SESSION STATUS 與 SHOW GLOBAL STATUS，減掉只做 DO 1 的對照"
+        expect:
+          appear: ["Select_scan: session +1（對照 +0，淨 +1）", "Handler_read_rnd_next: session +20001（對照 +0，淨 +20001）", "Innodb_buffer_pool_read_requests: session +87（對照 +0，淨 +87）", "Innodb_buffer_pool_reads: session +0（對照 +0，淨 +0）", "Innodb_data_reads: session +0（對照 +0，淨 +0）"]
+        result: pass
+        limits: "只有單一連線、單一張 2 萬列的表；InnoDB 的計數沒有 session 值，讀的是全域值（期間沒有其他連線）"
+      - id: b1-cold-scan-reads
+        claim: "重啟後（buffer pool 不 load）第一次全表掃描 Innodb_buffer_pool_reads 淨 +87、Innodb_data_reads 淨 +89、Innodb_buffer_pool_read_ahead +0；第二次掃描 Innodb_buffer_pool_reads 回到 +0"
+        versions: ["MariaDB 11.4.13"]
+        method: "B1：docker compose restart 一次（innodb-buffer-pool-load-at-startup=0），只用 SELECT 1 確認連得上，再掃兩次"
+        expect:
+          appear: ["Innodb_buffer_pool_reads: session +87（對照 +0，淨 +87）", "Innodb_data_reads: session +89（對照 +0，淨 +89）", "Innodb_buffer_pool_read_ahead: session +0（對照 +0，淨 +0）"]
+        result: pass
+        limits: "這張表約 90 頁，沒有觸發預讀；預讀在更大的表上會不會發出沒有試。重啟只做一次"
+      - id: b1-slow-queries-without-slow-log
+        claim: "long_query_time 設成 0 時，全表掃描那一句讓 Slow_queries 淨 +1；slow_query_log=0 與 1 都一樣（Slow_queries 不看 slow_query_log）"
+        versions: ["MariaDB 11.4.13"]
+        method: "B1：語句的位置放 SET long_query_time=0、掃描、SET long_query_time=10 三句，對照只放兩句 SET；slow_query_log 0 與 1 各做一次"
+        expect:
+          appear: ["Slow_queries: session +2（對照 +1，淨 +1）"]
+        result: pass
+        limits: "SET long_query_time=0 那一句本身也被算進去（對照 +1）；min_examined_row_limit 維持預設 0"
+      - id: b1-not-using-index-filter
+        claim: "log_slow_filter 只留 not_using_index、long_query_time 維持 10 時，同一個全表掃描仍讓 Slow_queries 淨 +1，並在 mysql.slow_log 留下 rows_examined 20000 的一列；log_queries_not_using_indexes 預設是 0"
+        versions: ["MariaDB 11.4.13"]
+        method: "B1：slow_query_log=1、log_output=TABLE；session 的 log_slow_filter 設成 not_using_index 後執行一次，再另外打開 log_queries_not_using_indexes 執行一次"
+        expect:
+          appear: ["Slow_queries: session +1（對照 +0，淨 +1）", "|        1 |         1 |         20000 | SELECT COUNT(*) FROM t WHERE k = 500 |", "@@log_queries_not_using_indexes：0"]
+        result: pass
+        limits: "只看 session 變數；slow_query_log=0 時這個過濾條件會不會讓 Slow_queries 加沒有試"
+      - id: b2-join-cache-rnd-next
+        claim: "兩張 500 列的表以沒有 index 的欄位 join：Select_full_join 三種設定都淨 +1；Handler_read_rnd_next 在 join_cache_level=0 淨 +251001、預設（2，BNL）淨 +1002、join_buffer_size=128 淨 +8517"
+        versions: ["MariaDB 11.4.13"]
+        method: "B2：同一條 join 在 session join_cache_level=0、預設、join_buffer_size=128（允許的最小值）各跑一次"
+        expect:
+          appear: ["Using join buffer (flat, BNL join)", "Select_full_join: session +1（對照 +0，淨 +1）", "Handler_read_rnd_next: session +251001（對照 +0，淨 +251001）", "Handler_read_rnd_next: session +1002（對照 +0，淨 +1002）", "Handler_read_rnd_next: session +8517（對照 +0，淨 +8517）"]
+        result: pass
+        limits: "只試 BNL（flat）；join_cache_level 3 以上的 hash join 與 BKA 沒有試"
+      - id: b2-rows-examined-vs-handler
+        claim: "slow log 的 rows_examined：join_cache_level=0 是 250500，用 join cache（預設與 join_buffer_size=128）都是 500；用 join cache 時 rows_examined 和 Handler_read_rnd_next（1002、8517）不一致，內表讀進來的列沒有算進 rows_examined"
+        versions: ["MariaDB 11.4.13"]
+        method: "B2：long_query_time=0、log_output=TABLE，三種設定各一筆，讀 mysql.slow_log"
+        expect:
+          appear: ["|         1 |        250500 | SELECT COUNT(*) AS lvl0", "|         1 |           500 | SELECT COUNT(*) AS lvl2", "|         1 |           500 | SELECT COUNT(*) AS minbuf"]
+        result: pass
+        limits: "只看 slow log 的欄位；performance_schema 的 ROWS_EXAMINED 沒有看"
+      - id: b2-join-group-by
+        claim: "join 後加 GROUP BY：Created_tmp_tables 淨 +1、Handler_tmp_write 淨 +100、Sort_scan 淨 +1、Sort_rows 淨 +100（100 組）"
+        versions: ["MariaDB 11.4.13"]
+        method: "B2：預設設定下 SELECT j1.x, COUNT(*) FROM j1 JOIN j2 ON j1.x = j2.x GROUP BY j1.x"
+        expect:
+          appear: ["Handler_tmp_write: session +100（對照 +0，淨 +100）", "Sort_rows: session +100（對照 +0，淨 +100）"]
+        result: pass
+        limits: "只有一種 GROUP BY；ORDER BY 沒有另外試"
+      - id: b3-sort-spill-counters
+        claim: "ORDER BY 沒有 index 的欄位、2 萬列：Sort_scan 淨 +1、Sort_rows 淨 +20000；sort_buffer_size 預設 2097152 時 Sort_merge_passes 淨 +1、Created_tmp_files 淨 +2，32768 時 Sort_merge_passes 淨 +8、Created_tmp_files 淨 +3"
+        versions: ["MariaDB 11.4.13"]
+        method: "B3：SELECT id, c FROM t ORDER BY c，session 的 sort_buffer_size 預設與 32768 各一次"
+        expect:
+          appear: ["預設（sort_buffer_size 2097152）", "Sort_rows: session +20000（對照 +0，淨 +20000）", "Sort_merge_passes: session +1（對照 +0，淨 +1）", "Created_tmp_files: session +2（對照 +0，淨 +2）", "Sort_merge_passes: session +8（對照 +0，淨 +8）", "Created_tmp_files: session +3（對照 +0，淨 +3）"]
+        result: pass
+        limits: "c 是 VARCHAR(40)（utf8mb4）；預設的 sort_buffer_size 下也落到暫存檔，是這張表的排序資料量造成的，不代表一般情況"
+      - id: b3-min-sort-buffer-error
+        claim: "sort_buffer_size 設成允許的最小值 1024 時，同一個排序回 ERROR 1038 Out of sort memory，Sort_scan 仍淨 +1，Sort_rows 與 Created_tmp_files 都是 +0"
+        versions: ["MariaDB 11.4.13"]
+        method: "B3：SET SESSION sort_buffer_size=1024 後執行同一個排序"
+        expect:
+          appear: ["ERROR 1038 (HY001)", "Out of sort memory, consider increasing server sort buffer size", "sort_buffer_size=1024（允許的最小值）"]
+        result: pass
+        limits: "只試最小值；會開始出錯的門檻沒有找"
+      - id: b3-no-addon-read-rnd
+        claim: "max_length_for_sort_data 設成最小值 4 時，排序後每列回表讀一次：Handler_read_rnd 淨 +20000（預設設定下是 +0）"
+        versions: ["MariaDB 11.4.13"]
+        method: "B3：SET SESSION max_length_for_sort_data=4，sort_buffer_size 預設，執行同一個排序"
+        expect:
+          appear: ["Handler_read_rnd: session +20000（對照 +0，淨 +20000）", "Handler_read_rnd: session +0（對照 +0，淨 +0）"]
+        result: pass
+        limits: "只看計數，沒有量時間"
+      - id: b4-heap-to-aria-counts
+        claim: "GROUP BY 的記憶體暫存表放不下而轉成 Aria 時（tmp_table_size 與 max_heap_table_size 都是 16384）：Created_tmp_tables 淨 +2、Created_tmp_disk_tables 淨 +1、Handler_tmp_write 淨 +20088（比結果列數 20000 多 88）；不調參數時是 +1、+0、+20000"
+        versions: ["MariaDB 11.4.13"]
+        method: "B4：SELECT c, COUNT(*) FROM t GROUP BY c（2 萬種值），session 參數不調與調成 16384 各一次"
+        expect:
+          appear: ["Created_tmp_tables: session +2（對照 +0，淨 +2）", "Created_tmp_disk_tables: session +1（對照 +0，淨 +1）", "Handler_tmp_write: session +20088（對照 +0，淨 +20088）", "Created_tmp_disk_tables: session +0（對照 +0，淨 +0）", "Handler_tmp_write: session +20000（對照 +0，淨 +20000）"]
+        result: pass
+        limits: "只有一種 GROUP BY；88 這個數字取決於 16384 位元組放得下幾列"
+      - id: b4-zero-tmp-size-direct-disk
+        claim: "tmp_table_size 設成 0（max_heap_table_size 的下限是 16384）時，暫存表直接建在磁碟：Created_tmp_tables 淨 +1、Created_tmp_disk_tables 淨 +1，沒有轉換；所有暫存表的情境 Created_tmp_files 都是 +0"
+        versions: ["MariaDB 11.4.13"]
+        method: "B4：SET SESSION tmp_table_size=0, max_heap_table_size=0（設完是 0、16384），執行同一個 GROUP BY"
+        expect:
+          appear: ["設完是 0、16384", "Created_tmp_tables: session +1（對照 +0，淨 +1）", "Created_tmp_files: session +0（對照 +0，淨 +0）"]
+        result: pass
+        limits: "Created_tmp_files 沒有動，是這幾個語句的觀察；Aria 暫存表的檔案怎麼建沒有查"
+      - id: b4-blob-distinct
+        claim: "帶 TEXT 欄位的 DISTINCT 不調參數也直接用磁碟暫存表：Created_tmp_tables 淨 +1、Created_tmp_disk_tables 淨 +1、Handler_tmp_write 淨 +20000"
+        versions: ["MariaDB 11.4.13"]
+        method: "B4：SELECT DISTINCT b FROM t（b 是 TEXT，10 種值），不調參數"
+        expect:
+          appear: ["EXPLAIN 的 Extra：Using temporary", "SELECT DISTINCT b FROM t;（10 種值），不調參數"]
+        result: pass
+        limits: "只試一種 blob 欄位"
+      - id: b4-tmp-disk-table-size-full
+        claim: "tmp_disk_table_size 設成最小值 1024 時，GROUP BY 回 ERROR 1114 The table '(temporary)' is full（tmp_table_size 0 與 16384 都一樣）；同樣設定下帶 TEXT 的 DISTINCT（10 列結果）沒有出錯"
+        versions: ["MariaDB 11.4.13"]
+        method: "B4：SET SESSION tmp_disk_table_size=1024，搭配兩組記憶體暫存表大小，各跑 GROUP BY 與 DISTINCT"
+        expect:
+          appear: ["ERROR 1114 (HY000) at line 1: The table '(temporary)' is full", "輸出 10 行"]
+        result: pass
+        limits: "DISTINCT 為什麼沒有被 1024 擋下原因沒有查；只試最小值"
+      - id: b5-bytes-sent
+        claim: "SELECT * 回傳 2 萬列：Bytes_sent 的 session 淨 +1036845；沒有其他連線時，global 的差（+1037632）比 session 的差（+1037624）多幾個位元組，不完全相等"
+        versions: ["MariaDB 11.4.13"]
+        method: "B5：其他連線 0 條，同一條連線前後讀 session 與 global 的 Bytes_sent；再做一次不扣對照"
+        expect:
+          appear: ["其他連線：0 條", "Bytes_sent: session +1037624（對照 +779，淨 +1036845）; global +1037632", "Bytes_sent: session +1037514; global +1037518"]
+        result: pass
+        limits: "global 為什麼多幾個位元組原因沒有查；單一語句的位元組數只能用這種前後差在 session 上取得"
+      - id: b6-max-connections-floor
+        claim: "SET GLOBAL max_connections=1 會被調成 10，並回 Warning 1292 Truncated incorrect max_connections value"
+        versions: ["MariaDB 11.4.13"]
+        method: "B6：SET GLOBAL max_connections=1 後 SHOW WARNINGS 與 SELECT @@max_connections"
+        expect:
+          appear: ["Truncated incorrect max_connections value: '1'", "|                10 |"]
+        result: pass
+        limits: "超過上限的連線要開 11 條以上，超出這個實驗的連線數限制，沒有做"
+      - id: b6-max-user-connections
+        claim: "伺服器以 max_user_connections=0 啟動時，SET GLOBAL max_user_connections=1 回 ERROR 1290；改用 ALTER USER u1 WITH MAX_USER_CONNECTIONS 1 後，u1 的第二條連線回 ERROR 1226 User 'u1' has exceeded the 'max_user_connections' resource，Aborted_connects 由 0 變 1，Connection_errors_max_connections 維持 0"
+        versions: ["MariaDB 11.4.13"]
+        method: "B6：u1 第一條連線閒置，2 秒後開第二條；前後讀 global status"
+        expect:
+          appear: ["ERROR 1290 (HY000) at line 1: The MariaDB server is running with the --max-user-connections=0 option so it cannot execute this statement", "ERROR 1226 (42000): User 'u1' has exceeded the 'max_user_connections' resource (current value: 1)", "global status 前：Aborted_clients=0 Aborted_connects=0", "global status 後：Aborted_clients=0 Aborted_connects=1 Access_denied_errors=0 Connection_errors_max_connections=0"]
+        result: pass
+        limits: "全域 max_user_connections 要用啟動參數設，這個情境沒有做，所以全域上限被超過時的錯誤碼沒有看到"
+      - id: b7-checkpoint-age
+        claim: "INSERT 5000 列後 Innodb_checkpoint_age 由 16 增加、Innodb_lsn_last_checkpoint 前後都是 1979952（期間沒有 checkpoint）；Innodb_checkpoint_max_age 前後都是 80819529"
+        versions: ["MariaDB 11.4.13"]
+        method: "B7：INSERT INTO s ... FROM seq_1_to_5000 前後讀 global status"
+        expect:
+          appear: ["寫入前：Innodb_checkpoint_age=16 Innodb_checkpoint_max_age=80819529", "Innodb_checkpoint_max_age=80819529 Innodb_lsn_current=2772276 Innodb_lsn_last_checkpoint=1979952"]
+        result: pass
+        limits: "只看一次寫入；checkpoint 發生時 age 怎麼下降沒有看"
+      - id: b7-exporter-default-metrics
+        claim: "mysqld_exporter v0.21.0 只帶 --mysqld.address 與 --mysqld.username（預設 collector）時，/metrics 有 mysql_global_status_innodb_checkpoint_age、innodb_checkpoint_max_age、bytes_sent、binlog_cache_disk_use、slave_skipped_errors、select_full_join、sort_merge_passes、created_tmp_disk_tables、created_tmp_files、innodb_data_pending_fsyncs，各 1 行"
+        versions: ["MariaDB 11.4.13"]
+        method: "B7：啟動 exporter，wget 讀一次 /metrics，逐一 grep（不分大小寫、不含 # 行）"
+        expect:
+          appear: ["--mysqld.address=mdb:3306 --mysqld.username=exporter", "innodb_checkpoint_age：1 行 mysql_global_status_innodb_checkpoint_age", "innodb_checkpoint_max_age：1 行 mysql_global_status_innodb_checkpoint_max_age", "bytes_sent：1 行 mysql_global_status_bytes_sent", "binlog_cache_disk_use：1 行 mysql_global_status_binlog_cache_disk_use", "slave_skipped_errors：1 行 mysql_global_status_slave_skipped_errors", "select_full_join：1 行 mysql_global_status_select_full_join", "sort_merge_passes：1 行 mysql_global_status_sort_merge_passes", "created_tmp_disk_tables：1 行 mysql_global_status_created_tmp_disk_tables", "created_tmp_files：1 行 mysql_global_status_created_tmp_files", "innodb_data_pending_fsyncs：1 行 mysql_global_status_innodb_data_pending_fsyncs"]
+        result: pass
+        limits: "只讀一次 /metrics，沒有起 Prometheus"
+      - id: b8-idle-transaction-timeout
+        claim: "idle_transaction_timeout=3 時，閒置交易的連線被關掉，它下一句回 ERROR 2006 Server has gone away；交易被 rollback（它的 +1 沒有留下，hot id=1 只剩等待者的 10），等待者在等了 2 秒左右後拿到鎖；Aborted_clients 由 0 變 1、Innodb_row_lock_waits 由 0 變 1"
+        versions: ["MariaDB 11.4.13"]
+        method: "B8a：連線 A 設 session idle_transaction_timeout=3、BEGIN、UPDATE hot id=1 後閒置 7 秒再送 SELECT（用戶端 --disable-reconnect）；1 秒後連線 B UPDATE 同一列並記等待秒數"
+        expect:
+          appear: ["ERROR 2006 (HY000) at line 2: Server has gone away", "|        2 |", "hot id=1 現在的 v：10", "global status 前：Aborted_clients=0", "global status 後：Aborted_clients=1", "Innodb_row_lock_current_waits=0 Innodb_row_lock_waits=1"]
+        result: pass
+        limits: "用戶端有自動重連時看到的不同，沒有試；只試一般的 one-thread-per-connection"
+      - id: b8-lock-wait-timeout-statement-only
+        claim: "innodb_lock_wait_timeout=1 時等待者收到 ERROR 1205 Lock wait timeout exceeded，只有那一句被 rollback：交易還開著（@@in_transaction 1），之前 INSERT 的 id=10 在 COMMIT 後仍在；innodb_rollback_on_timeout 預設 0；Innodb_row_lock_waits 加 1"
+        versions: ["MariaDB 11.4.13"]
+        method: "B8b：另一條連線拿著 hot id=2 的鎖；等待者 BEGIN、INSERT id=10、UPDATE id=2、查 id=10、COMMIT，之後從別的連線查"
+        expect:
+          appear: ["ERROR 1205 (HY000) at line 1: Lock wait timeout exceeded; try restarting transaction", "|           1 |", "COMMIT 後從別的連線查 hot id=10 的列數：1；@@innodb_rollback_on_timeout：0", "Innodb_row_lock_waits=2"]
+        result: pass
+        limits: "innodb_rollback_on_timeout=ON 的行為沒有試"
+      - id: b8-max-binlog-cache-size
+        claim: "max_binlog_cache_size=4096 時，交易寫入沒有超過 binlog_cache_size（32768）的 200 列 COMMIT 成功；超過的 1000 列那一句回 ERROR 1197 Multi-statement transaction required more than 'max_binlog_cache_size' bytes of storage，只有那一句被 rollback（交易前面 INSERT 的 1 列在 COMMIT 後留下，s 由 5201 變 5202）"
+        versions: ["MariaDB 11.4.13"]
+        method: "B8c：SET GLOBAL max_binlog_cache_size=4096；新連線 binlog_format=ROW，BEGIN、INSERT 1 列、INSERT 200 或 1000 列、COMMIT"
+        expect:
+          appear: ["ERROR 1197 (HY000) at line 1: Multi-statement transaction required more than 'max_binlog_cache_size' bytes of storage", "|      5201 |", "|      5202 |", "（交易前 5201 列）"]
+        result: pass
+        limits: "binlog_format 只試 ROW；1197 的那一次 Binlog_cache_disk_use 沒有動，原因沒有查"
+      - id: b8-binlog-cache-disk-use
+        claim: "同一個約 10KB 的交易（INSERT 80 列）：binlog_cache_size 32768 時 Binlog_cache_disk_use 不變，4096 時由 1 變 2；兩次 Binlog_cache_use 都加 1"
+        versions: ["MariaDB 11.4.13"]
+        method: "B8d：SET GLOBAL binlog_cache_size 後開新連線做交易，前後讀 global status"
+        expect:
+          appear: ["binlog_cache_size=32768（新連線、binlog_format=ROW、INSERT 80 列）：前 Binlog_cache_disk_use=1 Binlog_cache_use=8  → 後 Binlog_cache_disk_use=1 Binlog_cache_use=9", "binlog_cache_size=4096（新連線、binlog_format=ROW、INSERT 80 列）：前 Binlog_cache_disk_use=1 Binlog_cache_use=9  → 後 Binlog_cache_disk_use=2 Binlog_cache_use=10"]
+        result: pass
+        limits: "已連線的 session 會不會採用新值沒有試（每次都開新連線）"
