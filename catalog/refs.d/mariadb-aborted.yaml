@@ -1,0 +1,107 @@
+# Aborted_clients 什麼時候會加、平常的底噪是多少（lab/targets/mysql/aborted）。
+# 一次執行：MariaDB 11.4.13（官方映像預設、buffer pool 64M、compose 沒有 healthcheck）、mysqld_exporter v0.21.0（預設 collector）。
+# 每個假設的數字與字串都取自 results/run-20261206.md 的同名小節（A0～A9）與最後的總表。
+# 計數的絕對值會隨執行變動，只寫差；「Connections 淨差」＝情境的差－對照（前、後兩次讀數之間什麼都不做）的差，含各小節寫的輔助連線。
+# error log 的行去掉了時間與行首的 thread id，連線 id 換成 <id>。
+refs:
+  exp-mariadb-aborted:
+    kind: experiment
+    title: "MariaDB 11.4.13 Aborted_clients 實驗：沒有用戶端、exporter 抓 /metrics、正常關閉時的底噪，以及用戶端閒置中或語句執行中被 SIGKILL、KILL CONNECTION、KILL QUERY、封包超過 max_allowed_packet、不握手就關的 TCP 連線、wait_timeout 到期時 Aborted_clients、Aborted_connects、Connections 的差與 error log 的 Aborted connection 行；mysqld_exporter v0.21.0 的 mysql_global_status_aborted_clients"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/aborted/results/run-20261206.md"
+    hypotheses:
+      - id: a0-defaults-and-metric-names
+        claim: "MariaDB 11.4.13 官方映像的預設 log_warnings 是 2、wait_timeout 28800、max_allowed_packet 16777216；mysqld_exporter v0.21.0 只帶 --mysqld.address 與 --mysqld.username（預設 collector）時，/metrics 各有 1 行 mysql_global_status_aborted_clients、mysql_global_status_aborted_connects、mysql_global_status_connections（不帶 label）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "A0：啟動後 SELECT VERSION()、@@log_warnings、@@wait_timeout、@@max_allowed_packet；從 exporter 容器內讀一次 /metrics，數行首完全符合三個名稱的行"
+        expect:
+          appear: ["| 11.4.13-MariaDB-ubu2404 |              2 |          28800 |             16777216 |", "exporter 的旗標：--mysqld.address=mdb:3306 --mysqld.username=exporter （collector 旗標都沒有加，用預設）", "mysql_global_status_aborted_clients：1 行", "mysql_global_status_aborted_connects：1 行", "mysql_global_status_connections：1 行"]
+        result: pass
+        limits: "只看 docker 官方映像 mariadb:11.4 的預設；exporter 其他 collector 旗標沒有試"
+      - id: a0-metric-tracks-status
+        claim: "mysqld_exporter v0.21.0 的 mysql_global_status_aborted_clients 與同一時刻 SHOW GLOBAL STATUS 的 Aborted_clients 相同（整輪結束時兩者都是累計值）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "最後一節：讀一次 /metrics，緊接著 SHOW GLOBAL STATUS LIKE 'Aborted_clients'，比兩個值"
+        expect:
+          appear: ["metric 的值 6；status 的值 6"]
+        result: pass
+        limits: "只比了一個時刻；沒有起 Prometheus、沒有算 rate／increase"
+      - id: a1-no-noise-from-idle-or-scrapes
+        claim: "20 秒內沒有任何用戶端連線（exporter 在跑但沒人讀 /metrics）時，Aborted_clients、Aborted_connects、Threads_connected 都不動，Connections 淨 +0，error log 新增 0 行：exporter 不讀 /metrics 時不連資料庫。連續讀 /metrics 10 次（間隔 1 秒）時 mysql_up 都是 1，Aborted_clients 與 Aborted_connects 都 +0、error log 新增 0 行，Connections 淨 +20（每讀一次 2 條連線）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter v0.21.0"]
+        method: "A1(i)：前讀數、等 20 秒、後讀數；A1(ii)：前讀數、從 exporter 容器內讀 /metrics 10 次、後讀數；error log 用 docker logs 的行數取差"
+        expect:
+          appear: ["| A1(i) | Aborted_clients +0 | Aborted_connects +0 | Connections 淨 +0 | 沒有 |", "| A1(ii) | Aborted_clients +0 | Aborted_connects +0 | Connections 淨 +20 | 沒有 |", "10 次的 mysql_up：1 1 1 1 1 1 1 1 1 1", "Aborted_clients +0 Aborted_connects +0 Connections +21 Threads_connected +0（Connections 淨差 +20）"]
+        result: pass
+        limits: "只看 20 秒與 10 次；exporter 以外的監控用戶端（其他監控程式、連線池的健康檢查）沒有試；每讀一次 2 條連線的原因沒有查"
+      - id: a2-normal-close-no-count
+        claim: "mariadb 用戶端連線、SELECT 1、正常結束做 5 次：Aborted_clients 與 Aborted_connects 都 +0，Connections 淨 +5，error log 沒有 Aborted connection 行"
+        versions: ["MariaDB 11.4.13"]
+        method: "A2：容器裡 mariadb -e 'SELECT 1'（unix socket）×5，前後讀 global status"
+        expect:
+          appear: ["| A2 | Aborted_clients +0 | Aborted_connects +0 | Connections 淨 +5 | 沒有 |"]
+        result: pass
+        limits: "只試了 mariadb 命令列用戶端；各語言驅動程式或連線池關閉連線的方式沒有試"
+      - id: a3-killed-idle-client
+        claim: "用戶端連上後停在等輸入（沒有語句在跑）時被 SIGKILL，做 2 次：Aborted_clients +2、Aborted_connects +0，error log 每次 1 行 [Warning] Aborted connection …（Got an error reading communication packets）"
+        versions: ["MariaDB 11.4.13"]
+        method: "A3：容器裡背景 mariadb 用戶端（stdin 接 sleep），確認 processlist 有一條 Sleep 連線後對用戶端行程送 SIGKILL ×2；前後讀 global status，docker logs 取差"
+        expect:
+          appear: ["| A3 | Aborted_clients +2 | Aborted_connects +0 | Connections 淨 +4 | Got an error reading communication packets ×2 |", "[Warning] Aborted connection <id> to db: 'app' user: 'root' host: 'localhost' (Got an error reading communication packets)", "送 SIGKILL 給 pid 的行程名稱：mariadb"]
+        result: pass
+        limits: "只試了 unix socket 上的用戶端被 SIGKILL；TCP 連線在網路中斷（沒有 FIN／RST）時要等到逾時才發現的情況沒有試"
+      - id: a4-killed-during-statement-detected-after
+        claim: "用戶端在 SELECT SLEEP(8) 執行中被 SIGKILL 時，伺服器不會馬上發現：第 2 秒那一句還在 processlist（COMMAND=Query、STATE=User sleep），Aborted_clients 還沒動；第 10 秒那一句已不在，Aborted_clients 才 +1。error log 的行是 Got an error writing communication packets（不是 reading）"
+        versions: ["MariaDB 11.4.13"]
+        method: "A4：背景 mariadb 用戶端送 SELECT SLEEP(8)，等它出現在 processlist 記為第 0 秒，第 1 秒對用戶端行程送 SIGKILL，第 2 秒與第 10 秒各看一次 processlist 與 Aborted_clients"
+        expect:
+          appear: ["processlist 裡 SELECT SLEEP(8) 的列數=1；COMMAND=Query STATE=User sleep", "processlist 裡 SELECT SLEEP(8) 的列數=0；", "| A4 | Aborted_clients +1 | Aborted_connects +0 |", "[Warning] Aborted connection <id> to db: 'app' user: 'root' host: 'localhost' (Got an error writing communication packets)"]
+        result: pass
+        limits: "只試了 SLEEP；會持續送結果的長查詢、在等鎖的語句被斷線時何時發現沒有試；Aborted_clients 在第 2 秒到第 10 秒之間哪一刻加的沒有細分"
+      - id: a5-kill-connection-counts-without-log
+        claim: "另一條連線 KILL CONNECTION 一條閒置的連線：Aborted_clients +1、Aborted_connects +0，但 error log 新增 0 行（沒有 Aborted connection 行）；被 kill 的用戶端下一句是 ERROR 2006 (HY000) Server has gone away"
+        versions: ["MariaDB 11.4.13"]
+        method: "A5：背景連線先 SELECT 自己的 CONNECTION_ID()，約 1 秒後另一條連線 KILL CONNECTION，被 kill 的用戶端 3 秒後再送 SELECT 1（mariadb --disable-reconnect -f）"
+        expect:
+          appear: ["| A5 | Aborted_clients +1 | Aborted_connects +0 | Connections 淨 +3 | 沒有 |", "ERROR 2006 (HY000) at line 2: Server has gone away", "被 kill 的那條在 processlist 裡的 COMMAND：Sleep"]
+        result: pass
+        limits: "只試了 kill 閒置中的連線；kill 執行中的語句、KILL USER 沒有試；error log 沒有那一行的原因沒有查"
+      - id: a6-kill-query-no-count
+        claim: "一條連線在等 row lock 時被第三條連線 KILL QUERY：那一句收到 ERROR 1317 (70100) Query execution was interrupted，之後同一條連線的 SELECT 1 成功；Aborted_clients 與 Aborted_connects 都 +0，error log 沒有 Aborted connection 行"
+        versions: ["MariaDB 11.4.13"]
+        method: "A6：A 連線 BEGIN、UPDATE hot id=1 後拿著鎖 6 秒；B 連線 UPDATE 同一列；第三條連線 KILL QUERY B；B 之後送 SELECT 1"
+        expect:
+          appear: ["ERROR 1317 (70100) at line 1: Query execution was interrupted", "| after_kill_query |", "| A6 | Aborted_clients +0 | Aborted_connects +0 | Connections 淨 +4 | 沒有 |"]
+        result: pass
+        limits: "只試了等 row lock 的 UPDATE"
+      - id: a7-packet-4kb-under-net-buffer
+        claim: "SET GLOBAL max_allowed_packet=1024 後，新連線（@@SESSION.max_allowed_packet 是 1024）送約 4 KB 的語句（SELECT LENGTH('<4000 個 x>')）沒有出錯、回傳 4000，連線沒有被關；Aborted_clients 與 Aborted_connects 都 +0。同一時刻 net_buffer_length 是 16384"
+        versions: ["MariaDB 11.4.13"]
+        method: "A7：SET GLOBAL max_allowed_packet=1024，新連線送 SELECT @@SESSION.max_allowed_packet、SELECT LENGTH('<4000 個 x>')、SELECT 1；之後還原"
+        expect:
+          appear: ["|        1024 |", "|    4000 |", "| A7 | Aborted_clients +0 | Aborted_connects +0 | Connections 淨 +1 | 沒有 |", "同一時刻的 @@GLOBAL.net_buffer_length：16384"]
+        result: pass
+        limits: "4 KB 沒有被擋的原因沒有查（讀入的上限是否取 max_allowed_packet 與 net_buffer_length 的較大者沒有確認）"
+      - id: a7-packet-too-large-20kb
+        claim: "同樣 max_allowed_packet=1024，送約 20 KB 的語句（20000 個字元）時用戶端收到 ERROR 1153 (08S01) Got a packet bigger than 'max_allowed_packet' bytes，連線被關（下一句 ERROR 2006）；Aborted_clients +1、Aborted_connects +0，error log 1 行 Aborted connection …（Got a packet bigger than 'max_allowed_packet' bytes）"
+        versions: ["MariaDB 11.4.13"]
+        method: "A7b：同 A7，語句換成 SELECT LENGTH('<20000 個 x>')"
+        expect:
+          appear: ["ERROR 1153 (08S01) at line 2: Got a packet bigger than 'max_allowed_packet' bytes", "ERROR 2006 (HY000) at line 3: Server has gone away", "| A7b | Aborted_clients +1 | Aborted_connects +0 | Connections 淨 +1 | Got a packet bigger than 'max_allowed_packet' bytes ×1 |"]
+        result: pass
+        limits: "只試了 20000 個字元一種大小；剛好超過 16384 的邊界沒有找"
+      - id: a8-no-handshake-counts-aborted-connects
+        claim: "對 3306 開 TCP 連線、不握手就關，做 3 次：Aborted_connects +3、Aborted_clients +0、Connections 淨 +3；log_warnings 2 時 error log 每次 1 行 Aborted connection … to db: 'unconnected' user: 'unauthenticated' …（This connection closed normally without authentication）"
+        versions: ["MariaDB 11.4.13"]
+        method: "A8：mdb 容器裡 bash 的 /dev/tcp 連 127.0.0.1:3306，開了立刻關 ×3"
+        expect:
+          appear: ["| A8 | Aborted_clients +0 | Aborted_connects +3 | Connections 淨 +3 | This connection closed normally without authentication ×3 |", "[Warning] Aborted connection <id> to db: 'unconnected' user: 'unauthenticated' host: '127.0.0.1' (This connection closed normally without authentication)"]
+        result: pass
+        limits: "只試了本機 127.0.0.1；TCP 健康檢查（例如負載平衡器）若這樣做會讓 Aborted_connects 一直加，這點只由這個情境推得，沒有實際接負載平衡器"
+      - id: a9-wait-timeout-log-text
+        claim: "SET SESSION wait_timeout=2 的連線閒置 4 秒：Aborted_clients +1、Aborted_connects +0，error log 1 行 Aborted connection …（Got timeout reading communication packets）。與 A3 的 Got an error reading communication packets、A4 的 Got an error writing communication packets 是不同的字"
+        versions: ["MariaDB 11.4.13"]
+        method: "A9：背景連線 SET SESSION wait_timeout=2、SELECT 1 後閒置 4 秒；前後讀 global status、docker logs 取差"
+        expect:
+          appear: ["| A9 | Aborted_clients +1 | Aborted_connects +0 | Connections 淨 +1 | Got timeout reading communication packets ×1 |", "[Warning] Aborted connection <id> to db: 'app' user: 'root' host: 'localhost' (Got timeout reading communication packets)"]
+        result: pass
+        limits: "idle_transaction_timeout 到期的 log 字這一輪沒有重量"

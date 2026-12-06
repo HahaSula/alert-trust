@@ -1,0 +1,18 @@
+# Aborted_clients 什麼時候會加、平常的底噪：
+#   mdb     ：MariaDB 11.4（官方映像的預設設定，只加 buffer pool 64M）。不設 healthcheck（它自己會連線，會混進底噪）
+#   exporter：mysqld_exporter v0.21.0，預設 collector；整輪都在跑，但只有 run.sh 讀 /metrics 時才會連資料庫
+# 不開任何 host port、不起 Prometheus。執行：./run.sh；結束後自動 docker compose down -v。
+name: at-mdbaborted
+services:
+  mdb:
+    image: mariadb:11.4
+    environment: { MARIADB_ROOT_PASSWORD: rootpw }
+    command: [--innodb-buffer-pool-size=64M]
+    volumes: [./init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    mem_limit: 512m
+  exporter:
+    image: prom/mysqld-exporter:v0.21.0
+    command: [--mysqld.address=mdb:3306, --mysqld.username=exporter]
+    environment: { MYSQLD_EXPORTER_PASSWORD: exporterpw }
+    mem_limit: 64m
+    profiles: [exporter]

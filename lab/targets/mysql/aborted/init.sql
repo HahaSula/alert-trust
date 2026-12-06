@@ -1,0 +1,7 @@
+-- 一張 3 列的小表（A6 的 row lock 用）與 exporter 的帳號。
+CREATE DATABASE app;
+USE app;
+CREATE TABLE hot (id INT PRIMARY KEY, v INT NOT NULL DEFAULT 0);
+INSERT INTO hot VALUES (1,0),(2,0),(3,0);
+CREATE USER 'exporter'@'%' IDENTIFIED BY 'exporterpw' WITH MAX_USER_CONNECTIONS 3;
+GRANT PROCESS, REPLICATION CLIENT, SLAVE MONITOR, SELECT ON *.* TO 'exporter'@'%';
