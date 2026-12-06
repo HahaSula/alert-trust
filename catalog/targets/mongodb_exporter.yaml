@@ -1145,6 +1145,215 @@ bad_queries:
     visible: 只有 collstats collector 的每個 collection 平均大小（lab 的 --collect-all 有 avgObjSize）
     not_visible: 文件大小的分布、哪一筆大；serverStatus 沒有這類計數
     refs: [mx-flag-collectall, mg-exp]
+  - id: hot-document-writes
+    case: 很多寫入打在同一份文件
+    definition: 多個更新幾乎同時改同一份文件；被判定和還沒提交的更新衝突的，在不用 transaction 時由伺服器內部重試。
+    signals: [tickets]
+    visible: 同一份文件被並行更新時，`wiredTiger.transaction` 的 `update conflicts` 與 `metrics.operation.writeConflicts` 都會增加（exporter 加 `--collector.diagnosticdata` 時的名稱是 `mongodb_ss_wt_txn_update_conflicts` 與 `mongodb_ss_metrics_operation_writeConflicts`；不加這個旗標沒有試）；各更新自己的文件時兩者不動。write ticket 的統計在 `serverStatus` 的 `queues.execution` 底下，欄位名稱沒有確認，也沒有確認衝突時它們會不會動。只有單一 replica set member 試過，mongos 沒有試。
+    not_visible: '`serverStatus` 的兩個計數（`metrics.operation.writeConflicts`、`wiredTiger.transaction` 的 `update conflicts`）各是整個 mongod 一個數字，沒有 namespace、key 或應用的維度。WiredTiger 另有每個資料來源各一份的同名統計；實驗的 exporter 輸出（只試了加 `--collector.diagnosticdata` 這一組旗標）裡有 `config` 庫的 collection、oplog 與 history store 的，沒有實驗寫入的那個 collection 的；別組旗標沒有試。要知道是哪一個 collection、哪個操作，這兩個 `serverStatus` 計數給不出來。'
+    refs: [exp-mongodb-hotspot]
+    steps:
+      - part: WiredTiger transaction（update chain 衝突檢查）
+        text: '`__txn_modify_block` 沿傳入的 update chain 檢查：遇到對本交易不可見、而且不是已 abort 的更新就判定衝突，數一次 `txn_update_conflict`，並以原因 `conflict between concurrent operations` 要求 rollback。'
+        counters: [wiredTiger.transaction.update conflicts]
+        metrics: [mongodb_ss_wt_txn_update_conflicts]
+        evidence: code
+        refs: [mg80-hs-updv, mg80-hs-ucst, mg80-hs-rbrs, mg80-hs-rbtx, mg80-hs-mblk]
+        also:
+          - text: 'WiredTiger 的統計名稱 `transaction: update conflicts` 在連線層級的陣列（`__stats_connection_desc`）與每個資料來源的陣列（`__stats_dsrc_desc`）裡各有一個。'
+            evidence: code
+            refs: [mg80-hs-wtud, mg80-hs-wtuc]
+          - text: 單節點 replica set 上，`serverStatus` 有 `wiredTiger.transaction` 的 `update conflicts`（初值 0），`mongodb_exporter` 0.54.0 加 `--collector.diagnosticdata` 時輸出成 `mongodb_ss_wt_txn_update_conflicts`；4 條連線同時更新同一份文件時它增加，各更新自己的文件時不增加（只有 4 條連線、同一個 collection）。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h0-conflict-fields-exist, exp-mongodb-hotspot#h1-same-doc-retried-internally, exp-mongodb-hotspot#h1-own-doc-no-conflict, exp-mongodb-hotspot#h2-exporter-metric-names]
+      - part: MongoDB 與 WiredTiger 的介面（錯誤轉換）
+        text: mongod 把 WiredTiger 回的 `WT_ROLLBACK` 轉成 `WriteConflict` 例外；另有一個以 cache 壓力為理由的分支（`reasonWasCachePressure`），分支內的條件符合時丟別的例外，不符合時仍是 `WriteConflict`。
+        evidence: code
+        refs: [mg80-hs-wtrb, mg80-hs-cpr, mg80-hs-wcex]
+      - part: 查詢執行層的重試（PlanExecutor／update stage）
+        text: update stage 呼叫 `handlePlanStageYield`，捕到 `WriteConflict` 就把該操作的 `writeConflicts` 加一、回 `NEED_YIELD`。
+        evidence: code
+        refs: [mg80-hs-ustg, mg80-hs-hpsy, mg80-hs-lwcb, mg80-hs-fyld, mg80-hs-slee, mg80-hs-wcri, mg80-hs-nolm]
+        also:
+          - text: PlanExecutor 收到 `NEED_YIELD`、判定是因為 `WriteConflict` 時：`canAutoYield()` 不成立或開了 failpoint `skipWriteConflictRetries` 就丟 `WriteConflict`；否則再把該操作的 `writeConflicts` 加一，呼叫 `logWriteConflictAndBackoff`，並強制下一輪 yield。
+            evidence: code
+            refs: [mg80-hs-lwcb, mg80-hs-fyld]
+          - text: '`logAndBackoffImpl` 依傳入的次數決定睡眠：少於 4 次不睡，4 至 9 次睡 1 毫秒，10 至 99 次睡 5 毫秒，100 至 199 次睡 10 毫秒，200 次以上睡 100 毫秒。'
+            evidence: code
+            refs: [mg80-hs-slee]
+          - text: '`writeConflictRetry` 在迴圈內把該操作的 `writeConflicts` 加一後重試，函式說明寫明重試次數沒有上限；另有選用參數 `retryLimit`，超過時會 `fassert(7677401, !getTestCommandsEnabled())`（測試指令開啟時失敗）。這是 `writeConflictRetry` 這一層的計數；update stage 有沒有經過它沒有讀。'
+            evidence: code
+            refs: [mg80-hs-wcri, mg80-hs-nolm]
+          - text: 4 條連線各對同一份文件 `updateOne` 500 次、不用 transaction 時，用戶端 4 條都成功、沒有錯誤，`writeConflicts` 與 `update conflicts` 都增加且增加量相等，衝突在伺服器內部重試掉；另一個 transaction 改了同一份文件還沒提交時，不用 transaction 的一般更新沒有收到錯誤，等了超過 100 毫秒後成功。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h1-same-doc-retried-internally, exp-mongodb-hotspot#h1-open-transaction-blocks-writers]
+      - part: lock manager 與 ticket
+        text: PlanExecutor 的 yield 有一條路徑用 `saveLockStateAndUnlock` 放掉 global 鎖，結束時用 `restoreLockState` 重新 `lockGlobal`；同一個檔另有 `performYieldWithAcquisitions`，update 的 yield 走哪一條沒有讀。
+        signals: [tickets]
+        evidence: code
+        refs: [mg80-hs-sls, mg80-hs-rls, mg80-hs-lkg, mg80-hs-rlt, mg80-hs-acqt, mg80-hs-qsec, mgx054-hs-qren]
+        also:
+          - text: global 資源解鎖時 `_unlockImpl` 呼叫 `_releaseTicket` 釋放 ticket。
+            evidence: code
+            refs: [mg80-hs-rlt]
+          - text: '`Locker::_acquireTicket` 負責取得 ticket。'
+            evidence: code
+            refs: [mg80-hs-acqt]
+          - text: '`generateSection`（限 `ShardServer` 角色）對 `execution` 子物件呼叫 `ticketHolderManager->appendStats`；exporter 把前綴 `serverStatus.queues.execution` 縮成 `ss_wt_concurrentTransactions`。'
+            evidence: code
+            refs: [mg80-hs-qsec, mgx054-hs-qren]
+      - part: CurOp 計數與 serverStatus
+        text: 把操作累積的 `writeConflicts` 加進行程層的計數器 `operation.writeConflicts`（`shardStats.record(opCtx)` 的路徑上）。
+        counters: [metrics.operation.writeConflicts]
+        metrics: [mongodb_ss_metrics_operation_writeConflicts]
+        evidence: code
+        refs: [mg80-hs-incc, mg80-hs-opwc, mg80-hs-shrc]
+        also:
+          - text: 單節點 replica set 上 `serverStatus` 有 `metrics.operation.writeConflicts`（初值 0），`mongodb_exporter` 0.54.0 加 `--collector.diagnosticdata` 時輸出成 `mongodb_ss_metrics_operation_writeConflicts`；4 條連線同時更新同一份文件時它與 `update conflicts` 都增加且增加量相等（只有 4 條連線、單一 replica set member）。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h0-conflict-fields-exist, exp-mongodb-hotspot#h1-same-doc-retried-internally, exp-mongodb-hotspot#h2-exporter-metric-names]
+    variants:
+      - name: 多文件交易
+        text: '`writeConflictRetry` 在 `inAWriteUnitOfWork()` 成立（或使用者連線開了 failpoint `skipWriteConflictRetries`）時不進重試迴圈，直接呼叫 f；捕到 `WriteConflict` 時把該操作的 `writeConflicts` 加一後把例外往外丟。'
+        evidence: code
+        refs: [mg80-hs-wuow, mg80-hs-wcr1]
+        also:
+          - text: 更新包在 transaction 裡時，部分更新失敗，用戶端收到 `WriteConflict`（帶 `TransientTransactionError`）。4 條連線同時各對同一份文件 `updateOne`、每次包在自己的 transaction 裡且出錯不重試時，部分更新失敗回 `WriteConflict` 並帶 `TransientTransactionError` 標籤，4 條連線的 `WriteConflict` 錯誤總數等於 `writeConflicts` 的增加量；一個 transaction 改了文件還沒提交時，另一個 transaction 改同一份文件回 error 112 `WriteConflict`（失敗的比例隨執行變動，用戶端重做整個 transaction 沒有試）。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h1-same-doc-in-transaction, exp-mongodb-hotspot#h1-open-transaction-blocks-writers]
+    spreads:
+      - via: WiredTiger 的 update chain 衝突檢查
+        to: 同一份文件的其他寫入者
+        text: 同一份文件的並行寫入，被 WiredTiger 判定衝突的在不用 transaction 時由伺服器內部重試；4 條連線各更新同一份文件 500 次、不用 transaction 時，用戶端沒有看到錯誤。
+        evidence: code
+        refs: [mg80-hs-updv, mg80-hs-ustg, mg80-hs-hpsy]
+        also:
+          - text: 4 條連線各對同一份文件 `updateOne` 500 次、不用 transaction 時，用戶端 4 條都成功、沒有錯誤，衝突在伺服器內部重試掉（只有 4 條連線、單一 replica set member）。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h1-same-doc-retried-internally]
+      - via: WiredTiger 的 update chain 衝突檢查
+        to: 更新其他文件的操作
+        text: '`__txn_modify_block` 檢查的是傳入的那一條 update chain；4 條連線各更新自己的文件時沒有被判衝突。'
+        evidence: code
+        refs: [mg80-hs-mblk, mg80-hs-updv]
+        also:
+          - text: 4 條連線同時各更新自己的文件 500 次，不用 transaction 與用 transaction 兩輪，`writeConflicts` 與 `update conflicts` 都沒有增加、用戶端沒有錯誤（文件都在同一個 collection）。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h1-own-doc-no-conflict]
+      - via: 還沒提交的 transaction
+        to: 改同一份文件的一般更新
+        text: 一個 transaction 改了文件還沒提交時，不用 transaction 的一般更新沒有收到錯誤，等了超過 100 毫秒後成功，期間 `writeConflicts` 增加不只 1。等多久取決於持有者何時提交（這裡不到 1 秒），沒有量；等待的原因沒有拆開。
+        evidence: tested
+        refs: [exp-mongodb-hotspot]
+        tested_by: [exp-mongodb-hotspot#h1-open-transaction-blocks-writers]
+      - via: 重試的退避睡眠
+        to: 呼叫 `logAndBackoffImpl` 的執行緒
+        text: '`logAndBackoffImpl` 依傳入的次數決定睡眠：少於 4 次不睡，200 次以上睡 100 毫秒。`logWriteConflictAndBackoff` 怎麼接到它沒有讀。'
+        evidence: code
+        refs: [mg80-hs-slee]
+      - via: 交易的衝突
+        to: 多文件交易
+        text: 交易裡的 `WriteConflict` 被歸為 `isTransientTransactionError`，會帶 `TransientTransactionError` 標籤回給 client。
+        evidence: code
+        refs: [mg80-hs-tte]
+        also:
+          - text: 實驗中每個 `WriteConflict` 都帶 `TransientTransactionError` 標籤；用戶端重做整個 transaction 沒有試。
+            evidence: tested
+            refs: [exp-mongodb-hotspot]
+            tested_by: [exp-mongodb-hotspot#h1-same-doc-in-transaction]
+      - via: lock manager 與 ticket
+        to: 其他寫入者
+        text: 推論：每次重試都放掉 ticket 再重新排隊，衝突多時 write ticket 的排隊可能變多；是否擠到不相干的寫入沒有依據。
+        evidence: inferred
+        missing: 沒有看到重試期間 ticket 被佔用多久或排隊長度的量測；實驗沒有讀 write ticket 的欄位。
+        refs: [mg80-hs-sls, mg80-hs-rls, mg80-hs-rlt]
+    order_note: 步驟 1 到 2 依 rollback 往上轉成例外的方向排，參考沒有直接顯示 `__wt_txn_rollback_required` 回 `WT_ROLLBACK`；步驟 2 到 3 依 `WriteConflict` 例外往上傳的方向排，步驟 3 到 4 依 yield 時放掉並重取鎖的呼叫關係排；參考沒有直接顯示 `NEED_YIELD` 之後接到 `saveLockStateAndUnlock`；步驟 4 到 5 的先後只是說明的順序，參考沒有顯示兩者的呼叫或時間關係。
+  - id: increasing-key-inserts
+    case: 遞增的 key 讓插入集中在 B-tree 同一端
+    definition: 新插入的 key 一直比既有的大（例如遞增的 `_id`、時間戳記）。
+    signals: []
+    visible: 名稱上相關的統計有 `wiredTiger.cursor` 的 `cursor operation restarted`、`wiredTiger.cache` 的 `in-memory page splits` 與 `in-memory page passed criteria to be split`；它們和這條路徑的對應、exporter 輸出的名稱都沒有確認。
+    not_visible: 連線統計（`__stats_connection_desc`）裡的這三個名稱各是一個數字；它們在 `serverStatus` 的路徑、有沒有分 collection 的版本都沒有確認。沒有找到只算這條路徑的計數（只查了連線統計項目的名稱）：在 `stat.c` 的 `__stats_connection_desc` 裡，`append`、`right`、`spin`、`contention` 沒有命中；名稱含 `split`、`yield`、`restart` 的統計有，但只看名稱，看不出哪一個算的是 page 鎖的等待。
+    refs: [mg80-hs-csrs, mg80-hs-spct, mg80-hs-spcr]
+    steps:
+      - part: 索引與 record store 的寫入層
+        text: '`_id` 索引與文件（record store）的插入，最後都經 `wiredTigerCursorInsert` 對 WiredTiger table 做 `cursor->insert`。'
+        evidence: code
+        refs: [mg80-hs-idin, mg80-hs-rsin, mg80-hs-cins, mg80-hs-nxid]
+        also:
+          - text: record store 用計數器 `_nextIdNum` 遞增發出 RecordId。
+            evidence: code
+            refs: [mg80-hs-nxid]
+          - text: 推論：遞增的 key 插入會落在 B-tree 最大端那一頁，這是依 B-tree 排序推得；WiredTiger 的註解提到常見的情況是多個執行緒往樹的尾端 append。
+            evidence: inferred
+            missing: 沒有讀 `__wt_row_search`，沒有一行直接寫遞增 key 的插入落在最後一頁。
+            refs: [mg80-hs-apnd]
+      - part: WiredTiger btree 的 insert 串列與 page 鎖
+        text: row-store 的新 key 經 `__wt_insert_serial` 放進 leaf page 的 insert 串列；新節點在某一層的 `next` 是 NULL 時 `simple` 變 false；非 simple 時，不是 exclusive 的話取該 page 的 `WT_PAGE_LOCK`（spinlock）再連接。
+        evidence: code
+        refs: [mg80-hs-isrl, mg80-hs-smpl, mg80-hs-pglk, mg80-hs-pgdf, mg80-hs-colv, mg80-hs-kfq, mg80-hs-kfu]
+        also:
+          - text: MongoDB 建 table 時 record store 在 `KeyFormat::String` 時用 `key_format=u`、其他用 `q`，索引用 `key_format=u`；WiredTiger 只在 key_format 是 `r` 時建 column-store，其餘建 row-store。
+            evidence: code
+            refs: [mg80-hs-kfq, mg80-hs-kfu, mg80-hs-colv]
+          - text: 推論：接在串列尾端的插入在每一層的 `next` 都是 NULL，所以都走非 simple 的分支。
+            evidence: inferred
+            missing: 沒有一行直接寫 append 一定走非 simple 分支。
+            refs: [mg80-hs-smpl]
+      - part: WiredTiger cursor 重試
+        text: '`__wt_btcur_insert` 在 row 分支遇到 `WT_RESTART` 時走 `__cursor_restart`，後者把 `cursor_restart` 加一後重做這次插入。'
+        evidence: code
+        refs: [mg80-hs-bcin, mg80-hs-bcrs, mg80-hs-crst, mg80-hs-wtrs, mg80-hs-csrs]
+        also:
+          - text: '`__insert_serial_func` 在第 0 層的連接沒有成功（位置已變或 compare-and-swap 失敗）時回 `WT_RESTART`，較高層沒有成功時回 0。'
+            evidence: code
+            refs: [mg80-hs-wtrs]
+          - text: '`stat.c` 的連線統計項目裡有名稱 `cursor: cursor operation restarted`；它與 `cursor_restart` 的對應沒有讀。'
+            evidence: code
+            refs: [mg80-hs-csrs]
+      - part: WiredTiger in-memory page split 與 eviction
+        text: '`__wt_leaf_page_can_split` 判斷 leaf page 能不能在記憶體裡拆，對象是大而髒的 leaf page 與它最後一條 insert 串列；註解提到常見的情況是多個執行緒往樹的尾端 append。`__split_insert` 把 page 最後的 insert 串列項目拆到另一個 page。'
+        evidence: code
+        refs: [mg80-hs-apnd, mg80-hs-splp, mg80-hs-spst, mg80-hs-splb, mg80-hs-spct, mg80-hs-spcr]
+        also:
+          - text: '`stat.c` 的連線統計項目裡有名稱 `cache: in-memory page splits` 與 `cache: in-memory page passed criteria to be split`；它們與 `cache_inmem_split`、`cache_inmem_splittable` 的對應沒有讀。'
+            evidence: code
+            refs: [mg80-hs-spct, mg80-hs-spcr]
+    spreads:
+      - via: page spinlock
+        to: 同一個最大端 leaf page 上的其他插入
+        text: 推論：遞增 key 的並行插入都落在同一個最大端 leaf page，要取同一把 page spinlock，連接失敗的 restart。
+        evidence: inferred
+        missing: 沒有看到直接寫「所有並行插入都落在最後一頁」的程式。
+        refs: [mg80-hs-pgdf, mg80-hs-smpl, mg80-hs-bcrs]
+      - via: page spinlock
+        to: 其他 key 範圍的 page
+        text: '`WT_PAGE_LOCK` 取的是單一 page 的 `modify->page_lock`，不同 page 不共用這把鎖。'
+        evidence: code
+        refs: [mg80-hs-pgdf]
+    order_note: 步驟 3 接在步驟 2 後面，是依 `WT_RESTART` 往上回傳的流向排；步驟 4 的 split 是 append 路徑之後的處理，參考沒有直接顯示它在哪一次插入後觸發。
+
+counters:
+  wiredTiger.transaction.update conflicts: {ref: mg80-hs-wtuc, note: 欄位與顯示名稱的對應沒有讀；依據是實驗}
+  metrics.operation.writeConflicts: {ref: mg80-hs-opwc, member: writeConflicts}
+
+not_covered_queries:
+  - id: sharded-shard-key
+    title: sharded cluster 的 shard key 讓寫入集中在一個 shard
+    text: 沒有涵蓋 sharded cluster（這次實驗只有一個單節點 replica set），也沒有任何 sharded 實驗。balancer 依每個 shard 的資料量挑要搬的 chunk（算每個 shard 的理想資料量，來源與目的的差距小於 3 倍 `maxChunkSizeBytes` 就不搬）；在 `balancer_policy.cpp`、`balancer_chunk_selection_policy.cpp`、`balancer.cpp`、`cluster_statistics_impl.cpp`、`balance_stats.cpp` 搜尋 `opcounter`、`writeRate`、`write rate`、`hotspot`、`hot spot`、`writeLoad`、`insertCount`、`ops/s`、`throughput`，沒有找到以寫入速率判斷的程式，也沒有找到 hot shard 專屬的計數（沒有逐一搜尋 `shardingStatistics`）。
+    evidence: code
+    refs: [mg80-hs-idsz, mg80-hs-gapz]
+  - id: read-concentration
+    title: 讀取集中在少數文件
+    text: WiredTiger 的頁層級有相關的統計：取頁時頁是 `WT_REF_LOCKED`、而且不是別的執行緒正在讀入時，會 stall 並計 `page_locked_blocked`（原始碼註解寫 Waiting on eviction），eviction 遇到有 hazard pointer 的頁計 `cache_eviction_blocked_hazard`。mongod 的鎖資源類型（`ResourceType`）沒有文件層級。
+    evidence: code
+    refs: [mg80-hs-rtyp, mg80-hs-plbl, mg80-hs-evhz]
 
 blind_spots:
   - id: slow-query-plan

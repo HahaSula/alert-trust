@@ -518,6 +518,13 @@ groups:
         annotations:
           summary: "有新的慢查詢（超過 long_query_time，不管 slow log 有沒有開都會計數）"
           runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#slow-queries
+      - alert: MariaDBStatementTimeouts
+        expr: increase(mysql_global_status_max_statement_time_exceeded{job="mariadb"}[5m]) > 0
+        for: 2m
+        labels: { severity: info, component: mariadb, tier: "3" }
+        annotations:
+          summary: "有語句超過 max_statement_time 被中斷（用戶端收到 ERROR 1969）"
+          runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#statement-timeouts
 
   # 效能與故障情境（lab/targets/mysql/perf）。門檻是例子；比較基準用 offset 1h，請改成符合流量週期的區間。
   - name: mariadb-performance
@@ -567,7 +574,7 @@ groups:
         for: 10m
         labels: { severity: info, component: mariadb, tier: "3" }
         annotations:
-          summary: "語句錯誤每秒超過 1 次（lock wait timeout、table is full、語法錯都算）；要 --collect.perf_schema.eventsstatementssum 與 performance_schema=ON；細節看 events_statements_errors_total 的 digest"
+          summary: "語句錯誤每秒超過 1 次（lock wait timeout、max_statement_time 逾時、table is full 都算；語法錯不算）；要 --collect.perf_schema.eventsstatementssum 與 performance_schema=ON；細節看 events_statements_errors_total 的 digest"
           runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#statement-errors
           absence_covered_by: "MariaDBCollectorFailed, MariaDBCollectorsMissing"
       - alert: MariaDBBufferPoolDiskReads

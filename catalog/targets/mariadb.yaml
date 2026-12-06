@@ -155,6 +155,19 @@ silent_failures:
     evidence: code
     source: mysqld-exporter-src
     refs: [ver-mdb118-last-event-time, ver-ex-parse-datetime]
+  - text: 在 replica 把 `slave_exec_mode` 設成 `IDEMPOTENT` 之後，row 事件遇到 `idempotent_error_code` 清單內的錯誤碼（含 `HA_ERR_FOUND_DUPP_KEY`、`HA_ERR_KEY_NOT_FOUND`、`HA_ERR_RECORD_CHANGED`）不再停下 SQL thread：錯誤被清掉、`error` 設成 0，只有 `log_warnings` 大於 0 才留下 warning；寫入列時採 REPLACE 語意（新列取代舊列）。變數說明寫 `STRICT`（預設）遇到任何非預期差異就停下，`IDEMPOTENT` 下複寫不會因為冪等的操作停下。primary 與 replica 的資料已經不一致時，錯誤被吞掉、不再停下。只涵蓋清單內的錯誤碼，清單外的錯誤不會被清掉。`Last_SQL_Errno` 不會被設是推論，沒有逐段讀它的寫入。所以訊號 `replication-running`（`Slave_SQL_Running`）與 `replication-error`（`Last_SQL_Errno`）看不到這類被吞掉的衝突（推論，理由同上）。
+    evidence: code
+    source: mariadb-server-src
+    refs: [mdb114-tune-are-strict-default, mdb114-tune-case-ha-err, mdb114-tune-bool-idempotent-error, mdb114-tune-if-slave-exec]
+  - text: 在 replica 的啟動設定給 `slave_skip_errors` 一份錯誤碼清單之後，套用時遇到清單內錯誤碼的事件不再回報錯誤：`ignored_error_code` 在錯誤碼的位元有設時回 1 並累加 `slave_skipped_errors`；row 事件的套用迴圈（`do` 迴圈）裡，`ignored_error` 成立時清掉錯誤、`error` 設成 0，然後 `if (idempotent_error == 0) break;`，也就是跳出這個 event 的列處理迴圈，這個 event 後面的列不再在這個迴圈裡處理；只有 `idempotent_error` 成立時才繼續處理下一列。變數說明是事件回傳清單內的錯誤碼時 slave thread 繼續複寫；它是唯讀的全域變數，要寫在設定檔並重啟，預設 0（沒有清單）。啟動時 `init_slave_skip_errors` 把清單解析成 `slave_error_mask`；`all` 會設全部位元，但永遠排除 `ER_CONNECTION_KILLED`，等於略過幾乎所有錯誤。這個 event 後面的列沒有套用，所以之後 primary 與 replica 的資料可能不一致（推論）。所以訊號 `replication-running`、`replication-error` 看不到清單內的錯誤（推論，理由同上）；`Slave_skipped_errors` 會累加，卡片沒有對應的訊號。
+    evidence: code
+    source: mariadb-server-src
+    refs: [mdb114-tune-replication-when-query, mdb114-tune-bitmap-set-all, mdb114-tune-statistic-increment-slave, mdb114-tune-bool-ignored-error]
+    also:
+      - text: 11.4.13 的 SHOW GLOBAL STATUS 有 `Slave_skipped_errors`；mysqld_exporter v0.21.0 預設輸出 `mysql_global_status_slave_skipped_errors`。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b0-status-presence, exp-mariadb-badsql#b7-exporter-default-metrics]
 
 # 五段框架 2：正確使用。只寫原始碼推理（code）、本機小實驗（tested）或標明的官方文件（doc）。
 usage:
@@ -233,9 +246,27 @@ usage:
     kind: monitoring
     text: >-
       max_connections 之外只有一條給 CONNECTION ADMIN 的連線；exporter 要兩條，給了也只有一條進得去（讀碼）
-    related: [connections-exhausted]
+    bounds: [connections-exhausted]
+    limit: 限縮的是結果（exporter 自己連不進去）：`max_connections` 之外留一條給 `CONNECTION ADMIN` 的連線；exporter 需要兩條，只有一條進得去。
     evidence: code
     refs: [my-q-mdb-ignore-maxconn, my-q-mdb-conn-check]
+    after:
+      - kind: trips
+        signal: connections
+        counters: [Connection_errors_max_connections, Aborted_connects]
+        metrics: [mysql_global_status_connection_errors_total]
+        text: 一般名額與額外名額（`CONNECTION ADMIN` 的那一條）都用掉之後，再來的連線被拒：`CONNECTION ADMIN` 帳號的第二條（用戶端收到 ERROR 2002）與 exporter 的連線，`Connection_errors_max_connections` 與 `Aborted_connects` 各 +1。`connections` 的規則 `MariaDBConnectionsRefused` 看 `connection_errors_total{error="max_connections"}` 的增加量。當下 exporter 連不進去，`mysql_up` 是 0、/metrics 沒有任何 `mysql_global_status_` 行；這個計數要等連線降下來之後才讀得到（還原後讀到 2）。
+        evidence: tested
+        refs: [exp-mariadb-trips]
+        tested_by: [exp-mariadb-trips#p5-fill-and-admin-slot, exp-mariadb-trips#p5-exporter-refused-when-full]
+      - kind: trips
+        signal: aborted-connects
+        counters: [Aborted_connects, Connection_errors_max_connections]
+        metrics: [mysql_global_status_aborted_connects]
+        text: 只有一般名額滿、額外名額還空著時，被拒的一般帳號收到 ERROR 1040，`Aborted_connects` +1、`Connection_errors_max_connections` +0，所以只看 `connection_errors_total{error="max_connections"}` 的規則看不到這一種拒絕。`aborted-connects` 的規則 `MariaDBAbortedConnects` 看 `aborted_connects` 的速率，門檻是每秒超過 1 次、持續 10 分鐘。兩個計數為什麼不同，原因沒有查。
+        evidence: tested
+        refs: [exp-mariadb-trips]
+        tested_by: [exp-mariadb-trips#p5-fill-and-admin-slot]
   - id: extra-port
     kind: monitoring
     text: 要打滿時還看得到連線數，讓 query-exporter 走 extra_port；extra_port 有自己的 extra_max_connections（預設 1）， 至少設 2
@@ -262,6 +293,13 @@ usage:
     side: db
     evidence: tested
     refs: [my-asp-exp, my-asp-mdb-purge-needs-slave, ver-mdb114-purge-needed]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_slave_connections_needed_for_purge]
+        text: 有同名的 metric `mysql_global_variables_slave_connections_needed_for_purge`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下是 1）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
   - id: long-query-time
     kind: monitoring
     text: >-
@@ -283,6 +321,13 @@ usage:
     side: ops
     evidence: tested
     refs: [exp-mysql-perf, my-perf-mdb-lock-wait-timeout]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_lock_wait_timeout]
+        text: 有同名的 metric `mysql_global_variables_lock_wait_timeout`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下是 86400）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
   - id: metadata-lock-info
     mechanism: metadata-lock
     text: >-
@@ -332,6 +377,13 @@ usage:
     side: db
     evidence: code
     refs: [mdb114-log-file-size-default]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_innodb_log_file_size]
+        text: 有同名的 metric `mysql_global_variables_innodb_log_file_size`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 100663296，metric 寫成 1.00663296e+08）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
   - id: flush-method-default-changed
     text: >-
       `innodb_flush_method` 的預設在 10.5 是 fsync，10.6 起（非 Windows）是 O_DIRECT：跨過 10.6 升級時資料檔不再經過 page cache，
@@ -360,6 +412,536 @@ usage:
     side: db
     evidence: code
     refs: [mdb114-temp-pool-default, mdb114-temp-pool-slot, mdb114-temp-pool-unique]
+  - id: idle-transaction-timeout
+    mechanism: row-lock
+    side: db
+    text: 設定 `idle_write_transaction_timeout`、`idle_readonly_transaction_timeout` 或 `idle_transaction_timeout`，讓閒置在交易中、不 commit 的連線被伺服器關掉。
+    why: 三個變數都存在，預設 0。連線處在多語句交易裡時，`get_net_wait_timeout()` 先看寫入、唯讀各自的變數（大於 0 才採用），再看 `idle_transaction_timeout`，都是 0 才退回 `wait_timeout`。`do_command` 用這個值當等下一個指令的讀取逾時，讀取失敗且 `net->error` 不是 3 就關連線；thread pool 的路徑用同一個值當 io timeout，`handle_wait_timeout` 把錯誤設成 `ER_NET_READ_INTERRUPTED`（它在逾時時被呼叫的地方沒有讀）。連線關閉時的清理 `THD::cleanup`（誰在什麼時候呼叫它沒有讀）：明確的 XA 交易走 `trans_xa_detach`，其餘呼叫 `trans_rollback`，並放掉交易持有的 metadata lock；交易 rollback 之後 read view 與 row lock 不在了，這一步沒有讀 InnoDB，是由 rollback 推得。
+    bounds: [row-lock-held-by-open-transaction]
+    limit: 交易閒置（交易中、等下一個語句）的時間上限，等於該變數的秒數；超過後連線被關、非 XA 交易 rollback（明確的 XA 交易改為 detach）。
+    related: [purge-blocked-by-read-view]
+    then: 連線被關、非 XA 交易 rollback（明確的 XA 交易改為 detach）。thread pool 路徑原始碼顯示把錯誤設成 `ER_NET_READ_INTERRUPTED`，那條路徑沒有實驗。
+    cost: 只對多語句交易中的閒置生效；不在交易中的閒置連線仍由 `wait_timeout` 管。到期的處置是關連線並 rollback 交易（明確的 XA 交易除外）。不管交易在閒置之前已經跑多久。
+    evidence: code
+    refs: [mdb114-tune-idle-transaction-timeout, mdb114-tune-if-in-active, mdb114-tune-my-net-set, mdb114-tune-if-net-error, mdb114-tune-set-io-timeout, mdb114-tune-my-error-er, mdb114-tune-trans-rollback-this]
+    also:
+      - text: 實驗（`idle_transaction_timeout`=3、一般的 one-thread-per-connection 路徑）：用戶端下一句回 ERROR 2006 Server has gone away，交易被 rollback（閒置交易的更新沒有留下），`Aborted_clients` 由 0 變 1。實驗：閒置交易被關掉、rollback 後，等同一列的另一條連線等了 2 秒左右就拿到鎖。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b8-idle-transaction-timeout]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_idle_write_transaction_timeout, mysql_global_variables_idle_readonly_transaction_timeout, mysql_global_variables_idle_transaction_timeout]
+        text: 三個變數各有同名的 metric（`mysql_global_variables_idle_write_transaction_timeout` 等），值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下都是 0）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+      - kind: trips
+        none: true
+        counters: [Aborted_clients]
+        metrics: [mysql_global_status_aborted_clients]
+        text: 閒置交易被關掉時，用戶端下一句回 ERROR 2006，`Aborted_clients` 由 0 變 1。`aborted-connects` 的 metric 清單列了 `mysql_global_status_aborted_clients`，但那個訊號問的是連線建立失敗，規則用的是 `aborted_connects` 的速率，沒有用它，所以沒有訊號在看。語句錯誤計數不動（`idle_transaction_timeout`=2 的實驗：`mysql_perf_schema_events_statements_sum_errors` 淨 +0，`Aborted_clients` +1）。
+        evidence: tested
+        refs: [exp-mariadb-badsql, exp-mariadb-timeouts, exp-mariadb-settings, exp-mariadb-trips]
+        tested_by: [exp-mariadb-badsql#b8-idle-transaction-timeout, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported, exp-mariadb-trips#p6-idle-transaction-timeout-not-counted]
+      - kind: effect
+        signal: undo-history
+        text: 預期（推論，沒有實驗）：交易被 rollback 之後，原本被它擋住的 purge 可以前進，`Innodb_history_list_length` 不再因這種交易增長；read view 擋 purge 的前提取自既有機制，這裡原始碼只顯示交易被 rollback。
+        evidence: inferred
+        missing: 沒有實驗；read view 擋 purge 的前提取自既有機制，原始碼只顯示交易被 rollback
+      - kind: effect
+        signal: lock-waits
+        text: 實驗：閒置交易被關掉、rollback 後，等同一列的另一條連線等了 2 秒左右就拿到鎖。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b8-idle-transaction-timeout]
+  - id: innodb-lock-wait-timeout
+    mechanism: row-lock
+    side: db
+    text: 調整 `innodb_lock_wait_timeout`（可只對會被擋的 session 設），讓被持鎖交易擋住的語句限時放棄。
+    why: 變數的說明是 InnoDB 交易等鎖多久之後被 rollback，預設 50，範圍 0 到 100000000，100000000 是無限；它是 `THDVAR`（session 變數）。等鎖時以開始等待的時間加上這個秒數當期限，大於等於 100000000 就不設期限；逾時把 `trx->error_state` 設成 `DB_LOCK_WAIT_TIMEOUT`。InnoDB 把它轉成 `HA_ERR_LOCK_WAIT_TIMEOUT`；`innodb_rollback_on_timeout` 被當參數傳給 `innodb_transaction_abort`，註解寫 let MySQL just roll back the latest SQL statement；該變數預設 FALSE 且唯讀，函式本體沒讀，所以開啟時的行為沒有讀。掃描取鎖得到 `DB_LOCK_WAIT` 時會走到 `lock_wait_or_error`（`row0sel.cc`），排隊與逾時的期限在 `lock0lock.cc`；兩處之間沒有一行接起來，所以「這個變數決定 `scan-waits-on-rows-outside-range` 卡多久」是由這兩段推得。等 row lock 的 thread 會呼叫 `thd_wait_begin(…THD_WAIT_ROW_LOCK)`；thread pool 自己的訊息說最可能的成因是客戶端長時間鎖住資源。把單次等鎖限時，是縮短每個被卡住的 worker 被占用的上限，這一步是推論，原始碼沒有直接寫逾時會讓 pool 恢復。
+    bounds: [row-lock-held-by-open-transaction, scan-waits-on-rows-outside-range]
+    limit: 單次 row lock 等待的上限，等於 `innodb_lock_wait_timeout` 秒；100000000 是無限。
+    related: [thread-pool-threads-exhausted]
+    then: 被擋的語句逾時後收到 `HA_ERR_LOCK_WAIT_TIMEOUT`。`innodb_rollback_on_timeout` 開啟時的行為沒有試。
+    cost: 預設（`innodb_rollback_on_timeout` 關閉）逾時只 rollback 語句，所以持鎖的交易若繼續不 commit，下一個等待者還是要排到下一個逾時（推論）。
+    evidence: code
+    refs: [mdb114-tune-static-mysql-thdvar, mdb114-tune-const-bool-no, mdb114-tune-trx-error-state, mdb114-tune-innodb-transaction-abort, mdb114-tune-static-mysql-sysvar, mdb114-tune-goto-lock-wait, mdb114-tune-likely-cause-of]
+    also:
+      - text: 實驗（`innodb_lock_wait_timeout`=1，`innodb_rollback_on_timeout` 預設 0）：用戶端看到 ERROR 1205 Lock wait timeout exceeded，只有那一句被 rollback，交易還開著，交易裡先 INSERT 的列在 COMMIT 後仍在。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b8-lock-wait-timeout-statement-only]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_innodb_lock_wait_timeout, mysql_global_variables_innodb_rollback_on_timeout]
+        text: 有同名的 metric，值與 `SHOW GLOBAL VARIABLES` 相同（`innodb_lock_wait_timeout` 實驗當下 50；`innodb_rollback_on_timeout` 的 OFF 輸出成 0）。`innodb_lock_wait_timeout` 做 `SET GLOBAL` 之後下一次讀就是新值（50→7，還原後回到 50）；它的 metric 只反映 global 值，session 層級改的值看不到（session 值 33，metric 仍是 50）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported, exp-mariadb-settings#s2-metric-follows-set-global, exp-mariadb-settings#s3-metric-is-global-only]
+      - kind: trips
+        signal: statement-errors
+        metrics: [mysql_perf_schema_events_statements_sum_errors]
+        text: 逾時時被擋的語句回 ERROR 1205 Lock wait timeout exceeded，只有那一句被 rollback；`mysql_perf_schema_events_statements_sum_errors` 與 `Innodb_row_lock_waits` 都淨 +2（逾時 2 次）。statement-errors 要開 performance_schema 並加 `--collect.perf_schema.eventsstatementssum`；不分錯誤碼；規則的門檻是每秒超過 1 次、持續 10 分鐘。
+        evidence: tested
+        refs: [exp-mariadb-badsql, exp-mariadb-trips]
+        tested_by: [exp-mariadb-badsql#b8-lock-wait-timeout-statement-only, exp-mariadb-trips#p2-lock-wait-timeout-counted, exp-mariadb-trips#p0-setup]
+      - kind: effect
+        signal: lock-waits
+        text: 單次等待有上限：逾時一到該語句就結束等待（`lock0lock.cc` 的等待期限）。
+        evidence: code
+        refs: [mdb114-tune-static-mysql-thdvar, mdb114-tune-const-bool-no, mdb114-tune-trx-error-state, mdb114-tune-innodb-transaction-abort, mdb114-tune-static-mysql-sysvar, mdb114-tune-goto-lock-wait, mdb114-tune-likely-cause-of]
+  - id: deadlock-counter-upgrade
+    mechanism: row-lock
+    side: ops
+    text: 比較 deadlock 率時，讓被比的節點都用 `lock_sys.deadlocks` 遞增寫在 `Deadlock::report` 的版本；用 `find_cycle` 內遞增的版本的節點先升級。
+    why: 10.6.18 的 `lock_sys.deadlocks++` 在 `find_cycle` 找到環的位置；10.6.19 的遞增在 6831 行，緊接在 `find_cycle` 呼叫（6827 行）之後。10.11.8 與 11.4.2 的遞增行位置與 10.6.18 相同（299 行），10.11.9 與 11.4.3 與 10.6.19 相同（6831 行）；這是用遞增行的位置判斷，沒有逐版讀函式。11.4.13 的遞增在 `Deadlock::report` 內。
+    prevents: [deadlock-counter-in-find-cycle]
+    then: 升級後遞增位置在重新確認環之後；升級前同一個事件是否多算沒有在實驗重現。
+    evidence: code
+    refs: [mdb114-bq-lock-sys]
+    also:
+      - text: 遞增位置依版本不同：10.6.18、10.11.8、11.4.2 在 299 行（`find_cycle` 一帶），10.6.19、10.11.9、11.4.3 在 6831 行；11.4.13 已是後者，這個做法對 11.4.13 本身不需要做。
+        evidence: code
+        refs: [mdb10618-tune-lock-sys-deadlocks, mdb10619-tune-lock-sys-deadlocks, mdb10118-tune-lock-sys-deadlocks, mdb10119-tune-lock-sys-deadlocks, mdb1142-tune-lock-sys-deadlocks, mdb1143-tune-lock-sys-deadlocks]
+    after:
+      - kind: effect
+        signal: deadlocks
+        text: '`Innodb_deadlocks` 的遞增位置在重新確認環之後（從遞增位置推）。'
+        evidence: inferred
+        missing: 沒有逐版讀函式，只比遞增行的位置；升級前同一個事件是否多算沒有在實驗重現
+  - id: innodb-max-purge-lag
+    mechanism: purge
+    side: db
+    text: 同時設 `innodb_max_purge_lag`（purge 佇列長度的目標）與 `innodb_max_purge_lag_delay`（拖慢的上限），讓 history list 超過目標時寫入語句被拖慢。
+    why: 兩個變數的說明：前者是 purge 佇列期望的最大長度（0 = 不限），後者是使用者 thread 的最大延遲（微秒）。`trx_purge` 在 purge 有工作（`n_pages` 不為 0）時才取 `srv_max_purge_lag`；`delay` 大於等於 `history_size` 或 `max_delay` 為 0 就不拖慢，否則 `delay` 取 `min(max_delay, 10000 * history_size / delay - 5000)`，寫到 `srv_dml_needed_delay`。INSERT 與 UPDATE／DELETE 的入口（`row_insert_for_mysql`、`row_update_for_mysql`）都呼叫 `row_mysql_delay_if_needed`，內容是 sleep 這個微秒數。每個 INSERT／UPDATE／DELETE 被拖慢的時間上限是 `innodb_max_purge_lag_delay` 微秒，為 0 時程式不拖慢（`max_delay` 為 0 走 `no_throttle`）；這只限制每個語句的延遲，不限制 history list 的長度。
+    reduces: [purge-outpaced-by-writes]
+    then: history list 超過目標後，寫入語句每一筆多等最多 `innodb_max_purge_lag_delay` 微秒。
+    cost: '只拖慢寫入，不處理成因。本批 purge 沒有處理任何頁（`n_pages` 為 0）時完全不拖慢（`delay= n_pages ? srv_max_purge_lag : 0`）；read view 擋住 purge 時 `n_pages` 是否為 0 沒有讀，所以這個做法不列為對 `purge-blocked-by-read-view` 的限縮。history 超過目標的期間，每個寫入語句都付這個延遲；沒有超過目標時不拖慢。'
+    evidence: code
+    refs: [mdb114-tune-desired-maximum-length, mdb114-tune-ulint-delay-pages, mdb114-tune-row-mysql-delay, mdb114-tune-row-mysql-row, mdb114-tune-std-this-thread]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_innodb_max_purge_lag, mysql_global_variables_innodb_max_purge_lag_delay]
+        text: 兩個變數各有同名的 metric，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下都是 0）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+      - kind: effect
+        signal: undo-history
+        text: 預期（沒有實驗）：寫入被拖慢後，`Innodb_history_list_length` 增長的速度被壓低；是否真的降下來，取決於 purge 能否前進。
+        evidence: inferred
+        missing: 沒有實驗；是否降下來取決於 purge 能否前進，這一段沒有讀
+  - id: wait-timeout-idle-connection
+    mechanism: metadata-lock
+    side: db
+    text: 設定 `wait_timeout`，讓閒置（連續沒有收到下一個指令）的連線被伺服器關掉。
+    why: 讀下一個指令前，`do_command` 以 `get_net_wait_timeout()` 當讀取逾時。到期時 `my_real_read` 設 `net->error= 2`，`do_command` 看到讀取失敗且 `net->error` 不是 3，就回 `DISPATCH_COMMAND_CLOSE_CONNECTION`。`end_connection` 在 `thd->killed` 為真、或 `net->error` 非 0 且 `vio` 還在時，對 `aborted_threads`（`Aborted_clients`）加 1。
+    bounds: [mdl-held-by-handler-open, row-lock-held-by-open-transaction, ddl-behind-open-transaction]
+    limit: 持有者是閒置連線時，`HANDLER` 的 metadata lock、交易的 row lock 與 metadata lock 持有時間以 `wait_timeout` 秒為上限；持有者正在執行語句時沒有上限。row lock 與 DDL 這兩項只在 `idle_write_transaction_timeout`、`idle_readonly_transaction_timeout`、`idle_transaction_timeout` 都是 0 時由 `wait_timeout` 管，任一個大於 0 時交易中閒置改由那個變數管（見 `idle-transaction-timeout`）。`ddl-behind-open-transaction` 這一項沒有實驗（實驗做的是 `HANDLER` 與 row lock），依據是連線關閉時放掉交易持有的 metadata lock 的那段程式。
+    reduces: [connections-exhausted]
+    then: 連線被伺服器關掉，`Aborted_clients` 加 1。
+    cost: 到期時連線上的交易被 rollback（明確的 XA 交易改為 detach），`HANDLER` 與暫存表被關。和交易閒置共用同一個門檻：三個 `idle_*_transaction_timeout` 都是 0 時，交易中閒置的連線也以 `wait_timeout` 為準。只收掉閒置連線佔的名額；正在執行語句的連線不算閒置，所以名額被這類連線用滿時沒有上限。互動式用戶端（握手帶 `CLIENT_INTERACTIVE`）看的是 `interactive_timeout`，實驗沒有做。`Aborted_clients` 在 `thd->killed` 為真、或 `net->error` 非 0 且 `vio` 還在時都會加，不只因 `wait_timeout` 到期，所以只看它分不出是不是逾時。
+    evidence: code
+    refs: [mdb114-tune-my-net-set, mdb114-to-net-error-2-read, mdb114-tune-return-value-dispatch, mdb114-bq-if-unlikely, mdb114-bq-statistic-increment, mdb114-to-client-interactive-swap]
+    also:
+      - text: 實驗：到期當下（用戶端還沒再送指令）伺服器就關掉連線，`Threads_connected` 由 2 降到 1、`Aborted_clients` 加 1、`Aborted_connects` 不動；用戶端之後送的每一句都是 ERROR 2006 Server has gone away，`Aborted_clients` 之後不再加。實驗條件：`wait_timeout`=2、非互動式用戶端、one-thread-per-connection；用戶端開著自動重連的情況沒有試，伺服器有沒有先送錯誤封包沒有查。
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t1-wait-timeout-closes-connection]
+      - text: '`unlink_thd` 遞減 scheduler 指向的 `connection_count`，它是 `Threads_connected` 的來源，名額在這裡釋放。'
+        evidence: code
+        refs: [mdb114-to-unlink-thd-decrement, mdb114-to-one-thread-scheduler-wiring, mdb114-tune-threads-connected]
+      - text: '`wait_timeout` 是 session 變數，範圍 1 到 `LONG_TIMEOUT`（Windows 是 `INT_MAX32/1000`），沒有「0 就是不逾時」；預設是 `NET_WAIT_TIMEOUT`（`8*60*60` 秒）。'
+        evidence: code
+        refs: [mdb114-to-wait-timeout-session-var, mdb114-to-wait-timeout-range, mdb114-to-wait-timeout-default, mdb114-tune-define-net-wait, mdb114-to-long-timeout-def]
+      - text: 連線關閉時 `unlink_thd` 先呼叫 `THD::cleanup`：它關掉這條連線所有 `HANDLER` 的表、關暫存表、rollback 交易（明確的 XA 交易改為 detach），並放掉交易持有的 metadata lock。
+        evidence: code
+        refs: [mdb114-to-unlink-thd-cleanup, mdb114-tune-mysql-ha-cleanup, mdb114-to-ha-cleanup-loop-close, mdb114-to-thd-cleanup-close-temp, mdb114-tune-trans-rollback-this, mdb114-to-thd-cleanup-xa, mdb114-to-thd-cleanup-release-mdl]
+      - text: 語句執行中不算閒置：讀到封包後，讀取逾時被設回 `net_read_timeout` 才執行語句，所以 `wait_timeout` 只管等下一個指令。實驗：`wait_timeout`=2 的連線跑 `SELECT SLEEP(4)`，回傳 0、沒有錯誤、經過約 4.0 秒，之後同一條連線還能用，`Aborted_clients` 不動。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-do-command-restore-read, mdb114-to-do-command-dispatch]
+        tested_by: [exp-mariadb-timeouts#t1b-running-statement-not-idle]
+      - text: 'error log：`end_connection` 在連線沒有被 kill、且 `net->error` 非 0 且 `vio` 還在時呼叫 `print_aborted_warning`，要 `log_warnings` 大於 1 才寫，`log_warnings` 預設 2。實驗：預設時 `wait_timeout` 到期在 error log 新增 1 行 `[Warning] Aborted connection <id> to db: … (Got timeout reading communication packets)`；`SET GLOBAL log_warnings=1` 後同一個流程新增 0 行，但 `Aborted_clients` 照樣加 1。'
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-end-connection-print-cond, mdb114-to-end-connection-print-call, mdb114-to-print-aborted-threshold, mdb114-to-log-warnings-default, mdb114-to-errmsg-new-aborting-eng, mdb114-to-errmsg-net-read-interrupted-eng]
+        tested_by: [exp-mariadb-timeouts#t1-aborted-connection-log]
+      - text: 連線在多語句交易中時，`get_net_wait_timeout()` 先看三個 `idle_*_transaction_timeout`，都是 0 才用 `wait_timeout`，所以交易中閒置的連線也由 `wait_timeout` 管。實驗（三個 idle 變數都是 0、`wait_timeout`=2）：`BEGIN`、`UPDATE` 一列後閒置，約 2.0 秒後連線被關、交易 rollback（那筆 +1 沒有留下），等同一列的另一條連線在那時拿到鎖；閒置的那條連線下一句是 ERROR 2006；`Aborted_clients` 加 1。InnoDB 放 row lock 的程式沒有讀，只有這個實驗。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-tune-if-in-active, mdb114-to-net-wait-idle-trx, mdb114-tune-return-uint-variables]
+        tested_by: [exp-mariadb-timeouts#t2-wait-timeout-rolls-back-transaction]
+      - text: 閒置連線帶著 `HANDLER … OPEN` 時，關連線會放掉 handler 的 metadata lock（`mysql_ha_close_table` 放掉 ticket）。實驗：另一條連線的 `ALTER TABLE` 在那條連線最後一句之後約 2.0 秒成功（`wait_timeout`=2，HANDLER 隨連線關掉）；不設 `wait_timeout`（預設 28800）時，`ALTER` 等滿 `lock_wait_timeout`=10 後收到 ERROR 1205，HANDLER 那條連線不受影響。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-tune-thd-mdl-sql, mdb114-to-ha-cleanup-loop-close]
+        tested_by: [exp-mariadb-timeouts#t2b-handler-open-released-by-wait-timeout]
+      - text: thread pool 路徑：連線回到等待時 `tp_callback` 用 `set_io_timeout(get_net_wait_timeout())` 設期限；到期後 `tp_timeout_handler` 只在連線是閒置（IDLE）狀態時把連線設成 `KILL_WAIT_TIMEOUT`，worker 取到連線時 `handle_wait_timeout` 把錯誤設成 `ER_NET_READ_INTERRUPTED`、`net.error` 設成 2，之後同樣走 `end_connection` 與 `unlink_thd`。沒有用 thread pool 做實驗；`post_kill_notification` 與 Windows 的 thread pool 沒有讀。
+        evidence: code
+        refs: [mdb114-tune-set-io-timeout, mdb114-to-tp-timeout-handler-def, mdb114-to-tp-timeout-handler-kill, mdb114-to-tp-process-request-wait-timeout, mdb114-to-tp-handle-wait-timeout-net-error, mdb114-to-tp-remove-connection-end, mdb114-to-tp-remove-connection-unlink]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_wait_timeout]
+        text: 有同名的 metric `mysql_global_variables_wait_timeout`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 28800）。`SET GLOBAL` 之後下一次讀就是新值（28800→600，還原後回到 28800）；metric 只反映 global 值，session 層級改的值看不到（實驗：session 值 111，metric 仍是 28800）。`SET GLOBAL` 之後，之前就開著的連線 session 值不變（仍是 111），新開的連線才是新值（222）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported, exp-mariadb-settings#s2-metric-follows-set-global, exp-mariadb-settings#s3-metric-is-global-only]
+      - kind: trips
+        none: true
+        counters: [Aborted_clients]
+        metrics: [mysql_global_status_aborted_clients]
+        text: 連線因 `wait_timeout` 到期被關時，`Aborted_clients` 加 1、`Aborted_connects` 不動，用戶端之後每一句是 ERROR 2006。`aborted-connects` 的 metric 清單列了 `mysql_global_status_aborted_clients`，但那個訊號問的是連線建立失敗，規則用的是 `aborted_connects` 的速率，沒有用它，所以沒有訊號在看。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, exp-mariadb-settings]
+        tested_by: [exp-mariadb-timeouts#t1-wait-timeout-closes-connection, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported]
+      - kind: trips
+        none: true
+        text: '到期時 error log（`log_warnings` 是預設的 2）新增 1 行 `[Warning] Aborted connection <id> to db: … (Got timeout reading communication packets)`；`SET GLOBAL log_warnings=1` 後新增 0 行，但 `Aborted_clients` 照樣加 1。這是 log，不是計數；這張卡的訊號沒有讀 error log 的這一行。'
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t1-aborted-connection-log]
+      - kind: effect
+        signal: connections
+        text: 實驗：到期後 `Threads_connected` 由 2 降到 1，用戶端還沒再送指令時就已經減少。
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t1-wait-timeout-closes-connection]
+      - kind: effect
+        signal: lock-waits
+        text: 實驗：等同一列的另一條連線，約 2.0 秒後拿到鎖（等待者拿到鎖的時刻減閒置交易最後一句的時刻）；這個訊號的 metric 在實驗裡沒有量。
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t2-wait-timeout-rolls-back-transaction]
+  - id: max-statement-time
+    mechanism: row-lock
+    side: db
+    text: 設定 `max_statement_time`（session、global，或用 `SET STATEMENT … FOR` 只限一句），讓執行超過這個秒數的語句被伺服器中斷。
+    why: 每個 THD 有一個計時器，`mysql_execute_command` 執行到 `set_query_timer()` 才開始計時，在 `finish:` 標籤處用 `reset_query_timer()` 取消。值是 0、在 stored routine 裡、在子語句裡、或計時器已在跑時不設。到期呼叫 `thd_kill_timeout`：先把 `max_statement_time_exceeded` 加 1，再 `awake(KILL_TIMEOUT)`；`awake_no_mutex` 呼叫 `ha_kill_query` 叫儲存引擎取消等待，並用 `abort_current_cond_wait` 叫醒 thread 正在等的條件變數。
+    bounds: [row-lock-held-by-open-transaction, ddl-behind-open-transaction, scan-waits-on-rows-outside-range]
+    limit: 限的是等的那一方或那一句：從 `mysql_execute_command` 內 `set_query_timer()` 那一行起算 `max_statement_time` 秒，含等鎖的時間。持有鎖的那一方不受影響：計時器只在語句執行期間存在，閒置交易持有的 row lock 與 metadata lock 沒有上限。`scan-waits-on-rows-outside-range` 沒有另外做實驗：實驗做的是 `UPDATE` 等同一列，掃描等鎖走的是同一種 InnoDB row lock 等待，這一步是推論。
+    related: [thread-pool-threads-exhausted]
+    then: 到期時那一句收到 `KILL_TIMEOUT` 而被中斷，`Max_statement_time_exceeded` 加 1。
+    cost: 只對執行中的語句有效，閒置的持有者不受影響。不設計時器的只有四項（值 0、stored routine、子語句、計時器已在跑），`set_query_timer` 只有這四個跳過條件，條件裡沒有語句類型；實驗試過的是 `SELECT`、`UPDATE`、等 metadata lock 的 `ALTER TABLE`、`CALL`；stored routine 裡的子語句不個別計時。thread pool 的 worker 卡在 row lock 或 MDL 等待時，到期會被叫醒（`ha_kill_query`、`abort_current_cond_wait`）；語句結束後 worker 回 pool 的流程沒有讀，實驗用的是 one-thread-per-connection。
+    evidence: code
+    refs: [mdb114-to-mst-timer-init, mdb114-to-mst-exec-set-timer, mdb114-to-mst-exec-reset-timer, mdb114-to-mst-set-timer-skip, mdb114-to-mst-callback-awake, mdb114-to-awake-ha-kill-query, mdb114-to-awake-abort-cond-wait]
+    also:
+      - text: 實驗：用戶端收到 ERROR 1969 (70100) `Query execution was interrupted (max_statement_time exceeded)`，只有那一句被切掉，連線與交易都還在，`Aborted_clients` 不動，`Max_statement_time_exceeded` 加 1。做到一半的 `UPDATE` 整句 rollback。實驗條件：`max_statement_time`=0.1 的單句與交易內的語句。thread pool 與非 InnoDB 引擎沒有試。
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t3-max-statement-time-interrupts-query, exp-mariadb-timeouts#t3b-only-statement-rolled-back]
+      - text: '`Max_statement_time_exceeded` 在 callback 裡、`awake` 之前加 1，不看被 kill 的語句是否已經自己結束。實驗：mysqld_exporter v0.21.0 的預設 collector 輸出 `mysql_global_status_max_statement_time_exceeded`，值與 `SHOW GLOBAL STATUS` 的 `Max_statement_time_exceeded` 相同。'
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-mst-callback-incr, mdb114-to-mst-status-def]
+        tested_by: [exp-mariadb-timeouts#t4-exporter-default-names]
+      - text: '`killed_errno` 對 `KILL_TIMEOUT` 回 `ER_STATEMENT_TIMEOUT`（複寫 thread 是 `ER_SLAVE_STATEMENT_TIMEOUT`），訊息是 `Query execution was interrupted (max_statement_time exceeded)`。實驗：`max_statement_time`=1 下的 `SELECT SLEEP(3)` 不是回傳 1，約 1.00 秒收到 ERROR 1969。'
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-killed-errno-timeout, mdb114-to-errmsg-stmt-timeout-eng]
+        tested_by: [exp-mariadb-timeouts#t3-sleep-interrupted-with-error]
+      - text: 語句收尾時，`KILL_TIMEOUT`（8）這一級（小於 `KILL_CONNECTION`，12）的 kill 狀態被 `reset_kill_query` 清掉，有錯誤時只呼叫語句層的 `trans_rollback_stmt`。實驗：交易內被切掉的 `SELECT` 之後 `@@in_transaction` 仍是 1，先前 `INSERT` 的列在 `COMMIT` 後留下；更新 2 萬列的 `UPDATE` 在 0.01 秒被切掉時收到 ERROR 1969，`Handler_update` 有動，但交易內查到改到的列數是 0，整句 rollback、沒有留下一部分。InnoDB 側處理 `DB_INTERRUPTED` 之後交易的狀態沒有讀；只試了 InnoDB。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-finish-reset-kill-query, mdb114-to-reset-kill-query-cond, mdb114-to-finish-rollback-stmt, mdb114-to-kill-timeout-enum, mdb114-to-kill-connection-enum]
+        tested_by: [exp-mariadb-timeouts#t3b-only-statement-rolled-back]
+      - text: 等 row lock：`ha_kill_query` 讓 InnoDB 的 `innobase_kill_query` 取消該交易的鎖等待，到期當下就醒。實驗：A 開交易鎖住一列後閒置，B 設 `max_statement_time`=1（`innodb_lock_wait_timeout` 預設 50）去更新同一列，B 等了約 1.00 秒收到 ERROR 1969，不是 1205；`Max_statement_time_exceeded` 加 1、`Innodb_row_lock_waits` 加 1；B 的交易還在，先前 `INSERT` 的列在 `COMMIT` 後留下。只盯 ERROR 1205 看不到這一類。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-innodb-kill-query-cancel, mdb114-to-lock-wait-interrupted-check]
+        tested_by: [exp-mariadb-timeouts#t3c-row-lock-wait-interrupted]
+      - text: 等 metadata lock：`abort_current_cond_wait` 對該 thread 登記的條件變數 broadcast，MDL 等待的迴圈條件含 `!owner->is_killed()`，到期當下就醒。實驗：A 開交易讀過表後閒置，B 設 `max_statement_time`=1、`lock_wait_timeout`=10 去 `ALTER TABLE`，B 在 `Waiting for table metadata lock` 狀態等了約 1.01 秒收到 ERROR 1969，欄位沒有加上；`ALTER` 等待中送出的 `SELECT` 排在它後面，在 `ALTER` 收到錯誤的同時回來。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-abort-cond-wait-broadcast, mdb114-to-mdl-wait-loop-killed]
+        tested_by: [exp-mariadb-timeouts#t3d-mdl-wait-interrupted]
+      - text: 實驗（`long_query_time`=0、`log_output`=TABLE）：被 `max_statement_time` 切掉的那一句仍讓 `Slow_queries` 淨 +1，並在 `mysql.slow_log` 留下一列（`rows_examined` 是做到一半的量）。只試了 `log_output`=TABLE。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-slow-queries-status]
+        tested_by: [exp-mariadb-timeouts#t3e-interrupted-statement-in-slow-log]
+      - text: '`SET STATEMENT max_statement_time=… FOR` 在設計時器之前套用，`max_statement_time` 沒有 `NO_SET_STMT`。實驗：結果與 session 設定相同（約 0.10 秒、ERROR 1969、`Max_statement_time_exceeded` 淨 +1、連線之後還能用）。`SET GLOBAL max_statement_time`=0.1 後的新連線 `CALL` 一個裡面有慢查詢的 procedure，約 0.10 秒收到 ERROR 1969，計數淨 +1；切掉的是 `CALL` 整句還是裡面那一句沒有分辨。'
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-mst-exec-set-stmt, mdb114-to-mst-exec-set-timer, mdb114-to-mst-session-var]
+        tested_by: [exp-mariadb-timeouts#t3-set-statement-same-result, exp-mariadb-timeouts#t3e-global-limit-applies-to-call]
+    queries:
+      - query: full-scan
+        effect: 有檢查點，沒有單獨的實驗
+        text: InnoDB 內部逐列迴圈每圈檢查 `trx_is_interrupted`，被中斷時回 `DB_INTERRUPTED`，轉成 `HA_ERR_ABORTED_BY_USER`；`trx_is_interrupted` 怎麼讀到 kill 狀態沒有讀。
+        evidence: code
+        refs: [mdb114-to-innodb-search-interrupted, mdb114-to-innodb-search-db-interrupted, mdb114-to-innodb-map-aborted-by-user]
+      - query: heavy-join
+        effect: 有作用
+        text: SQL 層 `evaluate_join_record` 每讀一列檢查 `check_killed`，被 kill 回 `NESTED_LOOP_KILLED`。實驗：一個無 index 的四表 join 在 `max_statement_time`=0.1 下約 0.10 秒被切掉，ERROR 1969，`Handler_read_rnd_next` 只做到不設上限時（+7766001）的一部分，`Aborted_clients` 不動，連線之後還能用。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-evaluate-join-record-killed, mdb114-to-evaluate-join-record-return]
+        tested_by: [exp-mariadb-timeouts#t3-max-statement-time-interrupts-query]
+      - query: large-sort
+        effect: 有作用
+        text: filesort 讀入列的迴圈每列檢查 `check_killed`，合併階段 `killable` 時每圈檢查。
+        evidence: code
+        refs: [mdb114-to-filesort-read-loop-killed, mdb114-to-filesort-merge-killed]
+      - query: tmp-table-to-disk
+        effect: 有作用
+        text: heap 轉磁碟表的複製迴圈每列檢查 `check_killed`，`end_write` 也檢查。
+        evidence: code
+        refs: [mdb114-to-tmp-from-heap-killed, mdb114-to-end-write-killed]
+      - query: row-lock-contention
+        effect: 只對等的那一方有
+        text: 等鎖的語句到期當下被叫醒；持有的那一方若是閒置（沒有語句在執行），沒有計時器。deadlock 的偵測與選 victim 沒有讀。
+        evidence: code
+        refs: [mdb114-to-innodb-kill-query-cancel, mdb114-to-lock-wait-timedwait, mdb114-to-mst-exec-set-timer, mdb114-to-mst-exec-reset-timer]
+      - query: ddl-behind-transaction
+        effect: 只對等的那一方有
+        text: 被擋的 DDL 在等 metadata lock 的迴圈每圈檢查是否被 kill，到期當下被叫醒；持有的那一方若是閒置（沒有語句在執行），沒有計時器。實驗：`ALTER TABLE` 等了約 1.01 秒收到 ERROR 1969，欄位沒有加上；`ALTER` 等待中送出的 `SELECT` 排在它後面，在 `ALTER` 收到錯誤的同時回來。
+        evidence: tested
+        refs: [exp-mariadb-timeouts, mdb114-to-mdl-wait-loop-killed, mdb114-to-abort-cond-wait-broadcast, mdb114-to-mst-exec-set-timer, mdb114-to-mst-exec-reset-timer]
+        tested_by: [exp-mariadb-timeouts#t3d-mdl-wait-interrupted]
+      - query: large-result-set
+        effect: 部分
+        text: 讀列的迴圈（`evaluate_join_record`）有檢查點；thread 阻塞在 socket 寫入時，`vio_shutdown` 只在 kill 等級大於等於 `KILL_CONNECTION`（12）時呼叫，`KILL_TIMEOUT` 是 8，沒有讀到會把它叫醒的程式。
+        evidence: code
+        refs: [mdb114-to-evaluate-join-record-killed, mdb114-to-awake-vio-cond, mdb114-to-kill-timeout-enum, mdb114-to-kill-connection-enum]
+      - query: long-transaction
+        effect: 沒有作用
+        text: 計時器只存在於 `set_query_timer` 到 `reset_query_timer` 之間；開著不 commit 的閒置交易沒有語句在執行。
+        evidence: code
+        refs: [mdb114-to-mst-exec-set-timer, mdb114-to-mst-exec-reset-timer]
+      - query: connection-storm
+        effect: 沒有讀到作用
+        text: 計時器在 `mysql_execute_command` 內才設；連線建立的路徑沒有讀。
+        evidence: code
+        refs: [mdb114-to-mst-exec-set-timer, mdb114-to-mst-exec-cmd-def]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_max_statement_time]
+        text: 有同名的 metric `mysql_global_variables_max_statement_time`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 0，`SHOW` 寫 0.000000）。`SET GLOBAL` 之後下一次讀就是新值（0→30，設 0.5 時 metric 是 0.5）；metric 只反映 global 值，實驗做的是 `SET SESSION`，session 層級改的值看不到（session 值 2.500000，metric 仍是 0）；`SET STATEMENT` 設的值在 metric 上看不看得到沒有試。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported, exp-mariadb-settings#s2-metric-follows-set-global, exp-mariadb-settings#s3-metric-is-global-only]
+      - kind: trips
+        signal: statement-timeouts
+        counters: [Max_statement_time_exceeded]
+        metrics: [mysql_global_status_max_statement_time_exceeded]
+        text: 到期時那一句收到 ERROR 1969，`Max_statement_time_exceeded` 加 1，連線與交易還在。
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t3-max-statement-time-interrupts-query, exp-mariadb-timeouts#t3b-only-statement-rolled-back, exp-mariadb-timeouts#t4-exporter-default-names]
+      - kind: trips
+        signal: statement-errors
+        metrics: [mysql_perf_schema_events_statements_sum_errors]
+        text: ERROR 1969 算進語句錯誤計數（`SELECT SLEEP` 3 次，`mysql_perf_schema_events_statements_sum_errors` 淨 +3）。等 row lock 時 `max_statement_time` 先到期，收到的是 1969 而不是 1205，`mysql_perf_schema_events_statements_sum_errors`、`Innodb_row_lock_waits`、`Max_statement_time_exceeded` 都照樣加（2 次各 +2）；只盯錯誤碼 1205 看不到這一類。statement-errors 要開 performance_schema 並加 `--collect.perf_schema.eventsstatementssum`；不分錯誤碼；規則的門檻是每秒超過 1 次、持續 10 分鐘。
+        evidence: tested
+        refs: [exp-mariadb-trips, exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-trips#p1-max-statement-time-counted, exp-mariadb-trips#p3-statement-time-during-lock-wait-counted, exp-mariadb-trips#p0-setup, exp-mariadb-timeouts#t3c-row-lock-wait-interrupted]
+      - kind: effect
+        signal: slow-queries
+        text: 實驗（`long_query_time`=0）：被切掉的那一句仍讓 `Slow_queries` 淨 +1。
+        evidence: tested
+        refs: [exp-mariadb-timeouts]
+        tested_by: [exp-mariadb-timeouts#t3e-interrupted-statement-in-slow-log]
+  - id: max-user-connections
+    mechanism: connections
+    side: db
+    text: 設 `max_user_connections`（全域預設；也可用帳號層級的 `MAX_USER_CONNECTIONS`），讓單一應用或單一帳號用不光 `max_connections`。
+    why: 變數的說明是單一使用者的最大活動連線數（0 = 不限），預設 0。連線登入時 `check_for_max_user_connections` 比較該帳號目前的連線數與上限，超過回 `ER_TOO_MANY_USER_CONNECTIONS`；帳號自己的 `user_conn` 資源限制則回 `ER_USER_LIMIT_REACHED`。有 `PRIV_IGNORE_MAX_USER_CONNECTIONS` 權限的帳號不受全域值限制。`acl_authenticate` 在 `check_for_max_user_connections` 回 1 時回 1，`check_connection` 原樣回傳，`login_connection` 看到失敗就累加 `Aborted_connects`，所以被拒的登入會算進 `Aborted_connects`。
+    bounds: [connections-exhausted]
+    limit: 單一帳號同時連線數的上限，等於 `max_user_connections`；超過的連線被拒絕。
+    then: 全域 `max_user_connections` 被超過時，原始碼顯示回 `ER_TOO_MANY_USER_CONNECTIONS`；全域值要用啟動參數設，實驗沒有做，所以沒有看到這個錯誤碼。
+    cost: 只限制單一帳號，不減少總需求：所有帳號加起來仍超過 `max_connections` 時一樣會滿。有 `PRIV_IGNORE_MAX_USER_CONNECTIONS` 的帳號不受限制。
+    evidence: code
+    refs: [mdb114-tune-max-user-connections, mdb114-tune-my-error-sql, mdb114-tune-check-for-max, mdb114-tune-auth-rc-acl, mdb114-tune-error-check-connection]
+    also:
+      - text: 帳號層級的上限（`ALTER USER … WITH MAX_USER_CONNECTIONS`）被超過時，實驗看到 ERROR 1226 User has exceeded the 'max_user_connections' resource（`ER_USER_LIMIT_REACHED`）。伺服器以預設 0 啟動時，執行中 `SET GLOBAL max_user_connections=1` 回 ERROR 1290（實驗），要用帳號層級的設定。被拒的連線累加 `Aborted_connects`（實驗：帳號層級超過上限時由 0 變 1）。實驗：帳號層級超過上限的連線被拒時，`Connection_errors_max_connections` 維持 0（沒有算進 `max_connections` 的拒絕）。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b6-max-user-connections]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_max_user_connections]
+        text: 全域變數有同名的 metric `mysql_global_variables_max_user_connections`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 0）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+      - kind: setting
+        none: true
+        text: 帳號層級的上限（`MAX_USER_CONNECTIONS`）：`CREATE USER … WITH MAX_USER_CONNECTIONS 3` 之後，預設 collector 沒有任何 metric 帶這個帳號的上限，只有全域變數那一行。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s5-user-limit-not-exported]
+      - kind: trips
+        signal: aborted-connects
+        counters: [Aborted_connects]
+        metrics: [mysql_global_status_aborted_connects]
+        text: 帳號層級的上限被超過時，連線被拒、回 ERROR 1226，`Aborted_connects` 由 0 變 1。`aborted-connects` 的說明寫包含超過 MAX_USER_CONNECTIONS，規則用 `aborted_connects` 的速率。`user-connection-limits` 的 metric 清單也列它，但那個訊號看的是 current_connections 除以上限，沒有用它。
+        evidence: tested
+        refs: [exp-mariadb-badsql, exp-mariadb-timeouts, exp-mariadb-settings]
+        tested_by: [exp-mariadb-badsql#b6-max-user-connections, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported]
+      - kind: trips
+        signal: aborted-connects
+        counters: [Aborted_connects]
+        metrics: [mysql_global_status_aborted_connects]
+        text: 全域 `max_user_connections` 被超過時，原始碼顯示回 `ER_TOO_MANY_USER_CONNECTIONS`，被拒的登入累加 `Aborted_connects`；全域值要用啟動參數設，實驗沒有做，沒有看到這個錯誤碼。
+        evidence: code
+        refs: [mdb114-tune-max-user-connections, mdb114-tune-my-error-sql, mdb114-tune-check-for-max, mdb114-tune-auth-rc-acl, mdb114-tune-error-check-connection]
+      - kind: effect
+        signal: connections
+        text: 實驗：帳號層級超過上限的連線被拒時，`Connection_errors_max_connections` 維持 0（沒有算進 `max_connections` 的拒絕）。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b6-max-user-connections]
+  - id: slave-parallel-mode-conservative
+    mechanism: replication-apply
+    side: db
+    text: 在 replica 把 `slave_parallel_mode` 從 `optimistic` 改成 `conservative`（或 `minimal`、`none`）。
+    why: 變數說明：`optimistic` 試著平行套用大部分交易式 DML，衝突時 rollback 再重試；`conservative` 限制平行度以避免衝突；`minimal` 只平行 commit 步驟；`none` 完全關閉。預設是 `SLAVE_PARALLEL_OPTIMISTIC`。排程套用時，推測式平行只在 `mode >= SLAVE_PARALLEL_OPTIMISTIC` 的分支裡設定（`SPECULATE_WAIT` 或 `SPECULATE_OPTIMISTIC`），註解說衝突會被當成 deadlock 或其他錯誤、rollback 後序列重試；`conservative` 不進這個分支。改變數時複寫必須是停止狀態，否則回 `ER_SLAVE_MUST_STOP`。
+    prevents: [optimistic-kill-misses-lock-wait]
+    then: 沒有推測式平行，這個失效模式的前提（`optimistic` 模式）不成立。
+    cost: 平行度比 `optimistic` 低（說明文字寫 limits parallelism）。必須先停複寫才能改。
+    evidence: code
+    refs: [mdb114-tune-with-rollback-and, mdb114-tune-else-if-mode, mdb114-tune-speculation-rpl-group, mdb114-tune-if-mi-rli]
+    after:
+      - kind: setting
+        none: true
+        text: '`slave_parallel_mode` 的值是字串（實驗當下 optimistic），exporter 沒有同名的 metric，也沒有變成 label。'
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-non-numeric-variables-missing]
+  - id: binlog-commit-wait-group-size
+    mechanism: replication-apply
+    side: db
+    text: 在 primary 設 `binlog_commit_wait_count` 與 `binlog_commit_wait_usec`，讓 binlog 的 group commit 多等一下、湊成含多個交易的 group。
+    why: 變數說明：非 0 時 binlog 寫入最多等 `binlog_commit_wait_usec` 微秒，等至少這麼多筆 commit 排進 group commit；說明文字自己寫可增加 replica 平行套用的機會，但值太高會降低 commit 吞吐。寫 binlog 時，群組只有一個交易就把 `commit_id` 設成 0。replica 排程時，事件沒有 `FL_GROUP_COMMIT_ID` 或 commit id 與前一個不同，就把 group 標成 `MULTI_BATCH`；沒有 `MULTI_BATCH` 才是同一批、可以平行。primary 端每看到一筆就累加 `count`，達到 `binlog_commit_wait_count` 就放行，否則最多等 `binlog_commit_wait_usec` 微秒。
+    reduces: [parallel-apply-not-parallelizable]
+    then: primary 上同時等 commit 的交易被湊進同一個 group、帶 commit id，replica 才有同批可平行的事件。
+    cost: 說明文字寫了值太高會降低 commit 吞吐；一次只有一個交易 commit 時湊不出 group，`commit_id` 仍是 0。
+    evidence: code
+    refs: [mdb114-tune-if-non-zero, mdb114-tune-commit-id-last, mdb114-tune-gtid-flags-gtid, mdb114-tune-if-count-opt]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_binlog_commit_wait_count, mysql_global_variables_binlog_commit_wait_usec]
+        text: 兩個變數各有同名的 metric，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 `binlog_commit_wait_count` 0、`binlog_commit_wait_usec` 100000）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+  - id: slave-parallel-threads-zero
+    mechanism: replication-apply
+    side: db
+    text: primary 的 binlog 給不出可平行的 group 時，replica 不開 `slave_parallel_threads` 的 worker。
+    why: 變數說明：非 0 時開這麼多 thread，平行套用在 primary 上 group commit 的、或在不同複寫 domain 以 GTID 記錄的事件，預設 0。失效模式的成因是開了 `slave_parallel_threads`，不開讓成因不成立。變數的檢查呼叫 `give_error_if_slave_running(0)`；函式本體沒讀，「複寫必須是停止狀態才能改」是從函式名推讀（推論）。
+    prevents: [parallel-apply-not-parallelizable]
+    then: replica 回到單一 SQL thread 套用（推論：說明文字寫 worker 是在 IO 與 SQL thread 之外另開，沒有一行直接寫 0 個 worker 時的行為）。
+    cost: 失去所有平行套用，即使 primary 其他時段有可平行的 group。要先停複寫才能改是推論。
+    evidence: code
+    refs: [mdb114-tune-if-non-sys, mdb114-tune-return-give-error]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_slave_parallel_threads]
+        text: 有同名的 metric `mysql_global_variables_slave_parallel_threads`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 0）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+  - id: thread-pool-max-threads
+    mechanism: connections
+    side: db
+    text: 調高 `thread_pool_max_threads`（預設已是最大值 65536，只有被調低過才有空間），讓被卡住的 worker 加上新增的 worker 數仍在上限之內。
+    why: '`create_worker` 在 worker 總數達到 `threadpool_max_threads` 而且該 group 已有至少 2 個 thread 時不建新 thread。卡住超過一段時間時 thread pool 寫 warning，內容是達到允許的 thread 數、增加 `thread_pool_max_threads` 可以緩解、最可能的成因是客戶端長時間鎖住資源。設計說明寫長時間查詢造成的 stall 由 timer 補 thread，worker 總數上限到了就不再建，所以一堆很長的查詢時 pool 會慢慢接近每連線一個 thread 的行為。變數範圍 1 到 65536，預設 65536，有 `ON_UPDATE`。worker 總數的上限是 `thread_pool_max_threads`（最大可設 65536）；總數到上限後，該 group 內 thread 少於 2 個時仍會建新 worker，所以不是絕對上限；調高它只是把「達到上限」的門檻往後推。'
+    reduces: [thread-pool-threads-exhausted]
+    then: worker 總數到上限後，該 group 已有至少 2 個 thread 時不再建新 worker，少於 2 個時仍會建；上限之內仍會因 stall 補 thread。
+    cost: 調高上限不會讓被卡住的 worker 自己恢復，只是容許更多 worker 同時被卡住，pool 往每連線一個 thread 的行為靠近；記憶體負擔沒有讀。預設已是範圍的最大值 65536，所以只有被調低過才有可調高的空間。要處理成因要靠限制鎖等待的做法（`innodb-lock-wait-timeout`、`idle-transaction-timeout`）。
+    evidence: code
+    refs: [mdb114-tune-if-tp-stats, mdb114-tune-increasing-thread-pool, mdb114-tune-max-connections-further, mdb114-tune-maximum-allowed-number]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_thread_pool_max_threads]
+        text: 有同名的 metric `mysql_global_variables_thread_pool_max_threads`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 65536）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+  - id: wsrep-sync-wait-global
+    mechanism: galera-replication
+    side: db
+    text: 把 `wsrep_sync_wait` 用 `SET GLOBAL` 設成需要的值，讓連線被 `COM_RESET_CONNECTION` 重置後，session 值回到這個全域值。
+    why: '`wsrep_sync_wait` 是 session 變數，預設 `WSREP_SYNC_WAIT_NONE`。`COM_RESET_CONNECTION` 呼叫 `thd->change_user()`；`THD::change_user` 呼叫 `init()`，`init()` 呼叫 `plugin_thdvar_init`，後者把 `thd->variables` 整個設成 `global_system_variables`。所以 session 層設的值重置後回到全域值；全域值設好時，重置後的 session 值就是它。'
+    prevents: [galera-sync-wait-lost-after-reset]
+    then: 重置後的連線仍帶著 `wsrep_sync_wait`。
+    cost: 重置時 session 層個別設的值被整個蓋掉，所以所有被重置的連線都取全域值。等待本身的行為在 provider，沒有查。
+    evidence: code
+    refs: [mdb114-tune-session-var-wsrep, mdb114-tune-thd-change-user, mdb114-tune-init-sql, mdb114-tune-plugin-thdvar-init, mdb114-tune-thd-variables-global]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_wsrep_sync_wait]
+        text: 有同名的 metric `mysql_global_variables_wsrep_sync_wait`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 0）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+  - id: innodb-lru-scan-depth
+    mechanism: buffer-pool
+    side: db
+    text: 調整 `innodb_lru_scan_depth`，讓 page cleaner 在 free page 用完之前就被叫醒、從 LRU 尾端清出 free page。
+    why: 變數說明是掃 LRU 多深以保持乾淨，預設 1536，範圍 100 起。前景取 free block 成功但 free list 長度低於 `LRU_scan_depth / 2`、而且 `LRU_size > BUF_LRU_MIN_LEN` 時，若 page cleaner 不在跑就叫醒它；`need_LRU_eviction()` 也用同一個門檻判斷要不要做 LRU 淘汰。page cleaner 批次的 `free_limit` 初值取 `LRU_scan_depth`（它在批次裡怎麼用沒有讀），所以這個值同時決定多早開始清。free list 空了、前景要等時才累加 `LRU_waits`，它就是 `Innodb_buffer_pool_wait_free`。
+    reduces: [buffer-pool-free-pages-exhausted]
+    then: free page 不足之前就開始淘汰；原本快用完才開始淘汰的停頓是否減少，沒有實驗（推論）。
+    evidence: code
+    refs: [mdb114-tune-static-mysql-ha, mdb114-tune-const-size-scan, mdb114-tune-ut-list-get, mdb114-tune-size-free-limit, mdb114-map-buf-buf-pool, mdb114-bq-buffer-pool]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_innodb_lru_scan_depth]
+        text: 有同名的 metric `mysql_global_variables_innodb_lru_scan_depth`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 1536）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+      - kind: effect
+        signal: innodb-pressure
+        text: '`Innodb_buffer_pool_wait_free` 只在前景因為沒有 free page 而等待時累加。預期（沒有實驗）：free page 較早補上，這個計數增加得較少。'
+        evidence: inferred
+        missing: 沒有實驗
+  - id: binlog-cache-size
+    mechanism: binlog
+    side: db
+    text: 調整 `binlog_cache_size`（交易式 binlog cache 的記憶體大小），讓典型交易的 binlog 內容留在記憶體、不寫到 tmpdir 的檔案。
+    why: 變數說明是交易式表的 binlog cache 大小，預設 32768。`binlog_setup_cache_mngr` 用這個變數當記憶體 buffer 大小，以 `open_cached_file` 開 trx cache，檔案放在 `mysql_tmpdir`（誰在什麼時候呼叫它，呼叫點不在參考內）。cache 內容寫到檔案時 `disk_writes` 才增加；`compute_statistics` 看到 `disk_writes` 非 0 就累加 `Binlog_cache_disk_use`（呼叫時機不在參考內）。交易大小在這個 buffer 之內就不會有 `disk_writes`、不碰 tmpdir，這一步是從以上推得，沒有逐行讀 IO_CACHE 的配置。
+    reduces: [binlog-cache-spill-with-full-tmpdir]
+    then: 交易超過新值時仍會寫到 tmpdir，所以只對典型大小的交易有效。
+    cost: 每個連線各自有 cache，記憶體隨連線數放大（推論，每個 THD 一份）。超過新值的交易仍會寫到 tmpdir。
+    evidence: code
+    refs: [mdb114-tune-binlog-cache-size, mdb114-tune-open-cached-file, mdb114-tune-info-disk-writes, mdb114-tune-if-cache-log]
+    also:
+      - text: 實驗：同一個約 10KB 的交易（`binlog_format=ROW`、INSERT 80 列），`binlog_cache_size` 為 32768 時 `Binlog_cache_disk_use` 不變，為 4096 時由 1 變 2；每次都開新連線，已連線的 session 是否採用新值沒有試。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b8-binlog-cache-disk-use]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_binlog_cache_size]
+        text: 有同名的 metric `mysql_global_variables_binlog_cache_size`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 32768）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+  - id: max-binlog-cache-size
+    mechanism: binlog
+    side: db
+    text: 設 `max_binlog_cache_size`，讓單一交易的 binlog cache 檔案大小有上限。
+    why: 變數說明是交易式 cache 的總大小上限，預設是 `SIZE_T_MAX` 按 IO_SIZE 對齊（實質不限）。建立 cache 時把 `cache_log.end_of_file` 設成這個上限；`_my_b_write` 發現寫入位置加 buffer 超過 `end_of_file` 就把 `errno` 設成 `EFBIG` 並回錯誤；binlog 層看到 `EFBIG` 就回 `ER_TRANS_CACHE_FULL`。
+    bounds: [binlog-cache-spill-with-full-tmpdir]
+    limit: 單一交易的 binlog cache 上限是 `max_binlog_cache_size`：`_my_b_write` 比的是寫入位置加 buffer 與 `end_of_file`，超過就回錯誤。這個上限是每個交易各自算的，限的是單一交易佔的量，不是 tmpdir 的總量。
+    cost: 超過上限的那一句失敗，不是整個交易；上限是每個交易各自算的，所以許多中等大小交易加起來填滿 tmpdir 的情形不在限縮範圍內。上限在建立 cache 時帶入，已建好 cache 的連線是否採用新值沒有讀。
+    evidence: code
+    refs: [mdb114-tune-max-binlog-cache, mdb114-tune-cache-log-end, mdb114-tune-if-info-pos, mdb114-tune-if-my-errno]
+    also:
+      - text: 實驗（`max_binlog_cache_size`=4096，`binlog_format=ROW`）：先 INSERT 1 列、再 INSERT 200 列（每列 100 字元）的交易 COMMIT 成功；再 INSERT 1000 列（每列 100 字元）的那一句回 ERROR 1197（`ER_TRANS_CACHE_FULL`），只有那一句被 rollback，交易前面 INSERT 的 1 列在 COMMIT 後留下。`binlog_format` 只試 ROW。1197 那一次 `Binlog_cache_disk_use` 沒有動，原因沒有查。
+        evidence: tested
+        refs: [exp-mariadb-badsql]
+        tested_by: [exp-mariadb-badsql#b8-max-binlog-cache-size]
+      - text: 上限 4096 下，每個交易只有一句、只寫一列 8000 字元的 INSERT 沒有錯誤（列都留下）；同一個交易裡兩句同樣的 INSERT，第二句 ERROR 1197、第一句在 COMMIT 後留下。單一事件超過上限卻不出錯的原因沒有查。
+        evidence: tested
+        refs: [exp-mariadb-trips]
+        tested_by: [exp-mariadb-trips#p4-single-row-event-not-tripped]
+    after:
+      - kind: setting
+        metrics: [mysql_global_variables_max_binlog_cache_size]
+        text: 有同名的 metric `mysql_global_variables_max_binlog_cache_size`，值與 `SHOW GLOBAL VARIABLES` 相同（實驗當下 18446744073709547520，metric 寫成 1.8446744073709548e+19）。
+        evidence: tested
+        refs: [exp-mariadb-settings]
+        tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
+      - kind: trips
+        signal: statement-errors
+        metrics: [mysql_perf_schema_events_statements_sum_errors]
+        text: 上限被觸發時，那一句回 ERROR 1197，只有那一句 rollback；上限 4096、`binlog_format`=ROW 下，一句 `INSERT … SELECT` 寫 50 列 × 1000 字元做 2 次，`mysql_perf_schema_events_statements_sum_errors` 淨 +2。失敗的交易不算進 `Binlog_cache_use` 與 `Binlog_cache_disk_use`，這兩個計數看不到上限被觸發。statement-errors 要開 performance_schema 並加 `--collect.perf_schema.eventsstatementssum`；不分錯誤碼；規則的門檻是每秒超過 1 次、持續 10 分鐘。
+        evidence: tested
+        refs: [exp-mariadb-badsql, exp-mariadb-trips]
+        tested_by: [exp-mariadb-badsql#b8-max-binlog-cache-size, exp-mariadb-trips#p4-binlog-cache-limit-counted, exp-mariadb-trips#p0-setup]
 contracts:
   - scrape-within-interval
   - lookback
@@ -767,6 +1349,34 @@ signals:
     upstream: { status: yes }
     rules: [rules/targets/mariadb.yml#MariaDBSlowQueries]
 
+  - id: statement-timeouts
+    aspect: workload
+    section: misuse
+    tier: 3
+    question: 有語句被 max_statement_time 切掉嗎
+    signal: >-
+      increase(max_statement_time_exceeded[5m]) > 0。語句執行超過 max_statement_time 被中斷時 Max_statement_time_exceeded 加 1，
+      用戶端收到 ERROR 1969（實驗：session 設定、SET STATEMENT、global 設定下各切掉一句，都淨 +1）；等 row lock 時到期也加 1，
+      這時用戶端收到的是 1969 而不是 1205。mysqld_exporter v0.21.0 的預設 collector 輸出這個計數，值與 SHOW GLOBAL STATUS 相同。
+      max_statement_time 預設是 0（不限制）；值是 0 時不設計時器，而計數是在計時器的 callback 裡加的，所以有設才會動。
+      這是全域的累計值，看不出是哪一句、是在執行還是在等鎖。
+      mysql_global_variables_max_statement_time 只反映 global 值，session 層級設的上限在 metric 上看不到
+    metrics: [mysql_global_status_max_statement_time_exceeded]
+    evaluate_on: self
+    evidence: tested
+    source: mariadb-server-src
+    refs: [exp-mariadb-timeouts, exp-mariadb-settings, mdb114-to-mst-status-def, mdb114-to-mst-set-timer-skip, mdb114-to-mst-callback-incr]
+    tested_by:
+      - "exp-mariadb-timeouts#t3-max-statement-time-interrupts-query"
+      - "exp-mariadb-timeouts#t3-set-statement-same-result"
+      - "exp-mariadb-timeouts#t3e-global-limit-applies-to-call"
+      - "exp-mariadb-timeouts#t3c-row-lock-wait-interrupted"
+      - "exp-mariadb-timeouts#t4-exporter-default-names"
+      - "exp-mariadb-timeouts#t0-defaults"
+      - "exp-mariadb-settings#s3-metric-is-global-only"
+    upstream: { status: no }
+    rules: [rules/targets/mariadb.yml#MariaDBStatementTimeouts]
+
   - id: innodb-pressure
     aspect: saturation
     section: misuse
@@ -934,14 +1544,15 @@ signals:
     question: 語句錯誤（lock wait timeout、table is full）變多了嗎
     signal: >-
       --collect.perf_schema.eventsstatementssum 的 mysql_perf_schema_events_statements_sum_errors（所有 digest 加總，不受前 250 個限制）。
-      實驗中 row lock 情境的 ERROR 1205 讓它升到 2.1/s；global status 沒有對應的計數器
+      實驗中 row lock 情境的 ERROR 1205 讓它升到 2.1/s；global status 沒有對應的計數器。
+      實驗（MariaDB 11.4.13）：ERROR 1205、1969（max_statement_time）、1197（max_binlog_cache_size）都算進去；語法錯（1064）不算，只算進 events_statements_summary_global_by_event_name
     metrics: [mysql_perf_schema_events_statements_sum_errors, mysql_perf_schema_events_statements_errors_total]
     evaluate_on: self
     applies_when: "performance_schema=ON（MariaDB 預設 OFF，要重啟）"
     silent_failure: 錯誤碼不在 metric 裡；MariaDB 沒有 events_errors_summary_* 表
     evidence: tested
     source: art-mysql-perf
-    refs: [exp-mysql-perf, my-perf-ex-stmtsum-query, my-perf-ex-stmtsum-errors]
+    refs: [exp-mysql-perf, my-perf-ex-stmtsum-query, my-perf-ex-stmtsum-errors, exp-mariadb-trips]
     upstream: { status: no }
     rules: [rules/targets/mariadb.yml#MariaDBStatementErrors]
 
@@ -1679,7 +2290,7 @@ failure_modes:
     tested_by: ["exp-mysql-ha#s7a-max-connections"]
     refs: [exp-mysql-ha, my-trace-mdb-connerr-var]
 
-  # 第二批 Jira 試點（drafts/mariadb-jira/pilot-10-b.md）；都還沒釘 commit 或重現
+  # 第二批 Jira 試點；都還沒釘 commit 或重現
   - id: galera-writeset-too-large
     mechanism: galera-replication
     trigger: Galera 上單一交易改寫整張大表（issue：600 多萬列、2.3 GB 的表重編 id），write set 超過 `wsrep_max_ws_size`
@@ -1989,49 +2600,751 @@ diagnostics:
     tested_by: ["exp-mysql-diag#d1-pt-kill-print-finds-idle"]
 
 bad_queries:
-  - case: 全表掃描、缺索引
+  - id: full-scan
+    case: 全表掃描、缺索引
+    definition: 沒有任何可用的 range 或 index 條件、必須從頭到尾讀完整張表（或整個 index）的 SELECT。
     signals: [slow-queries, slow-sql-visibility, buffer-pool-misses, throughput-drop]
-    visible: >-
-      Slow_queries 增加（依 long_query_time）；開了 performance_schema 時 eventsstatements 每個 digest 的 rows_examined、no_index_used，
-      eventsstatementssum 有全部 digest 加總；工作集放不下時 buffer pool 磁碟讀取升高
-    not_visible: 執行計畫、參數值、排不進前 250 的 digest、執行中的語句（digest 在語句結束才寫入）
-    refs: [exp-mysql-perf, my-trace-mdb-slow, my-perf-ex-stmt-query, my-perf-ex-stmtsum-query, my-asp-mdb-pfs-digest-at-end]
-  - case: 長交易（開了不 commit）
+    visible: Slow_queries 增加（依 long_query_time）；開了 performance_schema 時 eventsstatements 每個 digest 的 rows_examined、no_index_used， eventsstatementssum 有全部 digest 加總；工作集放不下時 buffer pool 磁碟讀取升高。`Select_scan`（全表掃描的是第一個表）或 `Select_full_join`（非第一個表）加 1，`Handler_read_rnd_next` 每讀一列加 1（實驗掃 2 萬列：`Select_scan` 淨 +1、`Handler_read_rnd_next` 淨 +20001）；buffer pool 沒有這些頁時 `Innodb_buffer_pool_reads`、`Innodb_data_reads` 增加（實驗重啟後第一次掃描淨 +87、+89，第二次 `Innodb_buffer_pool_reads` 回到 +0）；`Slow_queries` 不看 `slow_query_log`（實驗 0 與 1 都加）；預設的 `log_slow_filter` 不含 `not_using_index`，沒用到 index 本身不會讓語句算進 `Slow_queries`
+    not_visible: 執行計畫、參數值、排不進前 250 的 digest、執行中的語句（digest 在語句結束才寫入）；掃描進行中 `Innodb_buffer_pool_read_requests` 是否已經增加（每次頁存取先加在交易上，併入全域在 `trx_t::free`，何時呼叫沒有讀）
+    refs: [exp-mysql-perf, my-trace-mdb-slow, my-perf-ex-stmt-query, my-perf-ex-stmtsum-query, my-asp-mdb-pfs-digest-at-end, exp-mariadb-badsql]
+    steps:
+      - part: sql
+        text: 優化器把表的讀取方式定成全表掃描（`JT_ALL`、沒有 range）時，第一個表加 `Select_scan`、非第一個表加 `Select_full_join`，兩種都先呼叫 `set_status_no_index_used()`；它在 THD 設 `SERVER_QUERY_NO_INDEX_USED` 並通知 performance_schema 這個語句沒用到 index。完整 index 掃描（`JT_NEXT`）的第一表同樣加 `Select_scan`。
+        counters: [Select_scan, Select_full_join]
+        signals: [slow-sql-visibility]
+        evidence: code
+        refs: [mdb114-bq-case-jt, mdb114-bq-join-thd, mdb114-bq-join-thd-set, mdb114-bq-join-thd-inc, mdb114-bq-server-status, mdb114-bq-set-statement, mdb114-bq-join-thd-inc-status]
+        also:
+          - text: 對沒有 index 的欄位下 `WHERE` 掃 2 萬列：`Select_scan` 淨 +1。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-full-scan-counters]
+      - part: sql
+        text: 執行時先呼叫 `read_first_record`（全表掃描時 `tab->read_first_record` 設成 `join_init_read_record`），再在迴圈裡呼叫 `info->read_record()`；全表掃描的 `read_record_func` 是 `rr_sequential`，一列一列呼叫 `ha_rnd_next`。每一列累加該語句的 examined row count（`inc_examined_row_count_fast`）。
+        signals: [slow-sql-visibility]
+        evidence: code
+        refs: [mdb114-bq-error-join, mdb114-bq-error-info, mdb114-bq-tab-read, mdb114-bq-info-read, mdb114-bq-ha-rnd, mdb114-bq-join-thd-inc-examined]
+      - part: handler
+        text: '`handler::ha_rnd_next` 呼叫引擎的 `rnd_next`，成功或到尾時 `Handler_read_rnd_next` 加 1。'
+        counters: [Handler_read_rnd_next]
+        signals: [throughput-drop]
+        evidence: code
+        refs: [mdb114-map-result-rnd-next, mdb114-bq-increment-statistics, mdb114-st-handler-read-rnd-next]
+        also:
+          - text: 掃 2 萬列：`Handler_read_rnd_next` 淨 +20001。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-full-scan-counters]
+      - part: rowsearch
+        text: '`ha_innobase::rnd_next` 在掃描開頭呼叫 `index_first`（再轉到 `index_read`），之後每次呼叫 `general_fetch`，兩者最後都進 `row_search_mvcc`。方向是 `ROW_SEL_NEXT` 時 `moves_up` 為真，走到葉頁尾端就呼叫 `btr_pcur_move_to_next_page`。'
+        evidence: code
+        refs: [mdb114-map-error-index-first, mdb114-map-index-read-buf, mdb114-map-row-search-mvcc, mdb114-map-ha-row-search, mdb114-bq-else-if, mdb114-map-err-btr-pcur]
+      - part: rowsearch
+        text: 語句開頭若 `select_lock_type == LOCK_NONE`，在這裡開 read view（`trx->read_view.open`）；`ReadView::open` 的註解寫明這個 view 對 purge 執行緒可見。
+        evidence: code
+        refs: [mdb114-map-prebuilt-select-lock, mdb114-map-trx-read-view, mdb114-map-view-becomes-visible]
+      - part: bp
+        text: '`btr_pcur_move_to_next_page` 用 `btr_block_get` 取下一個葉頁，`btr_block_get` 呼叫 `buf_page_get_gen`；頁不在 buffer pool 時 `buf_page_get_gen` 呼叫 `buf_read_page`；`buf_read_page_low` 以 `READ_SYNC` 讀，讀取期間對 server 標記 `THD_WAIT_DISKIO`。'
+        signals: [buffer-pool-misses]
+        evidence: code
+        refs: [mdb114-bq-buf-block, mdb114-bq-buf-page, mdb114-map-block-buf-read, mdb114-map-auto-fio-space, mdb114-map-thd-wait-begin]
+      - part: bp
+        text: '`buf_pool.stat.n_pages_read` 加 1，`Innodb_buffer_pool_reads` 對應它。`Innodb_buffer_pool_read_requests` 對應 `n_page_gets`；每次頁存取先加在該交易的 `pages_accessed`，併入全域的地方在 `trx_t::free` 內。'
+        counters: [Innodb_buffer_pool_reads, Innodb_buffer_pool_read_requests]
+        signals: [buffer-pool-misses]
+        evidence: code
+        refs: [mdb114-map-buf-buf-pool-stat, mdb114-map-buf-page-bpage, mdb114-map-buffer-pool-reads, mdb114-bq-trx-pages, mdb114-bq-buf-pool]
+        also:
+          - text: 掃 2 萬列、頁都在 buffer pool 時：`Innodb_buffer_pool_read_requests` 淨 +87；`Innodb_buffer_pool_reads`、`Innodb_data_reads` 都是 +0。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-full-scan-counters]
+          - text: 重啟後（buffer pool 不 load）第一次全表掃描：`Innodb_buffer_pool_reads` 淨 +87、`Innodb_data_reads` 淨 +89；第二次掃描 `Innodb_buffer_pool_reads` 回到 +0。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-cold-scan-reads]
+      - part: read-ahead
+        text: 取下一個葉頁時 `btr_block_get(..., &first_access)` 回報是否第一次存取；`first_access` 為真時呼叫 `buf_read_ahead_linear`；`btr_block_get` 的 `first` 參數註解是「set if this is a first-time access to the page」。
+        evidence: code
+        refs: [mdb114-bq-if-first, mdb114-map-btr-buf-read, mdb114-bq-set-if]
+      - part: read-ahead
+        text: '`buf_read_ahead_linear` 在 `innodb_read_ahead_threshold` 為 0 時直接回 0；目前頁不是預讀區的邊界頁（非 descending 時 `page_id != high_1`）就放棄；區內頁面依序被存取過才走到「可以預讀」，並對區內每一頁呼叫 `buf_read_page_low`；目前未完成的讀取數太多時也放棄。是否發出預讀取決於這些條件。'
+        evidence: code
+        refs: [mdb114-map-srv-read-ahead, mdb114-bq-const-bool, mdb114-bq-if-descending, mdb114-bq-if-we, mdb114-map-buf-buf-read, mdb114-map-os-aio-pending]
+        also:
+          - text: 重啟後（buffer pool 不 load）第一次全表掃描：`Innodb_buffer_pool_read_ahead` 淨 +0。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-cold-scan-reads]
+      - part: read-ahead
+        text: 預讀的頁一樣經過 `buf_page_init_for_read`；預讀另外加 `n_ra_pages_read`，對外是 `Innodb_buffer_pool_read_ahead`。
+        counters: [Innodb_buffer_pool_read_ahead]
+        signals: [buffer-pool-misses]
+        evidence: code
+        refs: [mdb114-map-buf-page-bpage, mdb114-map-buf-pool-stat, mdb114-map-buffer-pool-read, mdb114-map-buf-buf-read]
+      - part: files
+        text: 讀取交給 `space->io`；`os_aio` 在 `!type.is_async()` 的分支先返回，非同步的分支遞增 `os_n_file_reads`，`Innodb_data_reads` 對應它；同步讀在哪裡計數沒有讀。
+        counters: [Innodb_data_reads]
+        evidence: code
+        refs: [mdb114-map-auto-fio-space, mdb114-bq-err-os, mdb114-bq-os-file, mdb114-map-srv-export-vars-innodb, mdb114-st-innodb-data-reads]
+      - part: bp
+        text: 新讀進來的頁以 `buf_LRU_add_block(bpage, true)` 放進 LRU 的 old 區；free list 沒有頁時，註解寫明從 LRU 尾端找一個可以釋放的頁（「search from the end of the LRU list」），找不到就迴圈等待並把 `LRU_waits` 加 1，對外名稱是 `Innodb_buffer_pool_wait_free`。
+        counters: [Innodb_buffer_pool_wait_free]
+        signals: [innodb-pressure]
+        evidence: code
+        refs: [mdb114-bq-buf-lru, mdb114-bq-search-from, mdb114-map-buf-buf-pool, mdb114-bq-buffer-pool]
+      - part: bp
+        text: old 區的頁要被移到前端，需要「淘汰已經開始」且「第一次存取距今已超過 `buf_LRU_old_threshold_ms`」；系統變數 `innodb_old_blocks_time` 預設 1000；`innodb_old_blocks_pct` 預設 `100 * 3 / 8`。
+        evidence: code
+        refs: [mdb114-bq-if-buf, mdb114-bq-else-if-buf, mdb114-bq-static-mysql, mdb114-bq-null-null, mdb114-bq-static-mysql-sysvar, mdb114-bq-null-innodb]
+      - part: slowlog
+        text: 語句結束時 `log_slow_statement` 判斷：THD 有 `SERVER_QUERY_NO_INDEX_USED` 且 `log_slow_filter` 含 `not_using_index` 才把語句視為慢（另有 `!(query_plan_flags & QPLAN_STATUS)` 條件）；`log_slow_filter` 預設是去掉 `not_using_index` 的全部旗標，所以預設下沒用到 index 本身不會讓語句變成慢查詢。`utime_after_query >= utime_after_lock + long_query_time`（從取得鎖之後起算）且 examined row count 不小於 `min_examined_row_limit` 時，`long_query_count++`，對外是 `Slow_queries`。
+        counters: [Slow_queries]
+        signals: [slow-queries]
+        evidence: code
+        refs: [mdb114-bq-server-query, mdb114-bq-default-my, mdb114-map-utime-after-query, mdb114-bq-thd-status]
+        also:
+          - text: '`long_query_time` 設成 0 時，全表掃描那一句讓 `Slow_queries` 淨 +1；`slow_query_log` 是 0 或 1 都一樣（`Slow_queries` 不看 `slow_query_log`）。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-slow-queries-without-slow-log]
+          - text: '`log_slow_filter` 只留 `not_using_index`、`long_query_time` 維持 10 時，同一個全表掃描仍讓 `Slow_queries` 淨 +1，`mysql.slow_log` 裡有 `rows_examined` 20000 的列；`log_queries_not_using_indexes` 預設是 0。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b1-not-using-index-filter]
+    spreads:
+      - via: bp
+        to: 其他連線的頁
+        text: 掃描讀進來的頁放進 LRU 的 old 區，要找空位時從 LRU 尾端找；別的查詢要的頁因此被淘汰。
+        evidence: inferred
+        refs: [mdb114-bq-buf-lru, mdb114-bq-search-from, mdb114-bq-if-buf, mdb114-bq-else-if-buf]
+        missing: 淘汰順序只由 LRU 位置決定、不分是誰讀進來的，這一點只看到 `buf_LRU_free_from_common_LRU_list` 沿 LRU 往前掃，沒有讀 old 區大小的維護與實際淘汰比例；沒有實驗
+      - via: files
+        to: 其他連線的讀取
+        text: 同步讀與預讀都排進 `os_aio`，別的連線的讀取因此變慢。
+        evidence: inferred
+        refs: [mdb114-map-os-aio-pending]
+        missing: 沒有讀 `os_aio` 佇列的實作與 `innodb_read_io_threads` 的使用
+      - via: rowsearch
+        to: purge
+        text: 掃描進行期間它的 read view 讓 history list 變長。
+        evidence: inferred
+        refs: [mdb114-map-view-becomes-visible, mdb114-map-purge-sys-clone, mdb114-map-read-trx-read]
+        missing: 沒有讀這個 view 在語句結束前會不會被關掉；`purge-blocked-by-read-view` 的實驗是「交易開著不結束」，不是單一長語句
+      - via: rowsearch
+        to: rowlock
+        text: 語句開頭 `select_lock_type == LOCK_NONE` 時在這裡只開 read view（`trx->read_view.open`）；否則走取表鎖的 else 分支。
+        evidence: code
+        refs: [mdb114-map-prebuilt-select-lock, mdb114-map-trx-read-view]
+    order_note: 第 6、7、11、12 步（讀頁、`n_pages_read` 加 1、`os_aio`、`LRU_waits` 加 1）之間的先後，是依一次讀頁的呼叫關係排的；這幾步讀到的原始碼各自只顯示自己那一段，沒有同一段原始碼直接顯示彼此的先後。
+  - id: long-transaction
+    case: 長交易（開了不 commit）
+    definition: 一個交易（含 `START TRANSACTION WITH CONSISTENT SNAPSHOT`）開了之後一直不 commit 也不 rollback；交易裡可能只讀、也可能改過列。
     signals: [long-transactions, undo-history, metadata-locks]
     visible: innodb_trx 的 oldest_transaction_age_seconds；Innodb_history_list_length 變長（實驗 50 秒到 13,663）；後面有 DDL 時變成 metadata lock 排隊
     not_visible: 交易裡跑了哪些語句、是哪個應用
     refs: [exp-mysql-ha, exp-mysql-perf, my-innodb-trx-query]
-  - case: 查詢造成的 row lock 爭用與 deadlock
+    steps:
+      - part: conn
+        text: 這條連線的交易不結束，read view 一直留著。
+        signals: [long-transactions]
+        cites: [purge-blocked-by-read-view]
+      - part: mdl
+        text: 交易讀過或改過的表，共享 MDL 持有到交易結束。
+        cites: [ddl-behind-open-transaction]
+      - part: rowlock
+        text: 交易如果改過列，列鎖持有到 commit 或 rollback，其他 session 要改同一列就排隊。
+        counters: [Innodb_row_lock_current_waits]
+        signals: [lock-waits]
+        cites: [row-lock-held-by-open-transaction]
+      - part: purge
+        text: read view 不關，purge 過不了這個 read view，history list 變長；交易結束後降回去。
+        counters: [Innodb_history_list_length]
+        signals: [undo-history]
+        cites: [purge-blocked-by-read-view]
+        also:
+          - text: '`ReadView::open` 的註解寫明開啟後的 view 對 purge 執行緒可見；`trx_purge` 每批先呼叫 `clone_oldest_view`，它把所有交易的 read view 合併成一個。'
+            evidence: code
+            refs: [mdb114-map-view-becomes-visible, mdb114-map-purge-sys-clone, mdb114-map-read-trx-read]
+    spreads:
+      - via: purge
+        to: undo 清理（purge）
+        text: history list 變長。
+        cites: [purge-blocked-by-read-view]
+      - via: rowlock
+        to: 其他連線
+        text: 只有交易改過列時：改同一列的 session 排隊到 `innodb_lock_wait_timeout`。
+        cites: [row-lock-held-by-open-transaction]
+      - via: mdl
+        to: 其他連線
+        text: 交易持有的共享 MDL 會擋住後來的 DDL，DDL 後面的語句再排隊。
+        cites: [ddl-behind-open-transaction]
+      - via: mdl
+        to: 其他連線
+        text: 另一種成因（依據是推論）：連線執行 `HANDLER … OPEN` 不關，持有 MDL 但 `innodb_trx` 沒有對應交易，長交易的訊號不會響。
+        evidence: inferred
+        missing: 失效模式 `mdl-held-by-handler-open` 的依據是推論，沒有原始碼或實驗
+      - via: files
+        to: undo 佔用的空間
+        text: history list 變長讓 undo tablespace 變大。
+        evidence: inferred
+        missing: 卡片沒有寫、也沒有讀 undo 空間的釋放
+    continues: [ddl-behind-transaction]
+    failure_modes:
+      - id: purge-blocked-by-read-view
+        why: 長交易開著不結束，就是那個讓 read view 一直留著、purge 過不了的交易（含 consistent snapshot）。
+      - id: row-lock-held-by-open-transaction
+        why: 長交易改過列時，它就是鎖住列之後不 commit 的那個交易；還要有別的 session 更新同一列才會排隊。
+      - id: ddl-behind-open-transaction
+        why: 長交易讀過或改過某張表時，它就是讀過那張表後不 commit 的那個交易；還要之後有人對同一張表下 ALTER TABLE 才會卡。
+  - id: row-lock-contention
+    case: 查詢造成的 row lock 爭用與 deadlock
+    definition: 兩個以上的 session 以修改為目的（UPDATE、DELETE 等）去碰同一批列：一個先拿鎖不放、其他的排隊；或兩邊以相反順序拿鎖形成環。
     signals: [lock-waits, deadlocks, statement-errors, throughput-drop, active-sessions]
-    visible: >-
-      innodb_row_lock_current_waits（最多等於應用連線數）與 rate(innodb_row_lock_time)；global status 的 Innodb_deadlocks；
-      開了 performance_schema 時 1205 算進語句錯誤數；threads_running 先升、commit 速率跟著掉；ASH 取樣器的 lock_row 等待數
+    visible: innodb_row_lock_current_waits（最多等於應用連線數）與 rate(innodb_row_lock_time)；global status 的 Innodb_deadlocks； 開了 performance_schema 時 1205 算進語句錯誤數；threads_running 先升、commit 速率跟著掉；ASH 取樣器的 lock_row 等待數
     not_visible: 誰擋住誰、錯誤碼
     refs: [exp-mysql-perf, exp-mysql-ha, mariadb-innodb-deadlocks, my-perf-ex-stmtsum-errors, my-asp-exp-ash]
-  - case: 暫存表落到磁碟
+    steps:
+      - part: sql
+        text: 掃描讀到別的 session 鎖住的列也會等（依據是推論）。例：`SKIP LOCKED` 工作佇列裡的 `DELETE … WHERE id IN (…)` 在小表被選成全表掃描。
+        evidence: inferred
+        missing: 失效模式 `scan-waits-on-rows-outside-range` 的依據是推論，沒有原始碼或實驗
+      - part: rowlock
+        text: 列鎖持有到 commit 或 rollback，其他 session 更新同一列就排隊；等待者計入 `Innodb_row_lock_current_waits`。
+        counters: [Innodb_row_lock_current_waits]
+        signals: [lock-waits]
+        cites: [row-lock-held-by-open-transaction]
+      - part: conn
+        text: '`threads_running` 先升、commit 速率跟著掉，`innodb_row_lock_current_waits` 最多等於應用連線數。'
+        counters: [Threads_running]
+        signals: [throughput-drop, active-sessions]
+        cites: [row-lock-held-by-open-transaction]
+      - part: rowlock
+        text: 等待到 `innodb_lock_wait_timeout`，語句失敗（1205）；開了 performance_schema 時 1205 算進語句錯誤數。
+        signals: [statement-errors]
+        cites: [row-lock-held-by-open-transaction]
+        also:
+          - text: '`innodb_lock_wait_timeout` 設成 1 時，等待者收到 ERROR 1205 Lock wait timeout exceeded，只有那一句被 rollback：交易還開著（`@@in_transaction` 1）；`innodb_rollback_on_timeout` 預設 0；`Innodb_row_lock_waits` 加 1。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b8-lock-wait-timeout-statement-only]
+      - part: rowlock
+        text: 兩個交易以相反順序拿鎖形成環時，InnoDB 選一個 victim rollback（收到 1213），`Innodb_deadlocks` 增加。
+        counters: [Innodb_deadlocks]
+        signals: [deadlocks]
+        cites: [deadlock-by-lock-order, deadlock-counter-in-find-cycle]
+        also:
+          - text: '`Innodb_deadlocks` 對應 `lock_sys.deadlocks`；11.4.13 的兩段原始碼都顯示 `find_cycle(trx)` 之後有 `lock_sys.deadlocks++`。'
+            evidence: code
+            refs: [mdb114-st-innodb-deadlocks, mdb114-bq-trx-cycle, mdb114-bq-lock-sys]
+          - text: 10.6.28 也是 `find_cycle` 之後 `lock_sys.deadlocks++`（`Deadlock::report` 的標頭在另一段原始碼）；兩版其餘區塊寫法不同，沒有比；10.11、11.8、12.3 沒有比。
+            evidence: code
+            refs: [mdb106-bq-static-trx, mdb106-bq-lock-sys]
+    spreads:
+      - via: rowlock
+        to: 其他連線
+        text: 等同一批列的 session 排隊到逾時。
+        cites: [row-lock-held-by-open-transaction]
+      - via: conn
+        to: 整個應用的吞吐量
+        text: '`threads_running` 上升、commit 速率下降。'
+        cites: [row-lock-held-by-open-transaction]
+      - via: rowlock
+        to: 被選為 victim 的交易
+        text: 那個交易整個 rollback。
+        cites: [deadlock-by-lock-order]
+    continues: [full-scan]
+    failure_modes:
+      - id: row-lock-held-by-open-transaction
+        why: 一個 session 先拿鎖不放、其他 session 排隊更新同一批列時，就是這個失效模式的成因。
+      - id: deadlock-by-lock-order
+        why: 兩個 session 以相反順序拿鎖形成環時，就是這個失效模式的成因（兩個交易以相反順序更新同兩列）。
+  - id: tmp-table-to-disk
+    case: 暫存表落到磁碟
+    definition: 查詢需要內部暫存表（DISTINCT、無法靠 index 順序的 GROUP BY／ORDER BY、window function 等），而這張暫存表最後建在磁碟上，不在記憶體裡。
     signals: [tmp-tables, slow-sql-visibility]
-    visible: created_tmp_disk_tables / created_tmp_tables（實驗 6.5/s、44%）；11.8 起 Tmp_space_used；開了 performance_schema 時 digest 也有暫存表計數
+    visible: created_tmp_disk_tables / created_tmp_tables（實驗 6.5/s、44%）；11.8 起 Tmp_space_used；開了 performance_schema 時 digest 也有暫存表計數。一張從記憶體轉到磁碟的暫存表讓 `Created_tmp_tables` 加 2、`Created_tmp_disk_tables` 加 1（實驗淨 +2、+1），這個比例對這張表是 1/2；一開始就建在磁碟的（帶 TEXT 欄位的 DISTINCT、`tmp_table_size` 0）兩個各加 1（實驗）；`Handler_tmp_write` 每寫一列加 1，轉換時既有的列再加一次（實驗結果 2 萬列：不轉換 +20000、轉換 +20088）；轉換期間這條連線的狀態是 `Converting HEAP to` 接暫存表引擎的名稱（讀碼）
     not_visible: 11.8 以前的暫存空間用量
-    refs: [exp-mysql-perf, my-asp-mdb-tmp-disk, ver-mdb118-tmp-space]
-  - case: 回傳大量資料的查詢
+    refs: [exp-mysql-perf, my-asp-mdb-tmp-disk, ver-mdb118-tmp-space, exp-mariadb-badsql]
+    steps:
+      - part: sql
+        text: '`test_if_need_tmp_table` 在 `const_tables != table_count` 時，有 `select_distinct`、`!simple_order`、`!simple_group`、`group_list && order` 或 `OPTION_BUFFER_RESULT` 就回真（註解寫「ORDER BY or GROUP BY on fields not in the first table」）；有 window function 時也回真。`need_tmp` 為真時在 `if (need_tmp)` 內建暫存表（註解「Create a tmp table」）。'
+        evidence: code
+        refs: [mdb114-map-select-distinct-simple, mdb114-map-need-tmp]
+      - part: tmpt
+        text: 建暫存表時，引擎在 `Create_tmp_table::choose_engine` 選：有 blob 欄位或要用 unique constraint（還有 `big_tables`、`tmp_memory_table_size` 為 0 等）時直接建磁碟引擎，否則建 HEAP；HEAP 的列數上限由 `MIN(tmp_memory_table_size, max_heap_table_size) / 列長` 決定。第一次開啟暫存表（`open_tmp_table`、`!table->is_created()`）時加 `Created_tmp_tables`。
+        counters: [Created_tmp_tables]
+        signals: [tmp-tables]
+        evidence: code
+        refs: [mdb114-map-share-blob-fields, mdb114-map-my-min-thd, mdb114-bq-table-in]
+        also:
+          - text: '`tmp_table_size` 設成 0（`max_heap_table_size` 的下限是 16384）時，暫存表直接建在磁碟：`Created_tmp_tables` 淨 +1、`Created_tmp_disk_tables` 淨 +1，沒有轉換。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b4-zero-tmp-size-direct-disk]
+          - text: 帶 TEXT 欄位的 DISTINCT 不調參數也直接用磁碟暫存表：`Created_tmp_tables` 淨 +1、`Created_tmp_disk_tables` 淨 +1、`Handler_tmp_write` 淨 +20000。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b4-blob-distinct]
+      - part: tmpt
+        text: join 的結果列由 `end_write` 用 `ha_write_tmp_row` 寫進暫存表，每寫一列加 `ha_tmp_write_count`，對外是 `Handler_tmp_write`。HEAP 寫入時列數超過上限（`records > max_records`）或配新區塊時資料加索引長度達到 `info->max_table_size` 就回 `HA_ERR_RECORD_FILE_FULL`；`end_write` 在寫入出錯（`is_fatal_error`，非重複鍵）時呼叫 `create_internal_tmp_table_from_heap`。
+        counters: [Handler_tmp_write]
+        evidence: code
+        refs: [mdb114-bq-if-error, mdb114-bq-increment-statistics-ssv, mdb114-st-handler-tmp-write, mdb114-map-info-records-info, mdb114-bq-if-create]
+      - part: tmpt
+        text: '`create_internal_tmp_table_from_heap` 先確認來源是 HEAP 且錯誤是表滿，否則直接報錯；接著把這條連線的狀態設成 `Converting HEAP to ` 接 `TMP_ENGINE_NAME`（程式裡叫 `stage_converting_heap_to_myisam`）。'
+        evidence: code
+        refs: [mdb114-bq-create-internal, mdb114-map-error-ha-err, mdb114-bq-thd-stage, mdb114-bq-stage-converting]
+      - part: aria
+        text: 用 `create_internal_tmp_table` 建 Aria 表：資料檔大小上限取 `tmp_disk_table_size`，記錄格式依條件選 STATIC_RECORD（列長小於 64 且沒有 blob）、DYNAMIC_RECORD（用於去除重複）或 BLOCK_RECORD；建成後 `Created_tmp_disk_tables` 與 `Created_tmp_tables` 各加 1。
+        counters: [Created_tmp_disk_tables, Created_tmp_tables]
+        signals: [tmp-tables]
+        evidence: code
+        refs: [mdb114-bq-create-info, mdb114-bq-share-reclength, mdb114-bq-table-used, mdb114-map-sql-inc-status, mdb114-bq-table-in-use]
+        also:
+          - text: GROUP BY 的暫存表放不下而轉成 Aria 時（`tmp_table_size` 與 `max_heap_table_size` 都是 16384），`Created_tmp_tables` 淨 +2、`Created_tmp_disk_tables` 淨 +1；不調參數時是 +1、+0。
+            evidence: tested
+            refs: [exp-mariadb-badsql, mdb114-bq-table-in, mdb114-bq-table-in-use]
+            tested_by: [exp-mariadb-badsql#b4-heap-to-aria-counts]
+          - text: 實驗的四個語句（GROUP BY 在不調參數、`tmp_table_size` 0、16384 三種設定，以及帶 TEXT 的 DISTINCT）`Created_tmp_files` 都是 +0。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b4-zero-tmp-size-direct-disk]
+      - part: aria
+        text: 把 HEAP 裡既有的列逐列讀出（`ha_rnd_next`）、寫進 Aria 表（`ha_write_tmp_row`），每個既有的列再加一次 `Handler_tmp_write`；複製完把 HEAP 表關掉並釋放；狀態原本是 `Copying to tmp table` 時，之後改成 `Copying to tmp table on disk`。
+        counters: [Handler_tmp_write]
+        evidence: code
+        refs: [mdb114-bq-while-table, mdb114-bq-write-err, mdb114-bq-void-table, mdb114-bq-copying-to, mdb114-bq-increment-statistics-ssv]
+        also:
+          - text: GROUP BY 的暫存表放不下而轉成 Aria 時（`tmp_table_size` 與 `max_heap_table_size` 都是 16384）：`Handler_tmp_write` 淨 +20088（比結果列數 20000 多 88）；不調參數時是 +20000。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b4-heap-to-aria-counts]
+      - part: aria
+        text: Aria 表有一條寫入路徑透過頁面快取（`pagecache_write`，用 `share->pagecache`）；`share->pagecache` 在開表時由 `multi_pagecache_search(…, maria_pagecache)` 取得，`pagecache_hash` 為空時回傳傳入的預設值（這裡傳的是 `maria_pagecache`），它由 `init_pagecache(maria_pagecache, pagecache_buffer_size, …)` 初始化。
+        evidence: code
+        refs: [mdb114-bq-if-pagecache, mdb114-bq-share-buff, mdb114-bq-return-def, mdb114-bq-init-pagecache, mdb114-bq-size-pagecache]
+      - part: tmpdir
+        text: 這張表的檔案路徑用 `fn_format(path, path, mysql_tmpdir, …)` 組出；Aria 建表時對資料檔的 `mysql_file_sync` 只在「不是 internal table」時做，暫存表建表時帶 `HA_CREATE_INTERNAL_TABLE`。
+        evidence: code
+        refs: [mdb114-bq-fn-format, mdb114-bq-if-internal, mdb114-bq-uint-internal, mdb114-bq-uint-create]
+      - part: disk
+        text: 暫存表的資料檔、索引檔所在的磁碟；資料頁何時從 page cache 寫到檔案、是否 fsync 沒有依據。
+        evidence: inferred
+        refs: [mdb114-bq-fn-format, mdb114-bq-if-internal]
+        missing: Aria page cache 的刷出路徑與 fsync 時機；只確認建表時不對資料檔做 `mysql_file_sync`
+      - part: tmpt
+        text: '`STATIC_RECORD`、`DYNAMIC_RECORD` 格式的 Aria 表，資料檔長度逼近 `max_data_file_length` 時回 `HA_ERR_RECORD_FILE_FULL`（`BLOCK_RECORD` 的寫入路徑沒有讀）；`end_write` 把這個錯誤交給 `create_internal_tmp_table_from_heap`，因為來源不是 HEAP，函式直接 `print_error`，錯誤碼對到 `ER_RECORD_FILE_FULL`。'
+        signals: [statement-errors]
+        evidence: code
+        refs: [mdb114-bq-my-errno, mdb114-bq-my-errno-ha, mdb114-bq-if-create, mdb114-map-error-ha-err, mdb114-bq-table-file, mdb114-bq-case-ha]
+        also:
+          - text: '`tmp_disk_table_size` 設成最小值 1024 時，GROUP BY 回 ERROR 1114 The table ''(temporary)'' is full（`tmp_table_size` 0 與 16384 都一樣）；同樣設定下帶 TEXT 的 DISTINCT（10 列結果）沒有出錯。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b4-tmp-disk-table-size-full]
+      - part: tmpt
+        text: '`free_tmp_table` 內呼叫 `drop_table` 刪掉這張表的檔案。'
+        evidence: code
+        refs: [mdb114-bq-entry-file]
+    spreads:
+      - via: tmpdir
+        to: 其他連線
+        text: 所有連線共用同一個 tmpdir；這種暫存表佔用的空間可能讓 tmpdir 滿（`binlog-cache-spill-with-full-tmpdir` 的前提是 tmpdir 滿）。
+        evidence: inferred
+        refs: [mdb114-bq-fn-format]
+        missing: 11.4.13 沒有找到 tmpdir 用量的 status，沒有實驗，不知道這種暫存表是不是讓它滿的原因
+      - via: aria
+        to: 其他連線的 Aria 存取
+        text: 沒有另外指定快取的 Aria 表都用同一個 `maria_pagecache`；暫存表的頁因此和其他 Aria 表互相擠掉。
+        evidence: inferred
+        refs: [mdb114-bq-share-buff, mdb114-bq-return-def]
+        missing: 沒有讀 page cache 的淘汰，也不知道 BLOCK_RECORD 以外的格式是否進 page cache；「用同一個 `maria_pagecache`」是讀碼，「互相擠掉」是推論
+      - via: tmpt
+        to: 自己（這條連線）
+        text: 轉換期間設的狀態字串（`Converting HEAP to ` 接 `TMP_ENGINE_NAME`、`Copying to tmp table on disk`）設在這條連線的 `thd` 上。
+        evidence: code
+        refs: [mdb114-bq-thd-stage, mdb114-bq-stage-converting, mdb114-bq-copying-to]
+    order_note: 第 5 步（建 Aria 表）與第 6 步（把 HEAP 的列複製進去）的先後，是依 `create_internal_tmp_table_from_heap` 的流程排的；兩步讀到的原始碼各自在不同段落，沒有直接顯示彼此的先後。
+  - id: large-result-set
+    case: 回傳大量資料的查詢
+    definition: 結果集很大（很多列或很寬的列），而且計畫本身不需要暫存表或排序的 SELECT。計畫需要暫存表或 filesort 時，前半段是 `tmp-table-to-disk`、`heavy-join`、`large-sort` 的路徑，再接這裡的送出步驟。
     signals: [slow-sql-visibility]
-    visible: 開了 performance_schema 時 eventsstatements 每個 digest 的 rows_sent 與 rows_examined
-    not_visible: 單一查詢回傳的位元組數、客戶端的記憶體；本專案沒有實驗或原始碼依據可寫 global 的位元組計數
-    refs: [my-perf-ex-stmt-query]
-  - case: DDL 卡在長交易後面（metadata lock）
+    visible: 開了 performance_schema 時 eventsstatements 每個 digest 的 rows_sent 與 rows_examined；global status `Bytes_sent`：每次寫出成功後位元組數加到這條連線的累計（實驗 `SELECT *` 回傳 2 萬列，session 淨 +1036845），mysqld_exporter v0.21.0 預設輸出 `mysql_global_status_bytes_sent`；寫出失敗或被中斷的連線，結束時算進 `Aborted_clients`（讀碼）
+    not_visible: 單一查詢回傳的位元組數（`Bytes_sent` 是每條連線的累計、不分語句，只能在同一條連線上前後相減）、客戶端的記憶體；global 的 `Bytes_sent` 為什麼比 session 多幾個位元組（實驗沒有其他連線時，global 的差 +1037632、session 的差 +1037624，原因沒有查）
+    refs: [my-perf-ex-stmt-query, exp-mariadb-badsql]
+    steps:
+      - part: sql
+        text: 進入執行階段時把這條連線的狀態設成 `Sending data`，接著才呼叫 `do_select`。
+        evidence: code
+        refs: [mdb114-bq-thd-stage-info, mdb114-bq-result-send, mdb114-bq-error-result, mdb114-bq-stage-sending]
+      - part: sql
+        text: 最後一個表的 `next_select` 由 `setup_end_select_func` 設，不需要分組時選 `end_send`；每一列往下交給 `next_select`，送出時呼叫 `send_data_with_check`，再到 `select_send::send_data`：把這一列放進 `Protocol`、`inc_sent_row_count(1)`，然後在 `thd->vio_ok()` 時呼叫 `protocol->write()`。
+        evidence: code
+        refs: [mdb114-bq-setup-end, mdb114-bq-return-end, mdb114-bq-rc-join, mdb114-bq-join-result, mdb114-bq-thd-inc, mdb114-bq-dbug-return]
+      - part: sql
+        text: 是否不需要暫存表由 `test_if_need_tmp_table` 決定；使用者要求 buffer result（`OPTION_BUFFER_RESULT`）也是需要暫存表的條件之一。
+        evidence: code
+        refs: [mdb114-bq-my-test]
+      - part: net
+        text: '`Protocol::write` 呼叫 `my_net_write`，`my_net_write` 把封包交給 `net_write_buff`；`net_write_buff` 把資料複製進這條連線的 `net->buff`，裝不下時才用 `net_real_write` 送出；單一封包比 `net->max_packet` 大時直接送、不經緩衝。'
+        evidence: code
+        refs: [mdb114-bq-dbug-return-my, mdb114-bq-my-bool, mdb114-bq-if-net, mdb114-bq-return-net]
+      - part: net
+        text: 每次寫出成功後，位元組數加進這條連線的 `bytes_sent`，對外是 status `Bytes_sent`。
+        counters: [Bytes_sent]
+        evidence: code
+        refs: [mdb114-bq-update-statistics, mdb114-bq-thd-thd, mdb114-st-bytes-sent]
+        also:
+          - text: '`SELECT *` 回傳 2 萬列：`Bytes_sent` 的 session 淨 +1036845；沒有其他連線時，global 的差（+1037632）比 session 的差（+1037624）多幾個位元組，不完全相等。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b5-bytes-sent]
+      - part: net
+        text: '`vio_write` 在迴圈裡把緩衝寫到 socket；`send_data` 把 `protocol->write()` 的結果回傳。'
+        evidence: code
+        refs: [mdb114-bq-length-vio, mdb114-bq-dbug-return]
+        also:
+          - text: 對方不收時，語句停在 `vio_write`，等多久由 `net_write_timeout` 決定。
+            evidence: inferred
+            refs: [mdb114-bq-length-vio, mdb114-bq-my-net, mdb114-bq-vio-timeout]
+            missing: 沒有讀 `vio_write` 在對方不收時的行為，socket 本身的緩衝是作業系統的事
+      - part: net
+        text: '`net_write_timeout` 是 session 變數，說明文字是「Number of seconds to wait for a block to be written to a connection before aborting the write」，預設是 `NET_WRITE_TIMEOUT`，值是 60；改變時透過 `my_net_set_write_timeout` 套到這條連線的 vio。'
+        evidence: code
+        refs: [mdb114-bq-before-aborting, mdb114-bq-default-net, mdb114-bq-define-net, mdb114-bq-my-net, mdb114-bq-vio-timeout]
+      - part: net
+        text: 寫入失敗（或被中斷）時 `net->error` 設成 2、錯誤碼設成 `ER_NET_WRITE_INTERRUPTED` 或 `ER_NET_ERROR_ON_WRITE`。
+        evidence: code
+        refs: [mdb114-bq-net-last, mdb114-bq-close-socket]
+      - part: conn
+        text: 連線結束時 `end_connection` 檢查 `thd->killed` 或「`net->error` 不為 0 且 vio 還在」，成立就加 `aborted_threads`，對外是 status `Aborted_clients`。
+        counters: [Aborted_clients]
+        signals: [aborted-connects]
+        evidence: code
+        refs: [mdb114-bq-if-unlikely, mdb114-bq-statistic-increment, mdb114-st-aborted-clients]
+      - part: mdl
+        text: 語句還在送結果時，它對用到的表持有共享 MDL；語句停在寫出時，DDL 要的排他 MDL 就等在它後面。
+        signals: [metadata-locks]
+        evidence: inferred
+        refs: [mdb114-bq-length-vio]
+        missing: 卡片沒有以「正在送結果的語句」為成因的失效模式；語句停在寫出的部分只有讀碼，兩者的組合沒有實驗
+    spreads:
+      - via: net
+        to: 自己（這條連線）
+        text: 結果集不會整份留在 server 端：每一列寫進 `net->buff` 後就往下一列走。
+        evidence: code
+        refs: [mdb114-bq-rc-join, mdb114-bq-join-result, mdb114-bq-thd-inc, mdb114-bq-if-net]
+      - via: mdl
+        to: 其他連線
+        text: DDL 的排他 MDL 等在這條語句後面，之後的語句再排在 DDL 後面。
+        evidence: inferred
+        missing: 前提是這條語句停在寫出或執行很久，沒有實驗
+      - via: rowsearch
+        to: purge
+        text: 掃描期間的 read view 對 purge 可見，讓 history list 變長。
+        evidence: inferred
+        refs: [mdb114-map-view-becomes-visible, mdb114-map-purge-sys-clone, mdb114-map-read-trx-read]
+        missing: 沒有讀這個 view 在送結果期間會不會被關掉，也沒有實驗
+      - via: qcache
+        to: query cache
+        text: '`net_real_write` 在編譯有 query cache 時呼叫 `query_cache_insert`。'
+        evidence: code
+        refs: [mdb114-bq-query-cache]
+        also:
+          - text: '`query_cache_type` 在 11.4.13 官方映像的預設是 OFF。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b0-defaults]
+    continues: [ddl-behind-transaction]
+    order_note: 「進入執行階段」到「`my_net_write` 寫出」之間，只有 `protocol->write()` 呼叫 `my_net_write(&thd->net…)` 這一處在同一段原始碼；`end_send`、`send_data` 到 `protocol->write()` 的先後是依呼叫關係排的，讀到的原始碼沒有直接顯示。
+  - id: ddl-behind-transaction
+    case: DDL 卡在長交易後面（metadata lock）
+    definition: 一個交易讀過或改過某張表後不 commit，之後另一條連線對同一張表下 `ALTER TABLE` 之類需要排他 MDL 的語句。
     signals: [metadata-locks, throughput-drop]
-    visible: >-
-      processlist 的 state="waiting_for_table_metadata_lock"（實驗 9 個 session、commit 0）；裝 metadata_lock_info 後 query-exporter 的阻擋者數（MariaDBMetadataLockBlocker）；
-      row lock 與長交易規則都不響
+    visible: processlist 的 state="waiting_for_table_metadata_lock"（實驗 9 個 session、commit 0）；裝 metadata_lock_info 後 query-exporter 的阻擋者數（MariaDBMetadataLockBlocker）； row lock 與長交易規則都不響
     not_visible: 沒裝 metadata_lock_info 時看不到阻擋者；排在 ALTER 後面、自己沒持有鎖的 SELECT 找不到阻擋者
     refs: [exp-mysql-perf, my-processlist-query, my-q-exp]
-  - case: 連線風暴（短連線反覆連線、斷線）
+    steps:
+      - part: mdl
+        text: 長交易持有的共享 MDL 到交易結束。
+        cites: [ddl-behind-open-transaction]
+      - part: mdl
+        text: DDL 要排他 MDL，拿不到就等；processlist 的狀態是 `Waiting for table metadata lock`。
+        signals: [metadata-locks]
+        cites: [ddl-behind-open-transaction]
+      - part: mdl
+        text: DDL 等待期間，後到的語句（包含只讀的 SELECT）全部排在 DDL 後面，所以整張表的存取停住，commit 速率掉到 0。
+        signals: [throughput-drop, metadata-locks]
+        cites: [ddl-behind-open-transaction]
+      - part: conn
+        text: 排隊的 session 各佔一條連線；連線數一路累積到 `max_connections` 時，接 `connection-storm` 的路徑。
+        counters: [Threads_connected]
+        signals: [connections]
+        evidence: inferred
+        missing: 卡片只有 `ddl-behind-open-transaction`（實驗到 9 個 session 在等）與 `connections-exhausted`（成因是連線數到 `max_connections`）兩個獨立的失效模式，沒有實驗或原始碼顯示前者會走到後者
+    spreads:
+      - via: mdl
+        to: 所有碰這張表的連線
+        text: 包括只讀的 SELECT：它們排在 DDL 後面。
+        cites: [ddl-behind-open-transaction]
+      - via: conn
+        to: 整個資料庫的連線額度
+        text: 排隊的 session 累積到 `max_connections`，新連線被拒。
+        evidence: inferred
+        missing: 同步驟 4：沒有依據顯示 DDL 排隊會讓連線數走到上限
+    continues: [long-transaction, connection-storm]
+    failure_modes:
+      - id: ddl-behind-open-transaction
+        why: 一個交易讀過或改過某張表後不 commit、另一條連線對同一張表下 ALTER TABLE，就是這個失效模式的成因。
+  - id: connection-storm
+    case: 連線風暴（短連線反覆連線、斷線）
+    definition: 大量連線在短時間內建立，或同時開著很多條連線，使連線數碰到 `max_connections`。
     signals: [connections, aborted-connects, connection-headroom, thread-cache, db-up]
-    visible: >-
-      打滿當下 exporter 也被擋，mysql_up 0、其他 metric 消失；事後 connection_errors_total{error="max_connections"}（實驗 +1,840）、
-      aborted_connects（MariaDB 被拒的連線也算進去，實驗 +2,169）、max_used_connections 101
+    visible: 打滿當下 exporter 也被擋，mysql_up 0、其他 metric 消失；事後 connection_errors_total{error="max_connections"}（實驗 +1,840）、 aborted_connects（MariaDB 被拒的連線也算進去，實驗 +2,169）、max_used_connections 101
     not_visible: 打滿當下的連線數（見 blind_spots，query-exporter 走 extra_port 補）
     refs: [exp-mysql-perf, exp-mysql-ha, mariadb-conn-errors]
+    steps:
+      - part: conn
+        text: 新連線進 `create_new_thread`，先檢查 `connection_count++ >= max_connections + 1`，成立就拒絕；沒成立時，`connection_count + extra_connection_count` 大於 `max_used_connections` 就更新它。`max_connections` 的預設是 `MAX_CONNECTIONS_DEFAULT`，值是 151。
+        counters: [Max_used_connections]
+        signals: [connection-headroom, connections]
+        evidence: code
+        refs: [mdb114-bq-if-connect, mdb114-bq-max-used, mdb114-bq-max-connections, mdb114-bq-default-max, mdb114-bq-define-max, mdb114-st-max-used-connections]
+        also:
+          - text: '`SET GLOBAL max_connections=1` 會被調成 10，並回 Warning 1292 Truncated incorrect max_connections value。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b6-max-connections-floor]
+      - part: net
+        text: 被接受的連線為這條連線配 NET 緩衝（`my_net_init`），登入時另外為 `thd->packet` 配 `net_buffer_length` 大小；`thd->packet.alloc` 失敗時 `aborted_connects` 與 `connection_errors_internal` 各加 1。
+        counters: [Aborted_connects, Connection_errors_internal]
+        evidence: code
+        refs: [mdb114-map-my-net-init, mdb114-map-thd-packet-alloc, mdb114-map-statistic-increment-aborted]
+      - part: mem
+        text: 每個 THD 從 `sizeof(THD)` 起算 `local_memory_used`，之後這條連線上帶 thread-specific 旗標的配置都加到它；全域的 `Memory_used` 是各連線加總再加上其他部分。
+        counters: [Memory_used]
+        evidence: code
+        refs: [mdb114-map-status-var-local, mdb114-map-mysqld-thd-status, mdb114-map-status-var-global, mdb114-st-memory-used]
+      - part: conn
+        text: 超過上限的連線走 `close_with_error(…, ER_CON_COUNT_ERROR)`；`close_with_error` 先 `create_thd(NULL)` 建一個 THD，之後進 `close_and_delete`：錯誤是 `ER_CON_COUNT_ERROR` 時加 `connection_errors_max_connection`，並且不論原因都加 `aborted_connects`。所以被拒絕的連線也計入 `Aborted_connects`。
+        counters: [Connection_errors_max_connections, Aborted_connects]
+        signals: [connections, aborted-connects]
+        evidence: code
+        refs: [mdb114-bq-connect-close, mdb114-bq-thd-thd-create, mdb114-bq-thd-protocol, mdb114-bq-statistic-increment-connection, mdb114-bq-statistic-increment-aborted, mdb114-st-connection-errors-max-connections, mdb114-st-aborted-connects]
+      - part: conn
+        text: 打滿的當下 exporter 也被擋，`mysql_up` 變 0、其他 metric 消失；計數要等連線降下來才抓得到。
+        signals: [db-up, collectors-present]
+        cites: [connections-exhausted]
+        also:
+          - text: extra port 有自己的連線上限 `extra_max_connections`（預設 1）與連線計數 `extra_connection_count`。
+            evidence: code
+            refs: [mdb114-bq-extra-max, mdb114-bq-extra-max-connections, mdb114-bq-valid-range]
+      - part: conn
+        text: 沒有可重用的 thread 時現開（`Threads_created`）；`thread_handling=pool-of-threads` 時 worker 都被卡住，thread 數很快衝到 `thread_pool_max_threads`，之後建不出 thread，新的工作排隊（依據是推論）。
+        counters: [Threads_created]
+        signals: [thread-cache]
+        evidence: inferred
+        missing: 失效模式 `thread-pool-threads-exhausted` 的依據是推論；沒有讀 thread pool 的程式
+    spreads:
+      - via: conn
+        to: 所有新連線（包括 exporter）
+        text: 連線數滿了之後新連線被拒。
+        evidence: code
+        refs: [mdb114-bq-if-connect]
+      - via: mem
+        to: 行程的記憶體用量
+        text: 每條連線的 THD 與 NET 緩衝都記在各自的 `local_memory_used` 並加總進 `Memory_used`；被拒絕的連線也會短暫建一個 THD。
+        evidence: code
+        refs: [mdb114-map-status-var-local, mdb114-map-mysqld-thd-status, mdb114-map-status-var-global, mdb114-bq-thd-thd-create]
+    failure_modes:
+      - id: connections-exhausted
+        why: 大量連線在短時間內建立、或同時開著很多條連線，使連線數碰到 `max_connections`，就是這個失效模式的成因。
+  - id: heavy-join
+    case: heavy join（沒有可用 index 的 join，或 join 之後還要排序、分組）
+    definition: 多表 join 裡某個非第一個表沒有可用的 index 能對上前面表的列，只能對前面表的每一批列從頭掃過整張表。
+    signals: [slow-sql-visibility, throughput-drop]
+    visible: '`Select_full_join` 加 1（實驗兩張 500 列的表以沒有 index 的欄位 join，`join_cache_level` 0、預設、`join_buffer_size=128` 都淨 +1）；`Handler_read_rnd_next` 隨內表被掃的次數增加（實驗 `join_cache_level=0` 淨 +251001、預設（BNL）+1002、`join_buffer_size=128` +8517）；slow log 的 `rows_examined` 在 `join_cache_level=0` 是 250500，用 join cache 時是 500，和 `Handler_read_rnd_next` 不一致（內表讀進來的列沒有算進去）；join 之後再 GROUP BY 時 `Created_tmp_tables`、`Handler_tmp_write`、`Sort_scan`、`Sort_rows` 跟著增加（實驗 +1、+100、+1、+100）；mysqld_exporter v0.21.0 預設輸出 `mysql_global_status_select_full_join`'
+    not_visible: '`join_cache_level` 3 以上的 hash join 與 BKA 下這些計數怎麼動（沒有試）；performance_schema 的 ROWS_EXAMINED（沒有看）；內表反覆掃描讓其他連線的頁被淘汰多少（淘汰比例沒有讀，沒有實驗）'
+    refs: [exp-mariadb-badsql]
+    steps:
+      - part: sql
+        text: 優化器把非第一個表的讀取方式定成全表掃描時，加 `Select_full_join` 並呼叫 `set_status_no_index_used()`。
+        counters: [Select_full_join]
+        signals: [slow-sql-visibility]
+        evidence: code
+        refs: [mdb114-bq-case-jt, mdb114-bq-join-thd-set, mdb114-bq-join-thd-inc]
+        also:
+          - text: 兩張 500 列的表以沒有 index 的欄位 join：`Select_full_join` 在 `join_cache_level` 0、預設、`join_buffer_size=128` 三種設定都淨 +1。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b2-join-cache-rnd-next]
+      - part: sql
+        text: 決定要不要用 join cache：join 順序裡的第一個表、或 `join_cache_level` 為 0 不配；存取方式是 `JT_ALL` 的表配 BNL 型；`join_cache_level` 預設 2。有配 join cache 的表，它前一個表的 `next_select` 設成 `sub_select_cache`；沒有就是一般的 `sub_select`。
+        evidence: code
+        refs: [mdb114-map-cache-level-prev, mdb114-map-case-jt-all, mdb114-bq-join-cache, mdb114-map-default-ref, mdb114-bq-if-jcl, mdb114-bq-tab-next, mdb114-bq-normal-select]
+        also:
+          - text: 11.4.13 官方映像的預設 `join_cache_level` 是 2、`join_buffer_size` 是 262144。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b0-defaults]
+      - part: join
+        text: '`alloc_buffer` 以 `MY_THREAD_SPECIFIC` 配 join buffer；計算緩衝大小的地方有 `MY_MAX(join_buff_size, min_buff_size)`，取兩者較大的；一條查詢的各個 join cache 合計受 `join_buff_space_limit` 管。'
+        evidence: code
+        refs: [mdb114-map-sql-my-malloc, mdb114-map-join-buff-size, mdb114-map-join-buff-space, mdb114-map-curr-buff-space]
+      - part: sql
+        text: 有 join cache：`sub_select_cache` 對每個前面表的列呼叫 `put_record` 放進緩衝；`put_record` 回 true 時才呼叫 `join_records(FALSE)` 去找所有配對（記錄寫入緩衝時 `last_record= (len+…) > rem_space()`，註解寫這一筆放進去之後緩衝會滿）；最後一批在 `end_of_records` 時也走 `join_records(FALSE)`。沒有 join cache：前面表的列通過 `evaluate_join_record` 後交給 `next_select`（內表的 `sub_select`），`sub_select` 每次進入都先呼叫 `read_first_record` 重新開始讀內表。
+        evidence: code
+        refs: [mdb114-bq-if-cache, mdb114-bq-last-record, mdb114-bq-rc-cache, mdb114-bq-rc-cache-join, mdb114-bq-rc-join, mdb114-bq-error-join]
+      - part: join
+        text: '`join_tab_scan->open()` 開始掃描內表，`join_tab_scan->next()` 迴圈逐列讀內表；`JOIN_TAB_SCAN::open` 呼叫 `join_init_read_record`。'
+        evidence: code
+        refs: [mdb114-bq-prepare-to, mdb114-bq-join-tab, mdb114-bq-join-tab-scan, mdb114-bq-return-join]
+        also:
+          - text: 有 join cache 時，`put_record` 回 true 與 `end_of_records` 時各呼叫一次 `join_records`；沒有 join cache 時，前面表通過條件的列各進入一次內表的 `sub_select`（先 `read_first_record`）。
+            evidence: code
+            refs: [mdb114-bq-last-record, mdb114-bq-rc-cache, mdb114-bq-rc-join, mdb114-bq-error-join]
+          - text: 兩張 500 列的表 join：`Handler_read_rnd_next` 在 `join_cache_level=0` 淨 +251001、預設（2，BNL）淨 +1002、`join_buffer_size=128` 淨 +8517。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b2-join-cache-rnd-next]
+      - part: join
+        text: 對內表的每一列，BNL 型會把緩衝裡的每一筆拿來配對檢查，配上的交給 `generate_full_extensions`，再呼叫後面表的 `next_select`。
+        evidence: code
+        refs: [mdb114-bq-if-bnl, mdb114-bq-rc-generate, mdb114-bq-rc-join-tab]
+      - part: handler
+        text: 每一次內表掃描都經過 `join_init_read_record`；之後的讀取步驟見 `full-scan`（這一步讀到的原始碼沒有顯示 `ha_rnd_next` 之後的路徑）。
+        counters: [Handler_read_rnd_next]
+        signals: [throughput-drop]
+        evidence: code
+        refs: [mdb114-bq-return-join]
+      - part: sql
+        text: 結果列：`aggr->set_write_func(end_write…)` 設的寫入函式處理需要暫存表的情形，否則是 `end_send`。`tab->filesort` 時 `if (tab->filesort && tab->sort_table())` 進排序。
+        counters: [Created_tmp_tables, Handler_tmp_write, Sort_scan, Sort_rows]
+        evidence: code
+        refs: [mdb114-bq-aggr-set, mdb114-bq-return-end, mdb114-bq-if-tab]
+        also:
+          - text: join 後加 GROUP BY：`Created_tmp_tables` 淨 +1、`Handler_tmp_write` 淨 +100、`Sort_scan` 淨 +1、`Sort_rows` 淨 +100（100 組）。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b2-join-group-by]
+    spreads:
+      - via: bp
+        to: 其他連線的頁
+        text: 內表被反覆掃描，每次掃描走和 `full-scan` 相同的 LRU old 區與淘汰路徑；別的查詢的頁因此被淘汰。
+        evidence: inferred
+        refs: [mdb114-bq-buf-lru, mdb114-bq-search-from, mdb114-bq-if-buf, mdb114-bq-else-if-buf]
+        missing: 同 `full-scan`：淘汰順序只由 LRU 位置決定這一點沒有讀 old 區大小的維護與實際淘汰比例；沒有實驗
+      - via: mem
+        to: 行程的記憶體用量
+        text: join buffer 以 `MY_THREAD_SPECIFIC` 配置，記在這條連線的 `local_memory_used`，全域 `Memory_used` 是各連線加總。
+        evidence: code
+        refs: [mdb114-map-sql-my-malloc, mdb114-map-mysqld-thd-status, mdb114-map-status-var-global]
+      - via: rowsearch
+        to: purge
+        text: 掃描期間的 read view 對 purge 可見，讓 history list 變長。
+        evidence: inferred
+        refs: [mdb114-map-view-becomes-visible, mdb114-map-purge-sys-clone, mdb114-map-read-trx-read]
+        missing: 語句執行期間 view 是否一直開著沒有查
+      - via: rowsearch
+        to: rowlock
+        text: 語句開頭 `select_lock_type == LOCK_NONE` 時只開 read view；否則走取表鎖的 else 分支。
+        evidence: code
+        refs: [mdb114-map-prebuilt-select-lock, mdb114-map-trx-read-view]
+    continues: [full-scan, tmp-table-to-disk, large-result-set, large-sort]
+  - id: large-sort
+    case: 大量資料的排序（filesort）
+    definition: ORDER BY（或需要排序的 GROUP BY、DISTINCT）沒有任何 index 能提供順序，讀完符合條件的列後在 server 端排序。只寫「從資料表讀整張表去排」的情形，讀取部分同 `full-scan`。
+    signals: []
+    visible: 只有 status 計數，卡片沒有對應的訊號：`Sort_scan` 加 1、`Sort_rows` 加上排序的列數（實驗 2 萬列淨 +1、+20000）；排序緩衝裝滿時寫暫存檔，`Created_tmp_files`、`Sort_merge_passes` 增加（實驗 `sort_buffer_size` 預設 2097152 時淨 +2、+1，32768 時 +3、+8）；不用 addon 欄位時每列回表一次，`Handler_read_rnd` 增加（實驗 `max_length_for_sort_data=4` 時淨 +20000，預設 +0）；`sort_buffer_size` 是最小值 1024 時語句回 ERROR 1038 Out of sort memory，`Sort_scan` 仍淨 +1；mysqld_exporter v0.21.0 預設輸出 `mysql_global_status_sort_merge_passes`、`mysql_global_status_created_tmp_files`
+    not_visible: 排序花了多少時間（實驗只看計數）；暫存檔在 tmpdir 佔多少空間、I/O 排隊多久（沒有依據）；`sort_buffer_size` 小到多少才開始回 ERROR 1038（沒有找）
+    refs: [exp-mariadb-badsql]
+    steps:
+      - part: sql
+        text: 優化器為該表設定 `tab->filesort`；執行時 `sort_table` 在 `join_init_read_record` 裡被呼叫，再呼叫 `filesort()`；進入排序時 `inc_status_sort_scan` 遞增 `Sort_scan`（走 range 時是 `Sort_range`）。
+        counters: [Sort_scan]
+        evidence: code
+        refs: [mdb114-map-tab-filesort, mdb114-map-tab-sort-table, mdb114-map-filesort-thd-table, mdb114-map-inc-status-sort]
+      - part: handler
+        text: 階段一讀列：沒有 `quick_select` 時迴圈用 `ha_rnd_next` 逐列讀表，每讀一列呼叫 `inc_examined_row_count_fast`。
+        evidence: code
+        refs: [mdb114-bq-error-file, mdb114-bq-thd-inc-examined]
+      - part: sort
+        text: 緩衝大小以 `thd->variables.sortbuff_size` 為上限算出可放幾筆（`memory_available / (rec_length + sizeof(char*))`，另與列數取 `MY_MIN`），記憶體以 `MY_THREAD_SPECIFIC` 配置；排完的列數加到 `Sort_rows`（`inc_status_sort_rows`）。
+        counters: [Sort_rows]
+        evidence: code
+        refs: [mdb114-map-sortbuff-size, mdb114-bq-ulonglong-keys, mdb114-map-my-thread-specific, mdb114-map-filesort-inc-status]
+        also:
+          - text: ORDER BY 沒有 index 的欄位、2 萬列：`Sort_scan` 淨 +1、`Sort_rows` 淨 +20000。
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b3-sort-spill-counters]
+          - text: '`sort_buffer_size` 設成允許的最小值 1024 時，同一個排序回 ERROR 1038 Out of sort memory，`Sort_scan` 仍淨 +1，`Sort_rows` 與 `Created_tmp_files` 都是 +0。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b3-min-sort-buffer-error]
+      - part: tmpdir
+        text: 緩衝滿了（`fs_info->isfull()` 成立）時呼叫 `write_keys`，把這一批排好寫進暫存檔；暫存檔在還沒開過時（`!my_b_inited(tempfile)`）以 `open_cached_file(tempfile, mysql_tmpdir, …)` 開。另外，`create_temp_file` 末尾讓 `my_tmp_file_created` 加一，status `Created_tmp_files` 對應它（`open_cached_file` 到 `create_temp_file` 的呼叫沒有讀）。
+        counters: [Created_tmp_files]
+        evidence: code
+        refs: [mdb114-map-fs-info-isfull, mdb114-map-open-cached-file, mdb114-map-statistic-increment-my, mdb114-st-created-tmp-files]
+        also:
+          - text: '`sort_buffer_size` 預設 2097152 時 `Created_tmp_files` 淨 +2；32768 時淨 +3。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b3-sort-spill-counters]
+      - part: sort
+        text: 排序暫存檔的合併走 `merge_many_buff`；`merge_buffers` 內 `thd->inc_status_sort_merge_passes()` 遞增 `Sort_merge_passes`。
+        counters: [Sort_merge_passes]
+        evidence: code
+        refs: [mdb114-map-merge-many-buff, mdb114-map-filesort-inc-status-sort]
+        also:
+          - text: '`sort_buffer_size` 預設 2097152 時 `Sort_merge_passes` 淨 +1；32768 時淨 +8。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b3-sort-spill-counters]
+      - part: sort
+        text: 階段二讀回結果：`try_to_pack_addons` 一開始在「沒有 addon 欄位或已經壓縮」時直接返回，只對已有的 addon 欄位決定是否壓縮（`set_using_packed_addons(true)`）；它的本體沒有用到參數 `max_length_for_sort_data`。用 addon 欄位時，被選的欄位跟著排序鍵存著，排序結果在記憶體時讀回用 `rr_unpack_from_buffer`，不再回表。
+        evidence: code
+        refs: [mdb114-bq-param-try, mdb114-bq-void-sort, mdb114-bq-const-bool-using, mdb114-bq-dbug-print]
+      - part: handler
+        text: 讀回另一種走 `rr_from_pointers` 或 `rr_from_tempfile`，每一列用 `ha_rnd_pos` 回表取，每次 `ha_read_rnd_count` 加一，對應 status `Handler_read_rnd`。
+        counters: [Handler_read_rnd]
+        evidence: code
+        refs: [mdb114-bq-info-read-record, mdb114-bq-info-read-record-func, mdb114-bq-ha-rnd-pos, mdb114-bq-increment-statistics-ssv-ha, mdb114-st-handler-read-rnd]
+        also:
+          - text: '`max_length_for_sort_data` 設成最小值 4 時，排序後每列回表讀一次：`Handler_read_rnd` 淨 +20000（預設設定下是 +0）。'
+            evidence: tested
+            refs: [exp-mariadb-badsql]
+            tested_by: [exp-mariadb-badsql#b3-no-addon-read-rnd]
+      - part: rowsearch
+        text: 回表依 row id 定位，又經過 InnoDB 的列讀取與 buffer pool。
+        evidence: inferred
+        refs: [mdb114-bq-ha-rnd-pos]
+        missing: 缺 `ha_innobase::rnd_pos` 到 `row_search_mvcc` 的那幾行；路徑和 `full-scan` 不同（依 row id 定位，不是依序走葉頁）
+    spreads:
+      - via: sort
+        to: 自己（這個 session）
+        text: 排序緩衝以 `MY_THREAD_SPECIFIC` 配置。
+        evidence: code
+        refs: [mdb114-map-my-thread-specific]
+      - via: tmpdir
+        to: 其他連線
+        text: 暫存檔放在 `mysql_tmpdir`，同一目錄也放 `tmp-table-to-disk` 的 Aria 暫存表；多條查詢同時溢出時，磁碟空間與 I/O 互相影響。
+        evidence: inferred
+        refs: [mdb114-map-open-cached-file]
+        missing: 缺 tmpdir 所在檔案系統的使用量與 I/O 排隊的依據
+      - via: bp
+        to: 其他連線的頁
+        text: 階段一讀整張表，對 buffer pool、I/O 的影響同 `full-scan` 的對應項（那幾項標推論）。
+        evidence: inferred
+        missing: 同 `full-scan`
+      - via: bp
+        to: 其他連線的頁
+        text: 不用 addon 時回表的讀取，對 buffer pool 的影響。
+        evidence: inferred
+        missing: 缺 `rnd_pos` 路徑的依據
+    continues: [full-scan, large-result-set]
 
 # 目前無法監控的範圍。category：exporter（資料庫有、exporter 沒輸出）、database（資料庫本身沒提供）、other（要靠其他元件）。
 blind_spots:
@@ -2177,3 +3490,825 @@ blind_spots:
     workaround: 應用端記錄錯誤碼，或 error log
     options: "建議：應用端或 log 管線記錄錯誤碼"
     section: targets/mariadb.md#perf-slow-sql
+
+# 元件地圖（docs/contributing.md#component-map）：MariaDB 行程內部的元件、元件之間的線與 status 計數。
+# 每一句依據 basis 那個版本的原始碼（refs）或 lab 假設（also 的 tested_by）；cites 指這張卡的機制或失效模式，
+# 表示這一句是那一項的重述。basis 沒有、其他版本才有的元件與線放在 other_versions。
+map:
+  basis: MariaDB 11.4.13
+  page: architecture/mariadb.md
+  queries_page: architecture/mariadb-queries.md
+  views:
+    - {id: read, title: 一條查詢怎麼讀到資料}
+    - {id: work, title: 排序、join、暫存表與暫存檔}
+    - {id: memory, title: 記憶體記在誰頭上}
+    - {id: write, title: 寫入怎麼落到磁碟}
+    - {id: wait, title: 什麼會讓連線等待或失敗}
+  rows:
+    - id: server-conn
+      title: Server 層｜每條連線或每個語句
+      parts: [~, ~, tmpt, sort, ~, join, net, conn]
+    - id: server-shared
+      title: Server 層｜所有連線共用
+      parts: [binlog, tcache, aria, slowlog, handler, sql, qcache, mdl]
+    - id: innodb-mem
+      title: InnoDB 層｜記憶體
+      parts: [~, ~, logbuf, rowsearch, bp, ahi, rowlock]
+    - id: innodb-bg
+      title: InnoDB 層｜背景工作與磁碟
+      parts: [~, purge, checkpoint, redo, pc, read-ahead, files, dblwr]
+    - id: os
+      title: 作業系統
+      parts: [~, ~, tmpdir, disk, ~, ~, mem]
+    - id: repl
+      title: 複寫
+      parts: [repl, galera]
+  parts:
+    - id: conn
+      name: 連線與 thread
+      text: 每條連線佔一個 `max_connections` 名額，名額滿了新連線被拒。
+      scope: per-connection
+      params: [max_connections, wait_timeout]
+      counters: [Connection_errors_max_connections, Threads_created, Aborted_clients, Threads_connected]
+      signals: [connections, connection-headroom, thread-cache, aborted-connects]
+      cites: [connections]
+      also:
+        - text: 連線閒置超過 `wait_timeout` 時，連線 thread 的讀取逾時使 `do_command` 關掉連線：`Aborted_clients` 加 1、`Threads_connected` 減 1。
+          evidence: tested
+          refs: [exp-mariadb-timeouts, mdb114-tune-return-value-dispatch, mdb114-bq-statistic-increment, mdb114-to-unlink-thd-decrement, mdb114-to-one-thread-scheduler-wiring]
+          tested_by: [exp-mariadb-timeouts#t1-wait-timeout-closes-connection]
+    - id: net
+      name: Network buffer
+      text: 每條連線一塊收送封包用的 NET 緩衝。連線建立時呼叫 `my_net_init`，它呼叫的 `my_net_local_init` 把 `net->max_packet` 設成全域 `net_buffer_length`，並把 `net->max_packet_size` 設成 `net_buffer_length` 與 `max_allowed_packet` 較大的那個。讀到比目前緩衝大的封包時呼叫 `net_realloc` 放大，要求長度達到 `max_packet_size` 就回 `ER_NET_PACKET_TOO_LARGE`。
+      scope: per-connection
+      params: [net_buffer_length, max_allowed_packet]
+      evidence: code
+      refs: [mdb114-map-my-net-init, mdb114-map-net-buffer-length, mdb114-map-max-packet-size, mdb114-map-net-realloc-net, mdb114-map-length-net-max]
+    - id: sort
+      name: Sort buffer
+      text: 每次 `filesort()` 配一份排序緩衝，可用記憶體取 `sort_buffer_size`。緩衝裝滿才把已排序的一批寫到暫存檔，之後合併。
+      scope: per-statement
+      when: 執行到掛了排序的表時（`tab->sort_table()`）；`filesort()` 內讀 `sortbuff_size` 當可用記憶體。
+      params: [sort_buffer_size]
+      counters: [Sort_range, Sort_scan, Sort_rows, Sort_merge_passes]
+      evidence: code
+      refs: [mdb114-map-sortbuff-size, mdb114-map-fs-info-isfull, mdb114-map-merge-many-buff, mdb114-map-tab-sort-table, mdb114-map-inc-status-sort, mdb114-map-filesort-inc-status, mdb114-map-filesort-inc-status-sort]
+    - id: join
+      name: Join buffer
+      text: join 的某個表被選用 join cache 時，替它配一塊放前面各表已讀到的列的緩衝。大小的初始值取 `join_buffer_size` 與最小需求的較大者。
+      scope: per-statement
+      when: join 順序的第一個表（`!prev_tab`）不配；全表掃描、range、index 掃描的表在預設 `join_cache_level`（2）就配。
+      params: [join_buffer_size, join_buffer_space_limit, join_cache_level, optimize_join_buffer_size]
+      counters: [Select_full_join]
+      evidence: code
+      refs: [mdb114-map-int-join-cache, mdb114-map-join-buff-size, mdb114-map-cache-level-prev, mdb114-map-case-jt-all, mdb114-map-default-ref, mdb114-map-inc-status-select]
+      also:
+        - text: '`optimize_join_buffer_size` 開著時，所有 join cache 合計超過 `join_buffer_space_limit` 就縮小各個 cache。配不到時每次縮小一段（`buff_size_decr`）再試，縮到低於最小值就放棄，`JOIN_CACHE::init` 失敗後呼叫 `revise_cache_usage(tab)`。'
+          evidence: code
+          refs: [mdb114-map-join-buff-space, mdb114-map-curr-buff-space, mdb114-map-buff-size-decr, mdb114-map-alloc-buffer, mdb114-map-revise-cache-usage]
+        - text: 11.4.13 官方映像啟動後、未改任何設定時，`join_cache_level` 是 2、`join_buffer_size` 是 262144。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-defaults]
+    - id: tmpt
+      name: 內部暫存表
+      text: 語句需要中間結果時由 `create_tmp_table` 建內部暫存表，預設建 HEAP（記憶體）表。`choose_engine` 在下列任一條件成立時直接建磁碟表：有 blob 欄位、使用 unique constraint、`big_tables` 為真且語句不是 `SELECT_SMALL_RESULT`、`TMP_TABLE_FORCE_MYISAM`、`tmp_memory_table_size` 為 0。HEAP 表超過上限（`tmp_memory_table_size` 與 `max_heap_table_size` 取較小者）就由 `create_internal_tmp_table_from_heap` 轉成磁碟表。
+      scope: per-statement
+      params: [tmp_table_size, tmp_memory_table_size, max_heap_table_size, tmp_disk_table_size, big_tables]
+      counters: [Created_tmp_tables, Created_tmp_disk_tables]
+      signals: [tmp-tables]
+      evidence: code
+      refs: [mdb114-map-table-create-tmp, mdb114-map-share-blob-fields, mdb114-map-my-min-thd, mdb114-map-max-heap-table, mdb114-map-error-ha-err, mdb114-map-inc-status-created, mdb114-map-sql-inc-status]
+      also:
+        - text: HEAP 表列數超過上限，或資料加索引長度達 `max_heap_table_size` 時，回 `HA_ERR_RECORD_FILE_FULL`。
+          evidence: code
+          refs: [mdb114-map-info-records-info, mdb114-map-max-heap-table, mdb114-map-error-ha-err]
+        - text: '`Tmp_space_used` 這個 status 在 11.8.9、12.3.3 有定義行；11.4.13 在 `sql/sys_vars.cc`、`sql/mysqld.cc`、`storage/innobase/handler/ha_innodb.cc`、`storage/maria/ha_maria.cc` 找不到這個名稱（10.6.28、10.11.19 也一樣）。'
+          evidence: code
+          refs: [mdb118-map-tmp-space-used, mdb123-map-tmp-space-used]
+        - text: 11.4.13 的 SHOW GLOBAL STATUS 沒有 `Tmp_space_used`。GROUP BY 的記憶體暫存表放不下而轉成 Aria 時（`tmp_table_size` 與 `max_heap_table_size` 都是 16384），`Created_tmp_tables` 淨 +2、`Created_tmp_disk_tables` 淨 +1；不調參數時是 +1、+0。`tmp_disk_table_size` 設成最小值 1024 時，GROUP BY 回 ERROR 1114 The table '(temporary)' is full（`tmp_table_size` 0 與 16384 都一樣）；同樣設定下帶 TEXT 的 DISTINCT（10 列結果）沒有出錯。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-status-presence, exp-mariadb-badsql#b4-heap-to-aria-counts, exp-mariadb-badsql#b4-tmp-disk-table-size-full]
+    - id: sql
+      name: SQL 執行
+      text: 連線 thread 的 `dispatch_command` 收到指令，文字查詢交給 `mysql_parse` 解析，再由 `mysql_execute_command` 執行。`mysql_select` 依序呼叫 `join->optimize()` 與 `join->exec()`。
+      scope: shared
+      params: [max_statement_time]
+      counters: [Select_scan, Max_statement_time_exceeded]
+      signals: [slow-sql-visibility, statement-timeouts]
+      evidence: code
+      refs: [mdb114-map-dispatch-command-return, mdb114-map-mysql-parse-thd, mdb114-map-mysql-execute-command, mdb114-map-mysql-select-thd, mdb114-map-join-optimize, mdb114-map-join-exec, mdb114-map-sql-inc-status-select]
+      also:
+        - text: '`mysql_execute_command` 內設的計時器到期時呼叫 `thd_kill_timeout`：`Max_statement_time_exceeded` 加 1，語句被中斷，用戶端收到 ERROR 1969，連線與交易還在。'
+          evidence: tested
+          refs: [exp-mariadb-timeouts, mdb114-to-mst-exec-set-timer, mdb114-to-mst-timer-init, mdb114-to-mst-callback-awake]
+          tested_by: [exp-mariadb-timeouts#t3-max-statement-time-interrupts-query, exp-mariadb-timeouts#t3b-only-statement-rolled-back]
+    - id: mdl
+      name: Metadata lock
+      text: 表層級的鎖：讀寫語句持有共享 MDL 到交易結束，DDL 要排他 MDL，等待期間後到的語句排在它後面。
+      scope: shared
+      signals: [metadata-locks, long-transactions]
+      cites: [metadata-lock]
+    - id: tcache
+      name: Table cache
+      text: 快取已開啟的表實例（`TABLE`）。`open_table` 經 `tdc_acquire_share` 取表定義，再從未使用清單取一個 `TABLE`；取不到就配新的並用 `tc_add_table` 登記。每個 instance 以自己的 `records` 和 `tc_size` 比較。
+      scope: shared
+      params: [table_open_cache]
+      counters: [Table_open_cache_hits, Table_open_cache_misses]
+      signals: [table-open-cache]
+      evidence: code
+      refs: [mdb114-map-tdc-acquire-share, mdb114-map-table-tc-acquire, mdb114-map-my-malloc-key, mdb114-map-tc-add-table, mdb114-map-tc-records-tc, mdb114-map-table-open-cache, mdb114-map-table-table-open]
+      also:
+        - text: table cache 滿了不擋開表：instance 的 `records == tc_size` 時，有未使用的 `TABLE` 就淘汰最舊的一個，沒有就讓 `records` 超過門檻，兩種都讓 `Table_open_cache_overflows` 加一；放回時 `records > tc_size` 就直接關掉這個 `TABLE`。
+          evidence: code
+          refs: [mdb114-map-tc-records-tc, mdb114-map-table-tc-records, mdb114-map-table-table-open-cache]
+    - id: qcache
+      name: Query cache
+      text: 存放 SELECT 完整結果。`mysql_parse` 在進 parser 之前先呼叫 `query_cache_send_result_to_client`，命中就直接送結果，不再 parse 與執行。
+      scope: shared
+      when: '`query_cache_type` 不是 OFF 才會用到；11.4.13 預設 OFF，OFF 時一進入就放棄。'
+      params: [query_cache_type]
+      counters: [Qcache_hits, Qcache_inserts, Qcache_lowmem_prunes]
+      evidence: code
+      refs: [mdb114-map-query-cache-send, mdb114-map-hits-ref, mdb114-map-disabled-thd-locked, mdb114-map-sys-default, mdb114-map-inserts-ref, mdb114-map-lowmem-prunes]
+      also:
+        - text: 11.4.13 官方映像啟動後、未改任何設定時，`query_cache_type` 是 OFF。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-defaults]
+    - id: binlog
+      name: Binary log
+      text: 每個交易的變更先進 binlog cache，commit 時寫進 binlog；舊檔依保留設定清除，清除前要確認沒有 replica 還需要。
+      scope: shared
+      signals: [binlog-growth, binlog-pitr, disk-space]
+      cites: [binlog]
+    - id: handler
+      name: Handler 介面
+      text: 從 table cache 取出的 `TABLE` 帶有 handler 物件（`table->file`），執行器透過它的 `ha_*` 方法讀寫儲存引擎。`ha_rnd_next` 呼叫引擎的 `rnd_next` 並讓 `Handler_read_rnd_next` 加一，`ha_write_row` 讓 `Handler_write` 加一。
+      scope: shared
+      counters: [Handler_read_rnd_next, Handler_write]
+      signals: [throughput-drop]
+      evidence: code
+      refs: [mdb114-map-int-handler-ha, mdb114-map-table-db-stat, mdb114-map-ha-read-rnd, mdb114-map-increment-statistics-ssv, mdb114-st-handler-read-rnd-next, mdb114-st-handler-write]
+    - id: slowlog
+      name: 慢查詢判定
+      text: '`log_slow_statement` 判斷：耗時達 `long_query_time`，或沒用到好索引且 `log_slow_filter` 含 `not_using_index`，再加上檢查的列數達 `min_examined_row_limit`，就讓 `Slow_queries` 加一。這一步不看慢查詢日誌開不開，之後才依 `sql_log_slow` 決定要不要寫進日誌。'
+      scope: shared
+      params: [long_query_time, log_slow_query_time, min_examined_row_limit, log_slow_filter, slow_query_log]
+      counters: [Slow_queries]
+      signals: [slow-queries, slow-sql-visibility]
+      evidence: code
+      refs: [mdb114-map-void-log-slow, mdb114-map-utime-after-query, mdb114-map-thd-variables-log, mdb114-map-thd-status-var, mdb114-map-sql-log-slow, mdb114-map-global-system-variables, mdb114-st-slow-queries]
+      also:
+        - text: '`log_slow_query_time` 在 10.11.19 有定義行；10.6.28 在 `sql/sys_vars.cc`、`sql/mysqld.cc`、`storage/innobase/handler/ha_innodb.cc`、`storage/maria/ha_maria.cc` 找不到這個名稱（只看到 `long_query_time`）。11.4.13 的 `long_query_time` 是 `log_slow_query_time` 的別名。'
+          evidence: code
+          refs: [mdb106-map-long-query-time, mdb1011-map-log-slow-query, mdb114-map-alias-log-slow, mdb114-map-log-slow-query]
+    - id: aria
+      name: Aria 引擎
+      text: 磁碟暫存表用的引擎：`USE_ARIA_FOR_TMP_TABLES` 開著時 `TMP_ENGINE_HTON` 是 `maria_hton`，否則是 MyISAM，這個選項在 `storage/maria/CMakeLists.txt` 預設 ON。Aria 有自己的 page cache，大小由唯讀的 `aria_pagecache_buffer_size` 決定。
+      scope: shared
+      when: 暫存表轉磁碟或一開始就建磁碟表時。
+      params: [aria_pagecache_buffer_size, tmp_disk_table_size]
+      signals: [tmp-tables]
+      evidence: code
+      refs: [mdb114-map-ifdef-use-aria, mdb114-map-option-use-aria, mdb114-map-size-buffer-used, mdb114-map-key-cache-size, mdb114-map-table-db-type]
+    - id: rowlock
+      name: Row lock
+      title: InnoDB row lock
+      text: 交易持有的列鎖到 commit 或 rollback 才放；等待者計入 `Innodb_row_lock_current_waits`，形成環時選一個 victim rollback。
+      scope: shared
+      counters: [Innodb_row_lock_current_waits, Innodb_deadlocks]
+      signals: [lock-waits, deadlocks]
+      cites: [row-lock]
+    - id: rowsearch
+      name: 列讀取
+      title: InnoDB 列讀取
+      text: '`ha_innobase::rnd_next` 在掃描開頭呼叫 `index_first`，之後每次呼叫 `general_fetch`，兩者最後都進 `row_search_mvcc`。語句開頭若 `select_lock_type == LOCK_NONE`，就在這裡開 read view（`trx->read_view.open`），走到葉頁尾端呼叫 `btr_pcur_move_to_next_page`。'
+      scope: per-statement
+      evidence: code
+      refs: [mdb114-map-error-index-first, mdb114-map-index-read-buf, mdb114-map-row-search-mvcc, mdb114-map-ha-row-search, mdb114-map-prebuilt-select-lock, mdb114-map-trx-read-view, mdb114-map-err-btr-pcur]
+    - id: bp
+      name: Buffer pool
+      title: InnoDB buffer pool
+      text: 讀寫都要先拿到 buffer pool 的 page；沒有 free page 時前景執行緒要等刷頁或淘汰。
+      scope: shared
+      counters: [Innodb_buffer_pool_wait_free]
+      signals: [buffer-pool-misses, innodb-pressure]
+      cites: [buffer-pool]
+    - id: ahi
+      name: AHI
+      title: Adaptive hash index
+      text: 全域的 hash 表，把索引搜尋鍵前綴的 fold 值對應到 buffer pool 頁框裡的紀錄指標；11.4.13 預設是關的。
+      scope: shared
+      when: '`innodb_adaptive_hash_index` 開著時，索引搜尋先試 `btr_search_guess_on_hash`。'
+      params: [innodb_adaptive_hash_index]
+      counters: [Innodb_adaptive_hash_hash_searches, Innodb_adaptive_hash_non_hash_searches]
+      evidence: code
+      refs: [mdb114-map-mapping-dtuple-fold, mdb114-map-enable-innodb-adaptive, mdb114-map-null-innodb-adaptive, mdb114-map-else-btr-search, mdb114-map-btr-cur-sea, mdb114-st-innodb-adaptive-hash-hash-searches, mdb114-map-btr-cur-non]
+      also:
+        - text: 11.4.13 官方映像啟動後、未改任何設定時，`innodb_adaptive_hash_index` 是 OFF。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-defaults]
+    - id: logbuf
+      name: Log buffer
+      text: 每個 mini-transaction 提交時把 redo 紀錄 append 進這塊 log buffer，再由 `log_write_buf()` 寫到 redo 檔。放不下時（已寫入量達 `buf_size − size`）append 要等，並讓 `Innodb_log_waits` 加一。
+      scope: shared
+      params: [innodb_log_buffer_size]
+      counters: [Innodb_log_waits]
+      signals: [innodb-pressure]
+      evidence: code
+      refs: [mdb114-map-log-sys-append, mdb114-map-log-write-buf, mdb114-map-waits-ref, mdb114-map-const-size-buf, mdb114-map-log-waits-log, mdb114-map-mysql-sysvar-uint]
+    - id: purge
+      name: Purge
+      title: Undo log 與 purge
+      text: 每個寫入交易留下 undo 紀錄，purge 清掉沒有任何 read view 還需要的部分；清不掉的長度就是 `Innodb_history_list_length`。
+      scope: shared
+      counters: [Innodb_history_list_length]
+      signals: [undo-history, long-transactions]
+      cites: [purge]
+    - id: redo
+      name: Redo log
+      text: redo 空間快用完時 checkpoint 必須往前推；寫不夠快時寫入的執行緒要等。
+      scope: shared
+      signals: [innodb-pressure, throughput-drop]
+      cites: [redo-checkpoint]
+    - id: checkpoint
+      name: Checkpoint
+      text: 會產生 redo 的操作開始前先呼叫 `log_free_check()`；`checkpoint_age` 逼近上限時，`checkpoint_margin` 以 `buf_flush_wait` 等 page cleaner。上限由 `innodb_log_file_size` 算出，`Innodb_checkpoint_age` 與 `Innodb_checkpoint_max_age` 可以看。
+      scope: shared
+      when: '`log_sys.check_for_checkpoint()` 為真時。'
+      params: [innodb_log_file_size]
+      counters: [Innodb_checkpoint_age, Innodb_checkpoint_max_age]
+      signals: [innodb-pressure, throughput-drop]
+      evidence: code
+      refs: [mdb114-map-done-by-calling, mdb114-map-void-log-free, mdb114-map-log-sys-checkpoint, mdb114-map-buf-flush-wait, mdb114-map-lsn-smallest-capacity, mdb114-map-checkpoint-age-export, mdb114-map-checkpoint-max-age]
+      also:
+        - text: 11.4.13 的 SHOW GLOBAL STATUS 有 `Innodb_checkpoint_age`、`Innodb_checkpoint_max_age`。INSERT 5000 列後 `Innodb_checkpoint_age` 由 16 增加，`Innodb_lsn_last_checkpoint` 前後都是 1979952（期間沒有 checkpoint），`Innodb_checkpoint_max_age` 前後都是 80819529。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-status-presence, exp-mariadb-badsql#b7-checkpoint-age]
+    - id: pc
+      name: Page cleaner
+      text: 只有一條背景執行緒，從 flush list 寫髒頁、對 LRU 尾端做淘汰刷頁，也推動 checkpoint。沒事時在 `do_flush_list` 上等，髒頁比例達 `innodb_max_dirty_pages_pct_lwm` 或 `innodb_max_dirty_pages_pct`、或需要 LRU 淘汰時被叫醒。
+      scope: shared
+      params: [innodb_max_dirty_pages_pct, innodb_max_dirty_pages_pct_lwm, innodb_io_capacity, innodb_io_capacity_max, innodb_adaptive_flushing]
+      counters: [Innodb_buffer_pool_pages_flushed]
+      signals: [innodb-pressure]
+      evidence: code
+      refs: [mdb114-map-as-now-we, mdb114-map-buf-flush-lru, mdb114-map-flushed-buf-flush, mdb114-map-log-checkpoint, mdb114-map-void-buf-pool, mdb114-map-srv-max-buf, mdb114-map-buffer-pool-pages]
+      also:
+        - text: INSERT 5000 列後 `Innodb_checkpoint_age` 由 16 增加，`Innodb_lsn_last_checkpoint` 前後都是 1979952（期間沒有 checkpoint）。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b7-checkpoint-age]
+    - id: dblwr
+      name: Doublewrite
+      title: Doublewrite buffer
+      text: 寫出髒頁時，不是剛重新初始化、且 tablespace 用 doublewrite 的頁，先複製進記憶體裡的 slot，整批寫進系統 tablespace 的 doublewrite 區塊。當機後 `buf_dblwr_t::recover()` 讀 doublewrite 裡的頁副本，資料檔裡那一頁驗不過就把副本寫回原位置。
+      scope: shared
+      params: [innodb_doublewrite, innodb_use_atomic_writes]
+      counters: [Innodb_dblwr_writes, Innodb_dblwr_pages_written]
+      evidence: code
+      refs: [mdb114-map-lru-mask-reinit, mdb114-map-memcpy-aligned-univ, mdb114-map-const-iorequest-request, mdb114-map-void-buf-dblwr, mdb114-map-write-good-page, mdb114-map-export-vars-innodb, mdb114-map-srv-export-vars]
+      also:
+        - text: '`add_to_batch` 在 slot 滿時呼叫 `flush_buffered_writes`，後者在上一批還在跑（`batch_running`）時每秒醒一次等待；等超過 `srv_fatal_semaphore_wait_threshold` 秒，InnoDB 自己終止行程。'
+          evidence: code
+          refs: [mdb114-map-active-slot-first, mdb114-map-buf-my-cond, mdb114-map-ib-fatal-innodb]
+        - text: '`innodb_doublewrite` 在 11.4.13 起（11.4.13、11.8.9、12.3.3）是 `MYSQL_SYSVAR_ENUM`（OFF／ON／fast 三值列舉）；10.6.28、10.11.19 的同名變數是 `MYSQL_SYSVAR_BOOL`。'
+          evidence: code
+          refs: [mdb106-map-mysql-sysvar-bool, mdb1011-map-mysql-sysvar-bool, mdb114-map-mysql-sysvar-enum, mdb118-map-mysql-sysvar-enum, mdb123-map-mysql-sysvar-enum]
+        - text: 11.4.13 官方映像啟動後、未改任何設定時，`innodb_doublewrite` 是 ON。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-defaults]
+    - id: read-ahead
+      name: 預讀
+      text: 有兩種預讀：隨機預讀 `buf_read_ahead_random`（`innodb_random_read_ahead` 預設 OFF）與線性預讀 `buf_read_ahead_linear`（`innodb_read_ahead_threshold` 為 0 就不做）。預讀讀進來的頁計入 `Innodb_buffer_pool_read_ahead`。
+      scope: shared
+      params: [innodb_random_read_ahead, innodb_read_ahead_threshold]
+      counters: [Innodb_buffer_pool_read_ahead]
+      signals: [buffer-pool-misses]
+      evidence: code
+      refs: [mdb114-map-buf-read-ahead, mdb114-map-srv-random-read, mdb114-map-null-null-false, mdb114-map-btr-buf-read, mdb114-map-srv-read-ahead, mdb114-map-buf-pool-stat, mdb114-map-buffer-pool-read]
+      also:
+        - text: 重啟後（buffer pool 不 load）第一次全表掃描，`Innodb_buffer_pool_read_ahead` 淨 +0，`Innodb_buffer_pool_reads` 淨 +87。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b1-cold-scan-reads]
+    - id: files
+      name: 資料檔
+      text: InnoDB 的資料檔由 `fil_system` 管理，每個 tablespace 一個 `fil_space_t`。系統 tablespace 預設 `ibdata1:12M:autoextend`，`innodb_file_per_table` 預設開時每張表一個 `.ibd`，另有 undo tablespace 與暫存 tablespace `ibtmp1`。
+      scope: shared
+      params: [innodb_data_file_path, innodb_file_per_table, innodb_undo_tablespaces, innodb_temp_data_file_path]
+      counters: [Innodb_data_reads]
+      evidence: code
+      refs: [mdb114-map-fil-io-fil, mdb114-map-null-null-ibdata, mdb114-map-const-char-dot, mdb114-map-mysql-sysvar-bool, mdb114-map-ha-mysql-sysvar, mdb114-map-null-null-ibtmp, mdb114-map-srv-export-vars-innodb]
+      also:
+        - text: 系統 tablespace、undo、redo 各有自己的目錄設定，沒設時用 datadir；表檔不在預設位置（`FSP_FLAGS_HAS_DATA_DIR`）時另建 ISL 連結檔。
+          evidence: code
+          refs: [mdb114-map-srv-data-home, mdb114-map-srv-undo-dir, mdb114-map-srv-log-group, mdb114-map-make-isl-file]
+    - id: mem
+      name: 記憶體（OOM）
+      text: 不是單一元件，是 `my_malloc` 上的記帳：每次配置依 thread-specific 旗標，記到該連線的 `local_memory_used`，或記到 `global_memory_used`。每條連線有上限 `max_session_mem_used`（預設 `LONGLONG_MAX`），超過時該語句被設成 `KILL_QUERY`。
+      scope: os
+      params: [max_session_mem_used]
+      counters: [Memory_used]
+      signals: [crash-oom]
+      evidence: code
+      refs: [mdb114-map-update-malloc-size, mdb114-map-mysqld-thd-status, mdb114-map-mysqld-thd-status-var, mdb114-map-update-global-memory, mdb114-map-thd-variables-max, mdb114-map-default-longlong-max, mdb114-map-status-var-global]
+      also:
+        - text: '`max_session_mem_used` 的檢查只針對帶 thread-specific 旗標的配置；`my_virtual_mem_commit` 的認列呼叫 `update_malloc_size(size, 0)`，第二個參數是 0。'
+          evidence: code
+          refs: [mdb114-map-thread-specific-likely, mdb114-map-thd-status-var-local, mdb114-map-my-update-malloc]
+    - id: tmpdir
+      name: tmpdir 暫存檔
+      text: 暫存檔所在的目錄；可設多個路徑輪流使用，沒設時用環境變數 `TMPDIR`，再沒有就用編譯時的 `DEFAULT_TMPDIR`。排序的暫存檔與轉成磁碟的暫存表都建在這裡。
+      scope: os
+      params: [tmpdir]
+      counters: [Created_tmp_files]
+      evidence: code
+      refs: [mdb114-map-round-robin-fashion, mdb114-map-getenv-tmpdir, mdb114-map-default-tmpdir, mdb114-map-open-cached-file, mdb114-map-mysql-tmpdir, mdb114-map-statistic-increment-my, mdb114-st-created-tmp-files]
+    - id: disk
+      name: 磁碟與 fsync
+      text: '`os_file_sync_posix` 的迴圈每嘗試一次 `fsync()` 或 `fdatasync()` 就讓 `os_n_fsyncs` 加一，`Innodb_data_fsyncs` 讀這個變數。`Innodb_data_pending_fsyncs` 讀 `fil_n_pending_tablespace_flushes`，它在 `fil_space_t::flush_low` 內加減。'
+      scope: os
+      params: [innodb_flush_log_at_trx_commit, innodb_flush_log_at_timeout, innodb_log_file_write_through, innodb_data_file_write_through]
+      counters: [Innodb_data_fsyncs, Innodb_data_pending_fsyncs]
+      signals: [pending-fsyncs, disk-space, durability-settings]
+      evidence: code
+      refs: [mdb114-map-os-fsyncs, mdb114-map-data-fsyncs-size, mdb114-map-fil-pending-tablespace, mdb114-map-fil-fil-pending, mdb114-map-data-pending-fsyncs]
+      also:
+        - text: 10.6.28 另有 `Innodb_os_log_fsyncs`、`Innodb_os_log_pending_fsyncs` 的定義行；10.11.19、11.4.13 在 `sql/sys_vars.cc`、`sql/mysqld.cc`、`storage/innobase/handler/ha_innodb.cc`、`storage/maria/ha_maria.cc` 找不到這兩個名稱。
+          evidence: code
+          refs: [mdb106-map-os-log-fsyncs, mdb106-map-os-log-pending]
+        - text: 11.4.13 的 SHOW GLOBAL STATUS 沒有 `Innodb_os_log_fsyncs`。mysqld_exporter v0.21.0 預設輸出裡有 `mysql_global_status_innodb_data_pending_fsyncs`，1 行。
+          evidence: tested
+          refs: [exp-mariadb-badsql]
+          tested_by: [exp-mariadb-badsql#b0-status-presence, exp-mariadb-badsql#b7-exporter-default-metrics]
+    - id: repl
+      name: 複寫套用
+      text: SQL thread（或 parallel worker）依序套用 relay log；遇到錯誤就停下，套用比 primary 寫入慢就是延遲。
+      scope: shared
+      signals: [replication-running, replication-error, replication-lag]
+      cites: [replication-apply]
+    - id: galera
+      name: Galera 同步複寫
+      text: 交易在 commit 時把 write set 送給所有節點做 certification；節點套用跟不上時，flow control 會暫停整個叢集的寫入。
+      scope: shared
+      signals: [galera-state, galera-quorum, galera-flow-control]
+      cites: [galera-replication]
+  flows:
+    - from: conn
+      to: net
+      kind: handoff
+      view: read
+      text: 連線建立時對這條連線的 THD 呼叫 `my_net_init`；登入階段再替 `thd->packet` 配 `net_buffer_length` 大小。
+      evidence: code
+      refs: [mdb114-map-my-net-init, mdb114-map-thd-packet-alloc]
+    - from: net
+      to: conn
+      kind: blocks
+      view: wait
+      text: '`my_net_init` 失敗時連線建不起來；登入階段 `thd->packet.alloc` 失敗時，`Aborted_connects` 與 `Connection_errors_internal` 各加一並結束登入。'
+      evidence: code
+      refs: [mdb114-map-res-thd-error, mdb114-map-thd-packet-alloc, mdb114-map-statistic-increment-aborted]
+    - from: sql
+      to: sort
+      kind: handoff
+      view: work
+      text: 執行計畫在某個表掛上排序，執行到該表時 `tab->sort_table()`，`filesort()` 內才配 sort buffer。
+      evidence: code
+      refs: [mdb114-map-tab-filesort, mdb114-map-tab-sort-table, mdb114-map-filesort-thd-table, mdb114-map-sort-alloc-sort]
+    - from: sort
+      to: sql
+      kind: blocks
+      view: work
+      text: sort buffer 配不到時，可用量縮成 3/4 重試，低於下限就回 `ER_OUT_OF_SORTMEMORY`。
+      evidence: code
+      refs: [mdb114-map-memory-available, mdb114-map-er-out-sortmemory]
+    - from: sql
+      to: join
+      kind: handoff
+      view: work
+      text: '`check_join_cache_usage` 依存取方式替各表決定是否建 join cache：第一個非常數表不配，全表掃描、range、index 掃描的表配 BNL 型，ref、eq_ref、const 的表在 `join_cache_level <= 2` 時不配，`join_cache_level` 預設是 2。'
+      evidence: code
+      refs: [mdb114-map-cache-level-prev, mdb114-map-case-jt-all, mdb114-map-cache-level, mdb114-map-default-ref]
+    - from: sql
+      to: tmpt
+      kind: handoff
+      view: work
+      text: '`test_if_need_tmp_table()` 在 `const_tables != table_count` 時：有 DISTINCT、ORDER BY 或 GROUP BY 不能靠索引順序、GROUP BY 與 ORDER BY 並存、要求 buffer result 就為真；有 ROLLUP 又有 DISTINCT、或有 window function 時也為真。`if (need_tmp)` 之後增加一個聚合表（`aggr_tables++`）並準備建暫存表。'
+      evidence: code
+      refs: [mdb114-map-need-tmp-test, mdb114-map-select-distinct-simple, mdb114-map-need-tmp]
+    - from: tmpt
+      to: tmpdir
+      kind: handoff
+      view: work
+      text: 磁碟暫存表的路徑用 `fn_format(path, path, mysql_tmpdir, …)` 組出。
+      evidence: code
+      refs: [mdb114-map-mysql-tmpdir]
+    - from: tmpt
+      to: aria
+      kind: handoff
+      view: work
+      text: HEAP 暫存表寫滿後，`create_internal_tmp_table_from_heap` 建磁碟表並把已有的列複製過去；磁碟引擎是 Aria（`USE_ARIA_FOR_TMP_TABLES` 開著時，否則 MyISAM）。
+      evidence: code
+      refs: [mdb114-map-error-ha-err, mdb114-map-ifdef-use-aria, mdb114-map-option-use-aria]
+    - from: sql
+      to: tcache
+      kind: handoff
+      view: read
+      text: 語句開表時，`open_table` 經 `tdc_acquire_share` 找表定義，再從該表定義的未使用清單取一個 `TABLE`；取不到才配新的 `TABLE` 並用 `tc_add_table` 登記。
+      evidence: code
+      refs: [mdb114-map-tdc-acquire-share, mdb114-map-tc-acquire-table, mdb114-map-tc-add-table]
+    - from: sql
+      to: qcache
+      kind: handoff
+      view: read
+      text: '`mysql_parse` 在進 parser 之前先呼叫 `query_cache_send_result_to_client`，命中就直接送結果；沒命中則執行 SELECT 前由 `query_cache_store_query` 登記。11.4.13 預設 `query_cache_type` 是 OFF，OFF 時一進入就放棄。'
+      evidence: code
+      refs: [mdb114-map-query-cache-send, mdb114-map-hits-ref, mdb114-map-query-cache-store, mdb114-map-sys-default, mdb114-map-disabled-thd-locked]
+    - from: sort
+      to: tmpdir
+      kind: handoff
+      view: work
+      text: sort buffer 裝滿時把已排序的一批寫進暫存檔，暫存檔以 `open_cached_file(…, mysql_tmpdir, …)` 開在 tmpdir；實體檔在緩衝第一次要 flush 時才建，之後用 `merge_many_buff` 合併。
+      evidence: code
+      refs: [mdb114-map-fs-info-isfull, mdb114-map-open-cached-file, mdb114-map-actual-file-created, mdb114-map-real-open-cached, mdb114-map-merge-many-buff]
+    - from: tmpdir
+      to: sort
+      kind: blocks
+      view: work
+      text: '`open_cached_file` 或寫入失敗時，`write_keys` 回傳錯誤，呼叫 `write_keys` 的函式接著 `goto err`。'
+      evidence: code
+      refs: [mdb114-map-open-cached-file, mdb114-map-goto-err]
+    - from: sql
+      to: handler
+      kind: handoff
+      view: read
+      text: 執行器透過開啟表實例上的 handler（`table->file`）呼叫 `ha_rnd_next`、`ha_write_row` 等方法讀寫引擎。
+      evidence: code
+      refs: [mdb114-map-int-handler-ha, mdb114-map-table-db-stat, mdb114-map-increment-statistics-ssv]
+    - from: sql
+      to: slowlog
+      kind: handoff
+      view: read
+      text: '`COM_QUERY` 且 `log_slow_done` 為假時，在 `update_all_stats()` 之後呼叫 `log_slow_statement(thd)`，它判斷是否算慢查詢。'
+      evidence: code
+      refs: [mdb114-map-log-slow-done, mdb114-map-void-log-slow]
+    - from: pc
+      to: bp
+      kind: handoff
+      view: write
+      text: page cleaner 從 buffer pool 的 flush list 取髒頁寫出，也對 LRU 尾端做淘汰刷頁。
+      evidence: code
+      refs: [mdb114-map-const-ulint-dirty, mdb114-map-buf-flush-lru]
+    - from: bp
+      to: pc
+      kind: handoff
+      view: write
+      text: 要 free page 卻配不到時，page cleaner 沒在跑（`!page_cleaner_active()`）就叫醒它。
+      evidence: code
+      refs: [mdb114-map-buf-buf-pool, mdb114-map-buf-pool-page]
+    - from: bp
+      to: conn
+      kind: blocks
+      view: wait
+      text: 要 free page 卻配不到時，前景執行緒讓 `LRU_waits` 加一（對外是 `Innodb_buffer_pool_wait_free`），並在 `done_free` 上有時限地等；等待逾時就呼叫 `buf_pool.LRU_warn()`，它只在第一次（`LRU_warned` 為假）印出「Could not free any blocks in the buffer pool!」。
+      evidence: code
+      refs: [mdb114-map-buf-buf-pool, mdb114-map-buf-pool-page, mdb114-map-my-cond-timedwait, mdb114-map-buf-pool-lru, mdb114-map-could-not-free, mdb114-st-innodb-buffer-pool-wait-free]
+    - from: pc
+      to: dblwr
+      kind: handoff
+      view: write
+      text: page cleaner 寫出的頁，若該 tablespace 用 doublewrite 且不是剛重新初始化的頁，先交給 `buf_dblwr.add_to_batch`；不符條件的頁直接寫資料檔。
+      evidence: code
+      refs: [mdb114-map-lru-mask-reinit, mdb114-map-buf-dblwr-add]
+    - from: dblwr
+      to: files
+      kind: handoff
+      view: write
+      text: doublewrite 批次寫完並 `os_file_flush` 之後，才逐頁呼叫各自 tablespace 的 `space->io` 寫資料檔，每頁寫之前先 `log_write_up_to(lsn, true)`。只有走 doublewrite 的頁有這個順序。
+      evidence: code
+      refs: [mdb114-map-os-file-flush, mdb114-map-request-node-space, mdb114-map-log-write-up, mdb114-map-lru-mask-reinit]
+    - from: files
+      to: dblwr
+      kind: blocks
+      view: write
+      text: 一批的資料頁全部寫完，才釋放這批 slot 並把 `batch_running` 設回 false；在那之前，下一批的送出要等。
+      evidence: code
+      refs: [mdb114-map-flush-slot-reserved, mdb114-map-batch-running-false, mdb114-map-active-slot-first, mdb114-map-buf-my-cond]
+    - from: bp
+      to: files
+      kind: handoff
+      view: read
+      text: 要讀的頁不在 buffer pool 時，同步讀取該頁所在 tablespace 的檔案，配好新頁時 `Innodb_buffer_pool_reads` 加一；只問「在不在池裡」的模式不讀。
+      evidence: code
+      refs: [mdb114-map-page-not-buf, mdb114-map-block-buf-read, mdb114-map-auto-fio-space, mdb114-map-buf-buf-pool-stat, mdb114-map-buffer-pool-reads]
+    - from: files
+      to: bp
+      kind: blocks
+      view: read
+      text: 同步讀取期間，執行緒對 server 標記為 `THD_WAIT_DISKIO`；同一頁正在被別人讀時，後到者在 `read_wait` 等。
+      evidence: code
+      refs: [mdb114-map-thd-wait-begin, mdb114-map-bpage-read-wait]
+    - from: ahi
+      to: bp
+      kind: handoff
+      view: read
+      text: hash 節點的 heap 需要新頁框時，向 buffer pool 配 free block；hash 表的格子數由 buffer pool 目前大小算出；hash 的紀錄指標指向 buffer pool 頁框裡的紀錄。
+      evidence: code
+      refs: [mdb114-map-there-free-buffer, mdb114-map-buf-block-block, mdb114-map-ulint-hash-size, mdb114-map-mapping-dtuple-fold]
+    - from: bp
+      to: ahi
+      kind: handoff
+      view: read
+      text: buffer pool 淘汰一個有 hash 的頁時，先把該頁的 hash 移除；`block->index` 記錄這頁的 hash 屬於哪個索引。
+      evidence: code
+      refs: [mdb114-map-btr-search-drop, mdb114-map-index-which]
+    - from: bp
+      to: mem
+      kind: handoff
+      view: memory
+      text: buffer pool 啟動時用 `my_virtual_mem_reserve` 保留位址、`my_virtual_mem_commit` 認列 `innodb_buffer_pool_size` 大小；認列時 `update_malloc_size(size, 0)` 不帶 thread-specific 旗標，這塊計入 `Memory_used`。
+      evidence: code
+      refs: [mdb114-map-memory-unaligned-my, mdb114-map-my-virtual-mem, mdb114-map-my-update-malloc, mdb114-map-longlong-buff-status, mdb114-map-static-mysql-sysvar]
+    - from: files
+      to: disk
+      kind: handoff
+      view: write
+      text: '`fil_space_t::flush_low` 對該 tablespace 的每個檔案做 `os_file_flush`，期間 `fil_n_pending_tablespace_flushes` 加減；`fil_system.is_write_through()` 為真時整段跳過。'
+      evidence: code
+      refs: [mdb114-map-fil-pending-tablespace, mdb114-map-fil-system-write, mdb114-map-fil-fil-pending]
+    - from: dblwr
+      to: disk
+      kind: handoff
+      view: write
+      text: doublewrite 批次寫完後，直接對系統 tablespace 檔案做 `os_file_flush`。
+      evidence: code
+      refs: [mdb114-map-os-file-flush]
+    - from: redo
+      to: disk
+      kind: handoff
+      view: write
+      text: redo 的 fsync 只在寫入要求 durable 時才發生，`log_write_through` 為真時略過。交易提交時 durable 取決於 `innodb_flush_log_at_trx_commit` 的最低位元，背景另外定時呼叫 `log_buffer_flush_to_disk()`，頁寫出前也要求 redo 先 durable 到該頁的 LSN。
+      evidence: code
+      refs: [mdb114-map-const-bool-success, mdb114-map-bool-flush-const, mdb114-map-pending-flush-lsn, mdb114-map-const-bool-flush, mdb114-map-log-buffer-flush, mdb114-map-log-write-up]
+    - from: tmpdir
+      to: disk
+      kind: handoff
+      view: work
+      text: 暫存檔由 `mkstemp` 建在 `tmpdir`（可設多個路徑、輪流使用），以 `MY_TEMPORARY` 開啟的檔案建好就刪掉檔名；寫入遇到磁碟滿，只有帶 `MY_WAIT_IF_FULL` 的呼叫會等空間；其他呼叫帶 `MY_NABP` 或 `MY_FNABP` 時回 `MY_FILE_ERROR`（再帶 `MY_WME`、`MY_FAE` 或 `MY_FNABP` 時另報 `EE_WRITE`），否則回已寫的位元組。
+      evidence: code
+      refs: [mdb114-map-org-file-mkstemp, mdb114-map-binary-myf-my, mdb114-map-org-file-myflags, mdb114-map-tmpdir-path-temporary, mdb114-map-wait-free-space, mdb114-map-my-error-ee]
+    - from: redo
+      to: checkpoint
+      kind: handoff
+      view: write
+      text: 每個 mtr 提交時算 `checkpoint_age`：超過 `max_modified_age_async` 就請 page cleaner 加緊（`buf_flush_ahead`），達到 `max_checkpoint_age` 時設 `set_check_for_checkpoint(true)`；兩個門檻由 `innodb_log_file_size` 算出。
+      evidence: code
+      refs: [mdb114-map-const-lsn-checkpoint, mdb114-map-buf-flush-ahead, mdb114-map-const-bool-furious, mdb114-map-log-sys-set, mdb114-map-log-sys-max, mdb114-map-lsn-smallest-capacity]
+    - from: checkpoint
+      to: pc
+      kind: handoff
+      view: write
+      text: '`log_free_check()` 在 `check_for_checkpoint()` 為真時呼叫 `checkpoint_margin()`，後者以 `buf_flush_wait` 喚醒 page cleaner，並在 `done_flush_list` 上等。'
+      evidence: code
+      refs: [mdb114-map-void-log-free, mdb114-map-log-sys-checkpoint, mdb114-map-buf-flush-wait, mdb114-map-attribute-cold-void, mdb114-map-my-cond-wait]
+    - from: checkpoint
+      to: conn
+      kind: blocks
+      view: wait
+      text: 會產生 redo 的操作開始前都要先檢查 redo 空間；`checkpoint_margin` 等待期間呼叫 `thd_wait_begin(nullptr, THD_WAIT_DISKIO)`。
+      evidence: code
+      refs: [mdb114-map-done-by-calling, mdb114-map-log-free-check, mdb114-map-void-log-free, mdb114-map-log-thd-wait]
+    - from: rowsearch
+      to: read-ahead
+      kind: handoff
+      view: read
+      text: 走到葉頁尾端時 `row_search_mvcc` 呼叫 `btr_pcur_move_to_next_page`，它在第一次存取下一頁時呼叫 `buf_read_ahead_linear`；`innodb_read_ahead_threshold` 為 0 時直接回 0。
+      evidence: code
+      refs: [mdb114-map-err-btr-pcur, mdb114-map-btr-pcur-move, mdb114-map-btr-buf-read, mdb114-map-srv-read-ahead]
+    - from: bp
+      to: read-ahead
+      kind: handoff
+      view: read
+      text: '`buf_page_get_gen` 讀完一頁後呼叫 `buf_read_ahead_random`；`innodb_random_read_ahead` 為假時函式一開頭就回 0。'
+      evidence: code
+      refs: [mdb114-map-buf-read-ahead, mdb114-map-srv-random-read]
+    - from: read-ahead
+      to: files
+      kind: handoff
+      view: read
+      text: 預讀讀頁也走 `buf_read_page_low`，由 `buf_page_init_for_read` 配頁，所以同樣讓 `Innodb_buffer_pool_reads` 加一；未完成的讀取過多時放棄預讀。
+      evidence: code
+      refs: [mdb114-map-buf-read-page, mdb114-map-buf-buf-read, mdb114-map-buf-page-bpage, mdb114-map-buf-buf-pool-stat, mdb114-map-os-aio-pending, mdb114-map-buf-os-aio]
+    - from: pc
+      to: redo
+      kind: handoff
+      view: write
+      text: 頁的 LSN 大於 `log_sys.get_flushed_lsn()` 時，先 `log_write_up_to(lsn, true)` 再寫資料檔；走 doublewrite 的路徑在每頁實際寫資料檔之前做同一件事。
+      evidence: code
+      refs: [mdb114-map-lsn-log-sys, mdb114-map-buf-log-write, mdb114-map-log-write-up]
+    - from: handler
+      to: rowsearch
+      kind: handoff
+      view: read
+      text: '`handler::ha_rnd_next` 呼叫引擎的 `rnd_next`，InnoDB 端最後進 `row_search_mvcc`。'
+      evidence: code
+      refs: [mdb114-map-result-rnd-next, mdb114-map-row-search-mvcc]
+    - from: rowsearch
+      to: purge
+      kind: handoff
+      view: read
+      text: '`ReadView::open` 的註解寫明這個 view 對 purge 執行緒可見；`trx_purge` 每批先 `clone_oldest_view`，把所有交易的 read view 合併成最舊的一個。'
+      evidence: code
+      refs: [mdb114-map-view-becomes-visible, mdb114-map-purge-sys-clone, mdb114-map-read-trx-read]
+    - from: conn
+      to: mem
+      kind: handoff
+      view: memory
+      text: 每條連線的 THD 從 `sizeof(THD)` 起算 `local_memory_used`，帶 thread-specific 旗標的配置都加到它；全域 `Memory_used` 是各連線 `local_memory_used` 加總再加其他部分；不帶旗標的配置（例如 table cache 的 `TABLE`）不進 `local_memory_used`。
+      evidence: code
+      refs: [mdb114-map-status-var-local, mdb114-map-mysqld-thd-status, mdb114-map-status-var-global, mdb114-map-arg-local-memory, mdb114-map-my-malloc-key]
+    - from: mem
+      to: conn
+      kind: blocks
+      view: wait
+      text: 連線的 `local_memory_used` 超過 `max_session_mem_used` 時，該語句被設成 `KILL_QUERY`，錯誤是 `ER_OPTION_PREVENTS_STATEMENT`；預設值是 `LONGLONG_MAX`。
+      evidence: code
+      refs: [mdb114-map-thd-variables-max, mdb114-map-default-longlong-max]
+    - from: net
+      to: mem
+      kind: handoff
+      view: memory
+      text: NET 緩衝以 `MY_THREAD_SPECIFIC` 配置，記到該連線的 `local_memory_used`；`net_realloc` 放大時依 `net->thread_specific_malloc` 決定是否帶旗標。
+      evidence: code
+      refs: [mdb114-map-my-net-init, mdb114-map-my-wme-my, mdb114-map-thread-specific-likely, mdb114-map-net-thread-specific]
+    - from: sort
+      to: mem
+      kind: handoff
+      view: memory
+      text: 每次 `filesort()` 配一份，`Filesort_buffer` 以 `MY_THREAD_SPECIFIC` 配置並記到呼叫它的連線；同一個 `Filesort_buffer` 再配置時，夠大就重用。
+      evidence: code
+      refs: [mdb114-map-my-thread-specific, mdb114-map-thread-specific-likely, mdb114-map-buff-size-size]
+    - from: join
+      to: mem
+      kind: handoff
+      view: memory
+      text: 每個選用 join cache 的表一份；`JOIN_CACHE::alloc_buffer` 以 `MY_THREAD_SPECIFIC` 配置並記到該連線；`optimize_join_buffer_size` 開著時，同一條查詢的各個 join cache 合計超過 `join_buffer_space_limit` 就縮小。
+      evidence: code
+      refs: [mdb114-map-sql-my-malloc, mdb114-map-thread-specific-likely, mdb114-map-join-buff-space]
+    - from: tmpt
+      to: mem
+      kind: handoff
+      view: memory
+      text: HEAP 暫存表的 share、資料區塊、索引都帶 `MY_THREAD_SPECIFIC`，`Create_tmp_table` 自己的 MEM_ROOT 也帶，帶旗標的配置記到該連線。
+      evidence: code
+      refs: [mdb114-map-hp-my-thread, mdb114-map-info-internal, mdb114-map-create-info-internal, mdb114-map-myf-my-thread, mdb114-map-thread-specific-likely]
+    - from: bp
+      to: redo
+      kind: blocks
+      view: write
+      text: checkpoint 往前推之前，要先把髒頁寫出去。
+      cites: [redo-checkpoint]
+    - from: binlog
+      to: repl
+      kind: handoff
+      view: write
+      text: 清除舊的 binlog 前，要確認沒有 replica 還需要。
+      cites: [binlog]
+    - from: binlog
+      to: tmpdir
+      kind: handoff
+      view: work
+      text: 交易超過 `binlog_cache_size` 時，binlog cache 寫到 tmpdir。
+      cites: [binlog-cache-spill-with-full-tmpdir]
+    - from: binlog
+      to: disk
+      kind: handoff
+      view: write
+      text: binlog 沒被清除時，磁碟被慢慢佔滿；看的訊號是 `binlog-growth`、`disk-space`。
+      cites: [binlog-not-purged-without-replica]
+    - from: redo
+      to: pc
+      kind: handoff
+      view: write
+      text: redo 空間快用完時，page cleaner 要先把髒頁寫出去。
+      cites: [redo-checkpoint]
+    - from: sql
+      to: mdl
+      kind: handoff
+      view: read
+      text: 讀寫語句對用到的表持有共享 MDL 到交易結束。
+      cites: [metadata-lock]
+    - from: logbuf
+      to: redo
+      kind: handoff
+      view: write
+      text: log buffer 裡的 redo 紀錄由 `log_write_buf()` 寫進 redo 檔。
+      evidence: code
+      refs: [mdb114-map-log-write-buf]
+    - from: rowsearch
+      to: bp
+      kind: handoff
+      view: read
+      text: 列讀取走到下一個葉頁時，`btr_pcur_move_to_next_page` 用 `btr_block_get` 取頁，`btr_block_get` 呼叫 `buf_page_get_gen` 向 buffer pool 要這一頁。
+      evidence: code
+      refs: [mdb114-bq-buf-block, mdb114-bq-buf-page]
+    - from: sql
+      to: net
+      kind: handoff
+      view: read
+      text: '`Protocol::write` 呼叫 `my_net_write`，資料經 `net_write_buff` 複製進這條連線的 `net->buff`；在 `net_write_buff` 裡裝不下時用 `net_real_write` 送出。'
+      evidence: code
+      refs: [mdb114-bq-dbug-return-my, mdb114-bq-my-bool, mdb114-bq-if-net, mdb114-bq-return-net]
+    - from: rowlock
+      to: conn
+      kind: blocks
+      view: wait
+      text: 列鎖持有到 commit 或 rollback，其他 session 更新同一列就排隊；等待者計入 `Innodb_row_lock_current_waits`。
+      cites: [row-lock-held-by-open-transaction]
+    - from: mdl
+      to: conn
+      kind: blocks
+      view: wait
+      text: DDL 等 metadata lock 期間，後到的語句（包含只讀的 SELECT）全部排在 DDL 後面。
+      cites: [ddl-behind-open-transaction]
+  other_versions:
+    parts:
+      - id: cbuf
+        name: Change buffer
+        text: 非唯一二級索引的 insert、delete-mark、purge-delete 要改的葉頁不在 buffer pool 時，記進 change buffer 的 B-tree，不先讀頁。
+        scope: shared
+        when: '`innodb_change_buffering` 不是 `none` 時；10.6.28、10.11.19 的預設就是 `none`。'
+        params: [innodb_change_buffering, innodb_change_buffer_max_size]
+        counters: [Innodb_ibuf_size]
+        evidence: code
+        refs: [mdb106-map-buffer-an-operation, mdb106-map-ibuf-use-innodb, mdb106-map-case-ibuf-use, mdb106-map-ibuf-use-none, mdb1011-map-ibuf-use-none, mdb106-map-ibuf-size-ibuf]
+        versions:
+          max: '11.4'
+          note: 11.4.13 的 `ibuf0ibuf.h` 檔頭寫 change buffer 已移除，只留升級舊資料的程式；11.8.9、12.3.3 也一樣。10.6.28 有 `ibuf_insert`；10.11.19 仍有 `innodb_change_buffering` 與 status `Innodb_ibuf_size` 的定義行，10.11.19 的 `ibuf_insert` 與呼叫處沒有查。
+          refs: [mdb114-map-purpose-change-buffer, mdb114-map-because-change-buffer, mdb114-map-upgrade-removal-innodb, mdb118-map-because-change-buffer, mdb123-map-because-change-buffer, mdb1011-map-ibuf-size-ibuf]
+    flows:
+      - from: bp
+        to: cbuf
+        kind: handoff
+        text: 索引搜尋讀不到葉頁、目標是非唯一的二級索引、且 `innodb_change_buffering` 不是 `none`（預設就是 `none`）時，操作記進 change buffer，不先讀頁。
+        evidence: code
+        refs: [mdb106-map-ibuf-insert-ibuf, mdb106-map-buffer-an-operation, mdb106-map-case-ibuf-use, mdb106-map-ibuf-use-none, mdb1011-map-ibuf-use-none]
+        versions:
+          max: '11.4'
+          note: 11.4.13 沒有這條線，change buffer 已移除。
+          refs: [mdb114-map-because-change-buffer, mdb1011-map-ibuf-size-ibuf]
+  counters:
+    Aborted_clients: {ref: mdb114-st-aborted-clients, member: aborted_threads}
+    Aborted_connects: {ref: mdb114-st-aborted-connects, member: aborted_connects}
+    Bytes_sent: {ref: mdb114-st-bytes-sent, member: bytes_sent}
+    Connection_errors_internal: {ref: mdb114-st-connection-errors-internal, member: connection_errors_internal}
+    Connection_errors_max_connections: {ref: mdb114-st-connection-errors-max-connections, member: connection_errors_max_connection}
+    Created_tmp_disk_tables: {ref: mdb114-st-created-tmp-disk-tables, member: created_tmp_disk_tables_}
+    Created_tmp_files: {ref: mdb114-st-created-tmp-files, member: my_tmp_file_created}
+    Created_tmp_tables: {ref: mdb114-st-created-tmp-tables, member: created_tmp_tables_}
+    Handler_read_rnd: {ref: mdb114-st-handler-read-rnd, member: ha_read_rnd_count}
+    Handler_read_rnd_next: {ref: mdb114-st-handler-read-rnd-next, member: ha_read_rnd_next_count}
+    Handler_tmp_write: {ref: mdb114-st-handler-tmp-write, member: ha_tmp_write_count}
+    Handler_write: {ref: mdb114-st-handler-write, member: ha_write_count}
+    Innodb_adaptive_hash_hash_searches: {ref: mdb114-st-innodb-adaptive-hash-hash-searches, member: export_vars.innodb_ahi_hit}
+    Innodb_adaptive_hash_non_hash_searches: {ref: mdb114-st-innodb-adaptive-hash-non-hash-searches, member: export_vars.innodb_ahi_miss}
+    Innodb_buffer_pool_pages_flushed: {ref: mdb114-st-innodb-buffer-pool-pages-flushed, member: buf_pool.stat.n_pages_written}
+    Innodb_buffer_pool_read_ahead: {ref: mdb114-st-innodb-buffer-pool-read-ahead, member: buf_pool.stat.n_ra_pages_read}
+    Innodb_buffer_pool_read_requests: {ref: mdb114-st-innodb-buffer-pool-read-requests, member: buf_pool.stat.n_page_gets}
+    Innodb_buffer_pool_reads: {ref: mdb114-st-innodb-buffer-pool-reads, member: buf_pool.stat.n_pages_read}
+    Innodb_buffer_pool_wait_free: {ref: mdb114-st-innodb-buffer-pool-wait-free, member: buf_pool.stat.LRU_waits}
+    Innodb_checkpoint_age: {ref: mdb114-st-innodb-checkpoint-age, member: export_vars.innodb_checkpoint_age}
+    Innodb_checkpoint_max_age: {ref: mdb114-st-innodb-checkpoint-max-age, member: export_vars.innodb_checkpoint_max_age}
+    Innodb_data_fsyncs: {ref: mdb114-st-innodb-data-fsyncs, member: os_n_fsyncs}
+    Innodb_data_pending_fsyncs: {ref: mdb114-st-innodb-data-pending-fsyncs, member: fil_n_pending_tablespace_flushes}
+    Innodb_data_reads: {ref: mdb114-st-innodb-data-reads, member: export_vars.innodb_data_reads}
+    Innodb_dblwr_pages_written: {ref: mdb114-st-innodb-dblwr-pages-written, member: export_vars.innodb_dblwr_pages_written}
+    Innodb_dblwr_writes: {ref: mdb114-st-innodb-dblwr-writes, member: export_vars.innodb_dblwr_writes}
+    Innodb_deadlocks: {ref: mdb114-st-innodb-deadlocks, member: lock_sys.deadlocks}
+    Innodb_history_list_length: {ref: mdb114-st-innodb-history-list-length, member: export_vars.innodb_history_list_length}
+    Innodb_log_waits: {ref: mdb114-st-innodb-log-waits, member: log_sys.waits}
+    Innodb_row_lock_current_waits: {ref: mdb114-st-innodb-row-lock-current-waits, member: export_vars.innodb_row_lock_current_waits}
+    Max_statement_time_exceeded: {ref: mdb114-to-mst-status-def, member: max_statement_time_exceeded}
+    Max_used_connections: {ref: mdb114-st-max-used-connections, member: max_used_connections}
+    Memory_used: {ref: mdb114-st-memory-used, member: show_memory_used}
+    Qcache_hits: {ref: mdb114-st-qcache-hits, member: query_cache.hits}
+    Qcache_inserts: {ref: mdb114-st-qcache-inserts, member: query_cache.inserts}
+    Qcache_lowmem_prunes: {ref: mdb114-st-qcache-lowmem-prunes, member: query_cache.lowmem_prunes}
+    Select_full_join: {ref: mdb114-st-select-full-join, member: select_full_join_count_}
+    Select_scan: {ref: mdb114-st-select-scan, member: select_scan_count_}
+    Slow_queries: {ref: mdb114-st-slow-queries, member: long_query_count}
+    Sort_merge_passes: {ref: mdb114-st-sort-merge-passes, member: filesort_merge_passes_}
+    Sort_range: {ref: mdb114-st-sort-range, member: filesort_range_count_}
+    Sort_rows: {ref: mdb114-st-sort-rows, member: filesort_rows_}
+    Sort_scan: {ref: mdb114-st-sort-scan, member: filesort_scan_count_}
+    Table_open_cache_hits: {ref: mdb114-st-table-open-cache-hits, member: table_open_cache_hits}
+    Table_open_cache_misses: {ref: mdb114-st-table-open-cache-misses, member: table_open_cache_misses}
+    Threads_connected: {ref: mdb114-st-threads-connected, member: connection_count}
+    Threads_created: {ref: mdb114-st-threads-created, member: thread_created}
+    Threads_running: {ref: mdb114-st-threads-running, member: threads_running}

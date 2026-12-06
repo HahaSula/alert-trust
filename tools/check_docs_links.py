@@ -9,8 +9,10 @@ Checks
   2. every relative Markdown link points to an existing file; a `#anchor` must exist in the target page.
      Anchors a page has: explicit `{#id}` / `id="..."`, and the toc slug of each heading without an explicit id
      (Python-Markdown's default slugify, which drops non-ASCII characters).
-     Anchors the component-map markers add (`#map-flows`, `#map-parts`, `#part-<id>`, `#case-<id>`) count when
-     the page has the marker; a marker must name a card with `map` and sit on that card's architecture page.
+     Anchors the component-map markers add (`#map-flows`, `#map-parts`, `#part-<id>`, `#case-<id>`, `#view-<id>`,
+     `#row-<id>`, `#map-other-versions`, `#query-<id>`) count when the page has the marker; a marker must name a
+     card with `map` and sit on its page (map.page / map.queries_page, default the card's architecture page).
+     On a page with markers the links and footnotes the markers generate are checked too.
   3. every `[^key]` marker is defined in catalog/refs-code.yaml, catalog/refs.yaml, catalog/refs.d/*.yaml
      or on the page itself (`[^key]: ...`).
 
@@ -173,7 +175,13 @@ def main() -> int:
     for page, text in texts.items():
         base = os.path.dirname(page)
         defined = set(DEF.findall(text))
-        for n, line in strip_code(text):
+        scan = text
+        if CM.MARKER.search(text):
+            try:   # the links and footnotes the markers generate (hooks/refs.py inserts them at build time)
+                scan = CM.expand(text, page.replace(os.sep, "/"), cards)
+            except Exception as e:  # noqa: BLE001 - reported below as a marker problem
+                add(page, f"component-map markers could not be expanded: {e}")
+        for n, line in strip_code(scan):
             for m in LINK.finditer(line):
                 target = m.group(1)
                 if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("//"):

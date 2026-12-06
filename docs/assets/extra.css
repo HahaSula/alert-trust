@@ -167,3 +167,10 @@
 .at-fig a.cm-link:hover .cm-node { stroke-width: 2.4; }
 .at-fig a.cm-link:focus-visible { outline: none; }
 .at-fig a.cm-link:focus-visible .cm-node { stroke: var(--at-accent); stroke-width: 3; }
+/* 分主題的圖（卡片有 map.views）：粗線平頭是「起點卡住時終點受影響」，被波及的元件只有強調色框線，沒畫到線的元件淡化 */
+.at-fig .cm-ln-blocks { stroke-width: 2.8; }
+.at-fig .cm-edge:hover .cm-ln-blocks { stroke-width: 3.6; }
+.at-fig .cm-bar { fill: var(--f-muted); }
+.at-fig .cm-node-spread { fill: none; stroke: var(--at-accent); stroke-width: 2.6; }
+.at-fig .cm-dim { opacity: .38; }
+.at-fig a.cm-link.cm-dim:hover, .at-fig a.cm-link.cm-dim:focus-visible { opacity: 1; }

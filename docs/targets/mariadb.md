@@ -6,6 +6,8 @@
 
 10.6、10.11、11.4、11.8、12.3 五條 LTS 線的差異（權限、replica 狀態欄位、binlog purge、performance_schema）從原始碼整理在 [MariaDB 各版本的監控差異](versions/mariadb.md)，只讀碼；lab 跑的是 11.4.13。查詢與 session 分析在 [ASH 頁](mariadb-ash.md)。
 
+MariaDB 內部的元件與線見[內部元件地圖](../architecture/mariadb.md)，寫得不好的查詢怎麼波及見[不良 SQL 的影響路徑](../architecture/mariadb-queries.md)。
+
 ## 五段導覽 {#five-sections}
 
 本頁依面向寫成；對應到[五段框架](../map.md)的位置如下，元件卡已依五段排列。
@@ -259,6 +261,7 @@ MariaDB 的 semi-sync 是內建的，名稱只有 `Rpl_semi_sync_master_*`（五
 |---|---|---|---|---|---|
 | 吞吐量 | `Com_commit`、`Queries`、`Handler_*`（沒有 `Innodb_rows_*`） | `mysql_global_status_commands_total{command="commit"}`、`mysql_global_status_queries`、`..._handlers_total` | 開 | — | 實測[^exp-mysql-perf][^my-perf-ex-commands][^my-perf-mdb-no-rows] |
 | 慢查詢 | `Slow_queries` | `mysql_global_status_slow_queries` | 開 | — | 實測[^my-trace-mdb-slow] |
+| 語句被 `max_statement_time` 切掉 | `Max_statement_time_exceeded` | `mysql_global_status_max_statement_time_exceeded` | 開 | — | 實測[^exp-mariadb-timeouts][^mdb114-to-mst-status-def] |
 | 哪個 SQL 慢 | `events_statements_summary_by_digest` | `mysql_perf_schema_events_statements_*`（perf_schema.eventsstatements） | 關 | SELECT；要開 performance_schema | 實測[^exp-mysql-perf][^my-perf-ex-stmt-query] |
 | 語句錯誤 | 同一張表加總 | `mysql_perf_schema_events_statements_sum_errors`（perf_schema.eventsstatementssum） | 關 | SELECT；要開 performance_schema | 實測[^my-perf-ex-stmtsum-query] |
 | Deadlock | `Innodb_deadlocks` | `mysql_global_status_innodb_deadlocks` | 開 | — | 實測[^exp-mysql-ha][^mariadb-innodb-deadlocks] |
@@ -266,6 +269,7 @@ MariaDB 的 semi-sync 是內建的，名稱只有 `Rpl_semi_sync_master_*`（五
 | 此刻在做事的 session | `PROCESSLIST` 的 command、state | `mysql_info_schema_processlist_threads{command,state}`（info_schema.processlist） | 關 | PROCESS | 實測[^my-asp-exp-ash][^my-processlist-query] |
 
 - **Slow_queries 不管 slow log 有沒有開都會計數**，門檻是 `long_query_time`（預設 10 秒）。要知道是哪個查詢，開 `perf_schema.eventsstatements`（要先開 performance_schema）或讀 slow log，見[找慢 SQL](#perf-slow-sql)。
+- **Max_statement_time_exceeded 有設 `max_statement_time` 才會動**：預設是 0（不限制），值是 0 時不設計時器，而計數是在計時器的 callback 裡加的。語句被中斷時用戶端收到 ERROR 1969；等 row lock 時到期也加 1，這時用戶端收到的是 1969 而不是 1205。這是全域的累計值，看不出是哪一句、是在執行還是在等鎖。<span class="at-chip at-ev-tested">實測</span>[^exp-mariadb-timeouts][^mdb114-to-mst-set-timer-skip][^mdb114-to-mst-callback-incr]
 - **吞吐量掉下來本身不說原因**，先動的通常是 `threads_running`，見[效能與故障情境](#performance)。
 - **processlist collector 是一個以 scrape 間隔取樣的簡化 ASH**：只有 command 與 state 兩個維度，等 row lock 的 session 是 `updating`、看不出在等鎖。MariaDB 缺 digest 的 quantile 與 CPU 時間，執行中的語句也沒有 digest；每秒取樣的取樣器原型與它怎麼接到這些訊號，見 [MariaDB 的 ASH 缺口](mariadb-ash.md)。<span class="at-chip at-ev-tested">實測</span>[^my-asp-exp-ash]
 
@@ -273,6 +277,7 @@ MariaDB 的 semi-sync 是內建的，名稱只有 `Rpl_semi_sync_master_*`（五
 |---|---|---|---|---|
 | `MariaDBThroughputDrop` | `Com_*` 由命令計數陣列產生（未逐行核對） | `Com_commit` | `com_` 前綴轉成 `commands_total{command}`[^my-perf-ex-commands] | `mysql_global_status_commands_total` |
 | `MariaDBSlowQueries` | [^my-trace-mdb-slow] | `Slow_queries` | `SHOW GLOBAL STATUS`[^my-trace-ex-gs-query] | `mysql_global_status_slow_queries` |
+| `MariaDBStatementTimeouts` | [^mdb114-to-mst-status-def] | `Max_statement_time_exceeded` | `SHOW GLOBAL STATUS`[^my-trace-ex-gs-query] | `mysql_global_status_max_statement_time_exceeded` |
 | `MariaDBSlowDigest` | 摘要表[^my-asp-mdb-esms-locktime] | `events_statements_summary_by_digest` | 依 `SUM_TIMER_WAIT` 取前 250 個[^my-perf-ex-stmt-query][^my-perf-ex-stmt-topn] | `mysql_perf_schema_events_statements_seconds_total`、`..._total` |
 | `MariaDBStatementErrors` | 同上 | 同上（`SUM_ERRORS` 加總） | `SUM(SUM_ERRORS)`[^my-perf-ex-stmtsum-query][^my-perf-ex-stmtsum-errors] | `mysql_perf_schema_events_statements_sum_errors` |
 | `MariaDBDeadlocks` | [^my-trace-mdb-deadlock-inc][^mariadb-innodb-deadlocks] | `Innodb_deadlocks` | `SHOW GLOBAL STATUS` | `mysql_global_status_innodb_deadlocks` |

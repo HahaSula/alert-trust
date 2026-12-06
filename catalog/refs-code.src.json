@@ -4698,5 +4698,5675 @@
   "v3.13.5",
   "config/config.go",
   "Retention *TSDBRetentionConfig `yaml:\"retention,omitempty\"`"
+ ],
+ "mdb1011-map-ibuf-size-ibuf": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"ibuf_size\"",
+  1
+ ],
+ "mdb1011-map-ibuf-use-none": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "IBUF_USE_NONE, &innodb_change_buffering_typelib);",
+  1
+ ],
+ "mdb1011-map-log-slow-query": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sys_vars.cc",
+  "\"log_slow_query_time\"",
+  1
+ ],
+ "mdb1011-map-mysql-sysvar-bool": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(doublewrite, srv_use_doublewrite_buf,",
+  1
+ ],
+ "mdb106-map-buffer-an-operation": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/ibuf/ibuf0ibuf.cc",
+  "Buffer an operation in the change buffer, instead of applying it",
+  1
+ ],
+ "mdb106-map-case-ibuf-use": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/ibuf/ibuf0ibuf.cc",
+  "case IBUF_USE_NONE:",
+  1
+ ],
+ "mdb106-map-ibuf-insert-ibuf": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/btr/btr0cur.cc",
+  "if (ibuf_insert(IBUF_OP_INSERT, tuple, index(), page_id, zip_size, thr))",
+  1
+ ],
+ "mdb106-map-ibuf-size-ibuf": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"ibuf_size\", &ibuf.size, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb106-map-ibuf-use-innodb": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/ibuf/ibuf0ibuf.cc",
+  "ibuf_use_t(innodb_change_buffering)",
+  1
+ ],
+ "mdb106-map-ibuf-use-none": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "IBUF_USE_NONE, &innodb_change_buffering_typelib);",
+  1
+ ],
+ "mdb106-map-long-query-time": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "sql/sys_vars.cc",
+  "\"long_query_time\"",
+  1
+ ],
+ "mdb106-map-mysql-sysvar-bool": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(doublewrite, srv_use_doublewrite_buf,",
+  1
+ ],
+ "mdb106-map-os-log-fsyncs": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"os_log_fsyncs\", &export_vars.innodb_os_log_fsyncs, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb106-map-os-log-pending": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"os_log_pending_fsyncs\", &export_vars.innodb_os_log_pending_fsyncs,",
+  1
+ ],
+ "mdb114-bq-aggr-set": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "aggr->set_write_func(end_write);",
+  1
+ ],
+ "mdb114-bq-before-aborting": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "before aborting the write",
+  1
+ ],
+ "mdb114-bq-buf-block": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0pcur.cc",
+  "buf_block_t* next_block = btr_block_get(",
+  1
+ ],
+ "mdb114-bq-buf-lru": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "buf_LRU_add_block(bpage, true/* to old blocks */);",
+  1
+ ],
+ "mdb114-bq-buf-page": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0btr.cc",
+  "buf_page_get_gen(page_id_t{index.table->space->id, page},",
+  1
+ ],
+ "mdb114-bq-buf-pool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0trx.cc",
+  "buf_pool.stat.n_page_gets+= n_page_gets;",
+  1
+ ],
+ "mdb114-bq-buffer-pool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_wait_free\", &buf_pool.stat.LRU_waits, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-bq-case-ha": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "case HA_ERR_RECORD_FILE_FULL:",
+  1
+ ],
+ "mdb114-bq-case-jt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "case JT_ALL:",
+  3
+ ],
+ "mdb114-bq-close-socket": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "/* Close socket */",
+  1
+ ],
+ "mdb114-bq-connect-close": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "connect->close_with_error(0, NullS, ER_CON_COUNT_ERROR);",
+  1
+ ],
+ "mdb114-bq-const-bool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "const bool descending= page_id != low;",
+  1
+ ],
+ "mdb114-bq-const-bool-using": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "const bool using_addon_fields= filesort && filesort->using_addon_fields();",
+  1
+ ],
+ "mdb114-bq-copying-to": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "\"Copying to tmp table on disk\" : save_proc_info));",
+  1
+ ],
+ "mdb114-bq-create-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "create_info.data_file_length= table->in_use->variables.tmp_disk_table_size;",
+  1
+ ],
+ "mdb114-bq-create-internal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "create_internal_tmp_table_from_heap(THD *thd, TABLE *table,",
+  1
+ ],
+ "mdb114-bq-dbug-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "DBUG_PRINT(\"info\",(\"using rr_unpack_from_buffer\"));",
+  1
+ ],
+ "mdb114-bq-dbug-return": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "DBUG_RETURN(protocol->write());",
+  1
+ ],
+ "mdb114-bq-dbug-return-my": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/protocol.cc",
+  "DBUG_RETURN(my_net_write(&thd->net, (uchar*) packet->ptr(),",
+  1
+ ],
+ "mdb114-bq-default-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(MAX_CONNECTIONS_DEFAULT)",
+  1
+ ],
+ "mdb114-bq-default-my": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(my_set_bits(array_elements(log_slow_filter_names)-1)",
+  1
+ ],
+ "mdb114-bq-default-net": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(NET_WRITE_TIMEOUT)",
+  1
+ ],
+ "mdb114-bq-define-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_const.h",
+  "define MAX_CONNECTIONS_DEFAULT",
+  1
+ ],
+ "mdb114-bq-define-net": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "include/mysql_com.h",
+  "define NET_WRITE_TIMEOUT",
+  1
+ ],
+ "mdb114-bq-else-if": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "} else if (direction == ROW_SEL_NEXT) {",
+  1
+ ],
+ "mdb114-bq-else-if-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/buf0buf.inl",
+  "} else if (buf_LRU_old_threshold_ms && bpage->old) {",
+  1
+ ],
+ "mdb114-bq-entry-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "entry->file->drop_table(entry->s->path.str);",
+  1
+ ],
+ "mdb114-bq-err-os": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "err = os_aio(IORequest{bpage, type.slot, node, type.type},",
+  1
+ ],
+ "mdb114-bq-error-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "error= file->ha_rnd_next(sort_form->record[0]);",
+  1
+ ],
+ "mdb114-bq-error-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "error= info->read_record();",
+  1
+ ],
+ "mdb114-bq-error-join": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "error= (*join_tab->read_first_record)(join_tab);",
+  1
+ ],
+ "mdb114-bq-error-result": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "error= result->view_structure_only() ? false : do_select(this, procedure);",
+  1
+ ],
+ "mdb114-bq-extra-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "&extra_max_connections,",
+  1
+ ],
+ "mdb114-bq-extra-max-connections": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"extra_max_connections\"",
+  1
+ ],
+ "mdb114-bq-fn-format": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "fn_format(path, path, mysql_tmpdir",
+  1
+ ],
+ "mdb114-bq-ha-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "ha_rnd_next(info->record())",
+  1
+ ],
+ "mdb114-bq-ha-rnd-pos": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "ha_rnd_pos(info->record(), cache_pos)",
+  1
+ ],
+ "mdb114-bq-if-bnl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "If BNL join operation is",
+  1
+ ],
+ "mdb114-bq-if-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/buf0buf.inl",
+  "if (buf_pool.freed_page_clock == 0) {",
+  1
+ ],
+ "mdb114-bq-if-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (!cache->put_record())",
+  1
+ ],
+ "mdb114-bq-if-connect": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "if ((*connect->scheduler->connection_count)++ >=",
+  1
+ ],
+ "mdb114-bq-if-create": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (create_internal_tmp_table_from_heap(join->thd, table,",
+  1
+ ],
+ "mdb114-bq-if-descending": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "if (!descending && page_id != high_1)",
+  1
+ ],
+ "mdb114-bq-if-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if ((error= table->file->ha_write_tmp_row(table->record[0])))",
+  1
+ ],
+ "mdb114-bq-if-first": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0pcur.cc",
+  "if (first_access) {",
+  1
+ ],
+ "mdb114-bq-if-internal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_create.c",
+  "if (!internal_table && sync_dir && mysql_file_sync(dfile, MYF(0)))",
+  1
+ ],
+ "mdb114-bq-if-jcl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (jcl)",
+  1
+ ],
+ "mdb114-bq-if-net": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "if (net_real_write(net, net->buff,",
+  1
+ ],
+ "mdb114-bq-if-pagecache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_blockrec.c",
+  "if (pagecache_write(share->pagecache,",
+  2
+ ],
+ "mdb114-bq-if-tab": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (tab->filesort && tab->sort_table())     // Sort table.",
+  1
+ ],
+ "mdb114-bq-if-unlikely": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "if (unlikely(thd->killed) || (net->error && net->vio != 0))",
+  1
+ ],
+ "mdb114-bq-if-we": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "/* If we got this far, read-ahead can be sensible: do it */",
+  1
+ ],
+ "mdb114-bq-increment-statistics": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "increment_statistics(&SSV::ha_read_rnd_next_count);",
+  1
+ ],
+ "mdb114-bq-increment-statistics-ssv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "increment_statistics(&SSV::ha_tmp_write_count);",
+  1
+ ],
+ "mdb114-bq-increment-statistics-ssv-ha": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "increment_statistics(&SSV::ha_read_rnd_count);",
+  1
+ ],
+ "mdb114-bq-info-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "info->read_record_func= rr_sequential;",
+  1
+ ],
+ "mdb114-bq-info-read-record": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "info->read_record_func= rr_from_pointers;",
+  1
+ ],
+ "mdb114-bq-info-read-record-func": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/records.cc",
+  "info->read_record_func= rr_from_tempfile;",
+  1
+ ],
+ "mdb114-bq-init-pagecache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ha_maria.cc",
+  "!init_pagecache(maria_pagecache,",
+  1
+ ],
+ "mdb114-bq-join-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "JOIN_CACHE_BNL(join, tab, prev_cache)",
+  1
+ ],
+ "mdb114-bq-join-result": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->result->send_data_with_check(*fields,",
+  1
+ ],
+ "mdb114-bq-join-tab": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "join_tab_scan->open()",
+  1
+ ],
+ "mdb114-bq-join-tab-scan": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "join_tab_scan->next()",
+  1
+ ],
+ "mdb114-bq-join-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->thd->inc_status_select_scan();",
+  2
+ ],
+ "mdb114-bq-join-thd-inc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->thd->inc_status_select_full_join();",
+  1
+ ],
+ "mdb114-bq-join-thd-inc-examined": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->thd->inc_examined_row_count_fast();",
+  2
+ ],
+ "mdb114-bq-join-thd-inc-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->thd->inc_status_select_scan();",
+  1
+ ],
+ "mdb114-bq-join-thd-set": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->thd->set_status_no_index_used();",
+  1
+ ],
+ "mdb114-bq-last-record": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "last_record= (len+pack_length_with_blob_ptrs+key_extra) > rem_space();",
+  1
+ ],
+ "mdb114-bq-length-vio": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "length= vio_write(net->vio, pos, (size_t) (end - pos));",
+  1
+ ],
+ "mdb114-bq-lock-sys": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb114-bq-max-connections": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"max_connections\", \"The number of simultaneous clients allowed\",",
+  1
+ ],
+ "mdb114-bq-max-used": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "max_used_connections= sum;",
+  1
+ ],
+ "mdb114-bq-my-bool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "my_bool rc= MY_TEST(net_write_buff(net, packet, len));",
+  1
+ ],
+ "mdb114-bq-my-errno": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_statrec.c",
+  "my_errno=HA_ERR_RECORD_FILE_FULL;",
+  1
+ ],
+ "mdb114-bq-my-errno-ha": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_dynrec.c",
+  "my_errno=HA_ERR_RECORD_FILE_FULL;",
+  1
+ ],
+ "mdb114-bq-my-net": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "my_net_set_write_timeout(&thd->net, thd->variables.net_write_timeout);",
+  1
+ ],
+ "mdb114-bq-my-test": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.h",
+  "MY_TEST(select_options & OPTION_BUFFER_RESULT))) ||",
+  1
+ ],
+ "mdb114-bq-net-last": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "net->last_errno= (interrupted ? ER_NET_WRITE_INTERRUPTED :",
+  1
+ ],
+ "mdb114-bq-normal-select": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "/* normal select */",
+  1
+ ],
+ "mdb114-bq-null-innodb": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, innodb_old_blocks_pct_update, 100 * 3 / 8, 5, 95, 0);",
+  1
+ ],
+ "mdb114-bq-null-null": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, 1000, 0, UINT_MAX32, 0);",
+  1
+ ],
+ "mdb114-bq-os-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/os/os0file.cc",
+  "++os_n_file_reads;",
+  2
+ ],
+ "mdb114-bq-param-try": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "param.try_to_pack_addons(thd->variables.max_length_for_sort_data);",
+  1
+ ],
+ "mdb114-bq-prepare-to": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "Prepare to retrieve all records of the joined table",
+  1
+ ],
+ "mdb114-bq-query-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "query_cache_insert(thd, (char*) packet, len, net->pkt_nr);",
+  1
+ ],
+ "mdb114-bq-rc-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "rc= cache->join_records(FALSE);",
+  2
+ ],
+ "mdb114-bq-rc-cache-join": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "rc= cache->join_records(FALSE);",
+  1
+ ],
+ "mdb114-bq-rc-generate": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "rc= generate_full_extensions(rec_ptr);",
+  1
+ ],
+ "mdb114-bq-rc-join": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "rc= (*join_tab->next_select)(join, join_tab+1, 0);",
+  1
+ ],
+ "mdb114-bq-rc-join-tab": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "rc= (join_tab->next_select)(join, join_tab+1, 0);",
+  1
+ ],
+ "mdb114-bq-result-send": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "result->send_result_set_metadata(",
+  2
+ ],
+ "mdb114-bq-return-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_pagecaches.c",
+  "return def;",
+  1
+ ],
+ "mdb114-bq-return-end": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "return end_send;",
+  1
+ ],
+ "mdb114-bq-return-join": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "return join_init_read_record(join_tab);",
+  1
+ ],
+ "mdb114-bq-return-net": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "return net_real_write(net, packet, len) ? 1 : 0;",
+  1
+ ],
+ "mdb114-bq-search-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "search from the end of the",
+  1
+ ],
+ "mdb114-bq-server-query": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "(SERVER_QUERY_NO_INDEX_USED | SERVER_QUERY_NO_GOOD_INDEX_USED)) &&",
+  1
+ ],
+ "mdb114-bq-server-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "server_status|= SERVER_QUERY_NO_INDEX_USED;",
+  1
+ ],
+ "mdb114-bq-set-if": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0btr.cc",
+  "set if this is a first-time access to the page",
+  1
+ ],
+ "mdb114-bq-set-statement": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "set_statement_no_index_used",
+  1
+ ],
+ "mdb114-bq-setup-end": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "setup_end_select_func(this);",
+  1
+ ],
+ "mdb114-bq-share-buff": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_open.c",
+  "share_buff.pagecache= multi_pagecache_search((uchar*) name_buff,",
+  1
+ ],
+ "mdb114-bq-share-reclength": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "(share->reclength < 64 && !share->blob_fields ? STATIC_RECORD :",
+  1
+ ],
+ "mdb114-bq-size-pagecache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ha_maria.cc",
+  "(size_t) pagecache_buffer_size, pagecache_division_limit,",
+  1
+ ],
+ "mdb114-bq-stage-converting": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "stage_converting_heap_to_myisam= { 0, \"Converting HEAP to \" TMP_ENGINE_NAME, 0};",
+  1
+ ],
+ "mdb114-bq-stage-sending": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "stage_sending_data= { 0, \"Sending data\", 0};",
+  1
+ ],
+ "mdb114-bq-static-mysql": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_UINT(old_blocks_time, buf_LRU_old_threshold_ms,",
+  1
+ ],
+ "mdb114-bq-static-mysql-sysvar": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_UINT(old_blocks_pct, innobase_old_blocks_pct,",
+  1
+ ],
+ "mdb114-bq-statistic-increment": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "statistic_increment(aborted_threads,&LOCK_status);",
+  1
+ ],
+ "mdb114-bq-statistic-increment-aborted": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "statistic_increment(aborted_connects,&LOCK_status);",
+  4
+ ],
+ "mdb114-bq-statistic-increment-connection": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "statistic_increment(connection_errors_max_connection, &LOCK_status);",
+  1
+ ],
+ "mdb114-bq-tab-next": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "tab[-1].next_select=sub_select_cache;",
+  1
+ ],
+ "mdb114-bq-tab-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "tab->read_first_record= join_init_read_record;",
+  2
+ ],
+ "mdb114-bq-table-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "table->file->print_error(error, MYF(ME_FATAL));",
+  1
+ ],
+ "mdb114-bq-table-in": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "table->in_use->inc_status_created_tmp_tables();",
+  1
+ ],
+ "mdb114-bq-table-in-use": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "table->in_use->inc_status_created_tmp_tables();",
+  2
+ ],
+ "mdb114-bq-table-used": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "table->used_for_duplicate_elimination ? DYNAMIC_RECORD : BLOCK_RECORD);",
+  1
+ ],
+ "mdb114-bq-thd-inc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "thd->inc_sent_row_count(1);",
+  1
+ ],
+ "mdb114-bq-thd-inc-examined": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "thd->inc_examined_row_count_fast();",
+  1
+ ],
+ "mdb114-bq-thd-protocol": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "thd->protocol->net_send_error(thd, sql_errno, message, NULL);",
+  1
+ ],
+ "mdb114-bq-thd-stage": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "THD_STAGE_INFO(thd, stage_converting_heap_to_myisam);",
+  1
+ ],
+ "mdb114-bq-thd-stage-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "THD_STAGE_INFO(thd, stage_sending_data);",
+  1
+ ],
+ "mdb114-bq-thd-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->status_var.long_query_count++;",
+  1
+ ],
+ "mdb114-bq-thd-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "((THD*) thd)->status_var.bytes_sent+= length;",
+  1
+ ],
+ "mdb114-bq-thd-thd-create": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "THD *thd= create_thd(NULL);",
+  1
+ ],
+ "mdb114-bq-trx-cycle": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "trx_t *cycle= find_cycle(trx);",
+  1
+ ],
+ "mdb114-bq-trx-pages": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "trx->pages_accessed++;",
+  1
+ ],
+ "mdb114-bq-uint-create": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "uint create_flags= HA_CREATE_TMP_TABLE | HA_CREATE_INTERNAL_TABLE |",
+  1
+ ],
+ "mdb114-bq-uint-internal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ma_create.c",
+  "uint internal_table= flags & HA_CREATE_INTERNAL_TABLE;",
+  1
+ ],
+ "mdb114-bq-ulonglong-keys": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "ulonglong keys= memory_available",
+  1
+ ],
+ "mdb114-bq-update-statistics": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "update_statistics(thd_increment_bytes_sent(net->thd, length));",
+  1
+ ],
+ "mdb114-bq-valid-range": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(1, 100000), DEFAULT(1)",
+  1
+ ],
+ "mdb114-bq-vio-timeout": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "vio_timeout(net->vio, 1, timeout);",
+  1
+ ],
+ "mdb114-bq-void-sort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "void Sort_param::try_to_pack_addons(ulong max_length_for_sort_data)",
+  1
+ ],
+ "mdb114-bq-void-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "(void) table->file->ha_close();          // This deletes the table !",
+  1
+ ],
+ "mdb114-bq-while-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "while (!table->file->ha_rnd_next(new_table.record[1]))",
+  1
+ ],
+ "mdb114-bq-write-err": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "write_err= new_table.file->ha_write_tmp_row(new_table.record[1]);",
+  1
+ ],
+ "mdb114-map-active-slot-first": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "if (active_slot->first_free != buf_size)",
+  1
+ ],
+ "mdb114-map-actual-file-created": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_cache.c",
+  "The actual file is created when the IO_CACHE buffer gets filled",
+  1
+ ],
+ "mdb114-map-alias-log-slow": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "Alias for log_slow_query_time",
+  1
+ ],
+ "mdb114-map-alloc-buffer": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "alloc_buffer()",
+  6
+ ],
+ "mdb114-map-arg-local-memory": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "arg->to->local_memory_used+= thd->status_var.local_memory_used",
+  1
+ ],
+ "mdb114-map-as-now-we": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "As of now we'll have only one coordinator.",
+  1
+ ],
+ "mdb114-map-attribute-cold-void": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "ATTRIBUTE_COLD void buf_flush_wait(lsn_t lsn, bool checkpoint) noexcept",
+  1
+ ],
+ "mdb114-map-auto-fio-space": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "auto fio= space->io(IORequest(IORequest::READ_SYNC),",
+  1
+ ],
+ "mdb114-map-batch-running-false": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "batch_running= false;",
+  1
+ ],
+ "mdb114-map-because-change-buffer": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "Because the change buffer has been removed",
+  1
+ ],
+ "mdb114-map-binary-myf-my": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_cache.c",
+  "O_BINARY, MYF(MY_WME | MY_TEMPORARY))) >= 0)",
+  1
+ ],
+ "mdb114-map-block-buf-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "block = buf_read_page(page_id, err, chain);",
+  1
+ ],
+ "mdb114-map-bool-flush-const": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/log0log.h",
+  "bool flush() const noexcept",
+  1
+ ],
+ "mdb114-map-bpage-read-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "bpage->read_wait(trx);",
+  1
+ ],
+ "mdb114-map-btr-buf-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0pcur.cc",
+  "buf_read_ahead_linear(next_block->page.id());",
+  1
+ ],
+ "mdb114-map-btr-cur-non": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0cur.cc",
+  "++btr_cur_n_non_sea;",
+  1
+ ],
+ "mdb114-map-btr-cur-sea": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0cur.cc",
+  "++btr_cur_n_sea;",
+  1
+ ],
+ "mdb114-map-btr-pcur-move": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0pcur.cc",
+  "btr_pcur_move_to_next_page(",
+  1
+ ],
+ "mdb114-map-btr-search-drop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "btr_search_drop_page_hash_index(block, false);",
+  1
+ ],
+ "mdb114-map-buf-block-block": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0sea.cc",
+  "buf_block_t *block= buf_block_alloc();",
+  1
+ ],
+ "mdb114-map-buf-buf-pool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "buf_pool.stat.LRU_waits++;",
+  1
+ ],
+ "mdb114-map-buf-buf-pool-stat": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "buf_pool.stat.n_pages_read++;",
+  1
+ ],
+ "mdb114-map-buf-buf-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "buf_read_page_low(new_low, zip_size, nullptr,",
+  1
+ ],
+ "mdb114-map-buf-dblwr-add": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "buf_dblwr.add_to_batch(IORequest{this, slot, space->chain.start, type},",
+  1
+ ],
+ "mdb114-map-buf-flush-ahead": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "buf_flush_ahead(flush_lsn, bool(flush_lsn & 1));",
+  1
+ ],
+ "mdb114-map-buf-flush-lru": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "n= buf_flush_LRU(n);",
+  1
+ ],
+ "mdb114-map-buf-flush-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "buf_flush_wait(lsn, false);",
+  1
+ ],
+ "mdb114-map-buf-log-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "log_write_up_to(lsn, true);",
+  2
+ ],
+ "mdb114-map-buf-my-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "my_cond_timedwait(&cond, &mutex.m_mutex, &abstime);",
+  1
+ ],
+ "mdb114-map-buf-os-aio": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "if (os_aio_pending_reads_approx() >",
+  1
+ ],
+ "mdb114-map-buf-page-bpage": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "buf_page_t *bpage= buf_page_init_for_read(page_id, zip_size, chain, block);",
+  1
+ ],
+ "mdb114-map-buf-pool-lru": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "buf_pool.LRU_warn();",
+  2
+ ],
+ "mdb114-map-buf-pool-page": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "buf_pool.page_cleaner_wakeup(true);",
+  2
+ ],
+ "mdb114-map-buf-pool-stat": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "buf_pool.stat.n_ra_pages_read+= count;",
+  1
+ ],
+ "mdb114-map-buf-read-ahead": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_read_ahead_random(page_id);",
+  1
+ ],
+ "mdb114-map-buf-read-page": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "buf_read_page_low(i, zip_size, nullptr, chain, space, block, nullptr))",
+  1
+ ],
+ "mdb114-map-buff-size-decr": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "buff_size_decr",
+  1
+ ],
+ "mdb114-map-buff-size-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort_utils.cc",
+  "buff_size > m_size_in_bytes",
+  1
+ ],
+ "mdb114-map-buffer-pool-pages": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_pages_flushed\", &buf_pool.stat.n_pages_written, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-buffer-pool-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_read_ahead\", &buf_pool.stat.n_ra_pages_read, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-buffer-pool-reads": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_reads\", &buf_pool.stat.n_pages_read, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-cache-level": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "cache_level <=2",
+  1
+ ],
+ "mdb114-map-cache-level-prev": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "cache_level == 0 || !prev_tab",
+  1
+ ],
+ "mdb114-map-case-jt-all": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "case JT_ALL:",
+  1
+ ],
+ "mdb114-map-checkpoint-age-export": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"checkpoint_age\", &export_vars.innodb_checkpoint_age, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-checkpoint-max-age": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"checkpoint_max_age\", &export_vars.innodb_checkpoint_max_age, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-const-bool-flush": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0trx.cc",
+  "const bool flush= srv_flush_log_at_trx_commit & 1;",
+  1
+ ],
+ "mdb114-map-const-bool-furious": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "const bool furious{checkpoint_age >= log_sys.max_checkpoint_age};",
+  1
+ ],
+ "mdb114-map-const-bool-success": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "const bool success{log_write_through || log.flush()};",
+  1
+ ],
+ "mdb114-map-const-char-dot": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "const char* dot_ext[] = { \"\", \".ibd\", \".isl\", \".cfg\" };",
+  1
+ ],
+ "mdb114-map-const-iorequest-request": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "const IORequest request{nullptr, nullptr, fil_system.sys_space->chain.start,",
+  1
+ ],
+ "mdb114-map-const-lsn-checkpoint": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "const lsn_t checkpoint_age= lsn - log_sys.last_checkpoint_lsn;",
+  1
+ ],
+ "mdb114-map-const-size-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "const size_t buf_size{this->buf_size - size};",
+  1
+ ],
+ "mdb114-map-const-ulint-dirty": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "const ulint dirty_blocks= UT_LIST_GET_LEN(buf_pool.flush_list);",
+  1
+ ],
+ "mdb114-map-could-not-free": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "Could not free any blocks in the buffer pool!",
+  1
+ ],
+ "mdb114-map-create-info-internal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/heap/hp_create.c",
+  "create_info->internal_table ? MY_THREAD_SPECIFIC",
+  1
+ ],
+ "mdb114-map-curr-buff-space": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "curr_buff_space_sz > join_buff_space_limit",
+  1
+ ],
+ "mdb114-map-data-fsyncs-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"data_fsyncs\", (size_t*) &os_n_fsyncs, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-data-pending-fsyncs": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"data_pending_fsyncs\",",
+  1
+ ],
+ "mdb114-map-default-longlong-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(LONGLONG_MAX)",
+  1
+ ],
+ "mdb114-map-default-ref": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(2)",
+  4
+ ],
+ "mdb114-map-default-tmpdir": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_tempdir.c",
+  "DEFAULT_TMPDIR",
+  1
+ ],
+ "mdb114-map-disabled-thd-locked": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_cache.cc",
+  "is_disabled() || thd->locked_tables_mode",
+  1
+ ],
+ "mdb114-map-dispatch-command-return": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "dispatch_command_return dispatch_command",
+  1
+ ],
+ "mdb114-map-done-by-calling": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0upd.cc",
+  "done by calling log_free_check()",
+  1
+ ],
+ "mdb114-map-else-btr-search": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0cur.cc",
+  "else if (btr_search_guess_on_hash(index(), info, tuple, mode,",
+  1
+ ],
+ "mdb114-map-enable-innodb-adaptive": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "Enable InnoDB adaptive hash index (disabled by default).",
+  1
+ ],
+ "mdb114-map-er-out-sortmemory": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "ER_OUT_OF_SORTMEMORY",
+  2
+ ],
+ "mdb114-map-err-btr-pcur": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "err = btr_pcur_move_to_next_page(pcur, &mtr);",
+  1
+ ],
+ "mdb114-map-error-ha-err": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "error != HA_ERR_RECORD_FILE_FULL",
+  1
+ ],
+ "mdb114-map-error-index-first": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "error = index_first(buf);",
+  1
+ ],
+ "mdb114-map-export-vars-innodb": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "export_vars.innodb_dblwr_writes = buf_dblwr.batches();",
+  1
+ ],
+ "mdb114-map-fil-fil-pending": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil_n_pending_tablespace_flushes--;",
+  1
+ ],
+ "mdb114-map-fil-io-fil": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil_io_t fil_space_t::io(const IORequest &type, os_offset_t offset, size_t len,",
+  1
+ ],
+ "mdb114-map-fil-pending-tablespace": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil_n_pending_tablespace_flushes++;",
+  1
+ ],
+ "mdb114-map-fil-system-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "if (fil_system.is_write_through())",
+  1
+ ],
+ "mdb114-map-filesort-inc-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "inc_status_sort_rows",
+  1
+ ],
+ "mdb114-map-filesort-inc-status-sort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "inc_status_sort_merge_passes",
+  1
+ ],
+ "mdb114-map-filesort-thd-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "filesort(thd, table, fsort",
+  1
+ ],
+ "mdb114-map-flush-slot-reserved": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "if (!--flush_slot->reserved)",
+  1
+ ],
+ "mdb114-map-flushed-buf-flush": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "n_flushed= buf_flush_list_holding_mutex(n, soft_lsn_limit);",
+  1
+ ],
+ "mdb114-map-fs-info-isfull": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "fs_info->isfull()",
+  1
+ ],
+ "mdb114-map-getenv-tmpdir": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_tempdir.c",
+  "getenv(\"TMPDIR\")",
+  1
+ ],
+ "mdb114-map-global-system-variables": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "!global_system_variables.sql_log_slow || !thd->variables.sql_log_slow",
+  1
+ ],
+ "mdb114-map-goto-err": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "goto err",
+  18
+ ],
+ "mdb114-map-ha-mysql-sysvar": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(undo_tablespaces, srv_undo_tablespaces,",
+  1
+ ],
+ "mdb114-map-ha-read-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "ha_read_rnd_next_count",
+  1
+ ],
+ "mdb114-map-ha-row-search": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "row_search_mvcc(buf, mode, m_prebuilt, m_last_match_mode, 0);",
+  1
+ ],
+ "mdb114-map-hits-ref": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_cache.cc",
+  "hits++",
+  1
+ ],
+ "mdb114-map-hp-my-thread": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/heap/hp_create.c",
+  "MY_THREAD_SPECIFIC",
+  1
+ ],
+ "mdb114-map-ib-fatal-innodb": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "ib::fatal() << \"InnoDB: Long wait (\" << count",
+  1
+ ],
+ "mdb114-map-ifdef-use-aria": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "#ifdef USE_ARIA_FOR_TMP_TABLES",
+  1
+ ],
+ "mdb114-map-inc-status-created": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "inc_status_created_tmp_tables",
+  1
+ ],
+ "mdb114-map-inc-status-select": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "inc_status_select_full_join",
+  1
+ ],
+ "mdb114-map-inc-status-sort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "inc_status_sort_scan",
+  1
+ ],
+ "mdb114-map-increment-statistics-ssv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "increment_statistics(&SSV::ha_write_count)",
+  1
+ ],
+ "mdb114-map-index-read-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "index_read(buf, NULL, 0, HA_READ_AFTER_KEY)",
+  1
+ ],
+ "mdb114-map-index-which": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/buf0buf.h",
+  "Index for which the",
+  1
+ ],
+ "mdb114-map-info-internal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/heap/hp_block.c",
+  "info->internal ?",
+  1
+ ],
+ "mdb114-map-info-records-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/heap/hp_write.c",
+  "info->records > info->max_records",
+  1
+ ],
+ "mdb114-map-inserts-ref": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_cache.cc",
+  "inserts++",
+  1
+ ],
+ "mdb114-map-int-handler-ha": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "int handler::ha_rnd_next(uchar *buf)",
+  1
+ ],
+ "mdb114-map-int-join-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "int JOIN_CACHE::alloc_buffer()",
+  1
+ ],
+ "mdb114-map-join-buff-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "join_buff_size",
+  1
+ ],
+ "mdb114-map-join-buff-space": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "join_buff_space_limit",
+  2
+ ],
+ "mdb114-map-join-exec": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->exec()",
+  1
+ ],
+ "mdb114-map-join-optimize": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "join->optimize()",
+  1
+ ],
+ "mdb114-map-key-cache-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ha_maria.cc",
+  "KEY_CACHE_SIZE",
+  1
+ ],
+ "mdb114-map-length-net-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "length >= net->max_packet_size",
+  1
+ ],
+ "mdb114-map-log-buffer-flush": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "log_buffer_flush_to_disk();",
+  1
+ ],
+ "mdb114-map-log-checkpoint": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "log_checkpoint();",
+  1
+ ],
+ "mdb114-map-log-free-check": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0upd.cc",
+  "log_free_check();",
+  1
+ ],
+ "mdb114-map-log-slow-done": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "log_slow_statement(thd);",
+  2
+ ],
+ "mdb114-map-log-slow-query": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"log_slow_query_time\"",
+  1
+ ],
+ "mdb114-map-log-sys-append": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "log_sys.append_prepare<mmap>(len, mtr->m_latch_ex);",
+  1
+ ],
+ "mdb114-map-log-sys-checkpoint": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "log_sys.checkpoint_margin();",
+  1
+ ],
+ "mdb114-map-log-sys-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "log_sys.max_modified_age_async = margin - margin / 8;",
+  1
+ ],
+ "mdb114-map-log-sys-set": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "log_sys.set_check_for_checkpoint(true);",
+  1
+ ],
+ "mdb114-map-log-thd-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "thd_wait_begin(nullptr, THD_WAIT_DISKIO);",
+  1
+ ],
+ "mdb114-map-log-waits-log": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"log_waits\", &log_sys.waits, SHOW_SIZE_T},",
+  1
+ ],
+ "mdb114-map-log-write-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "log_write_buf(write_buf, length, offset);",
+  1
+ ],
+ "mdb114-map-log-write-up": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "log_write_up_to(lsn, true);",
+  1
+ ],
+ "mdb114-map-longlong-buff-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "*(longlong*) buff= (status_var->global_memory_used + my_malloc_init_memory_allocated +",
+  1
+ ],
+ "mdb114-map-lowmem-prunes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_cache.cc",
+  "lowmem_prunes++",
+  1
+ ],
+ "mdb114-map-lru-mask-reinit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "if ((s & LRU_MASK) == REINIT || !space->use_doublewrite())",
+  1
+ ],
+ "mdb114-map-lsn-log-sys": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "lsn > log_sys.get_flushed_lsn())",
+  2
+ ],
+ "mdb114-map-lsn-smallest-capacity": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "lsn_t smallest_capacity = srv_log_file_size - log_t::START_OFFSET;",
+  1
+ ],
+ "mdb114-map-make-isl-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "Make the ISL file if the IBD file is not",
+  1
+ ],
+ "mdb114-map-mapping-dtuple-fold": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/btr0sea.h",
+  "mapping of dtuple_fold() to rec_t* in buf_block_t::frame",
+  1
+ ],
+ "mdb114-map-max-heap-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/heap/ha_heap.cc",
+  "max_heap_table_size",
+  1
+ ],
+ "mdb114-map-max-packet-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_client.cc",
+  "max_packet_size",
+  1
+ ],
+ "mdb114-map-memcpy-aligned-univ": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "memcpy_aligned<UNIV_ZIP_SIZE_MIN>(p, get_frame(request), size);",
+  1
+ ],
+ "mdb114-map-memory-available": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "memory_available/4*3",
+  1
+ ],
+ "mdb114-map-memory-unaligned-my": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "memory_unaligned= my_virtual_mem_reserve(&size);",
+  1
+ ],
+ "mdb114-map-merge-many-buff": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "merge_many_buff(",
+  1
+ ],
+ "mdb114-map-my-cond-timedwait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "if (my_cond_timedwait(&buf_pool.done_free, &buf_pool.mutex.m_mutex,",
+  1
+ ],
+ "mdb114-map-my-cond-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "my_cond_wait(&buf_pool.done_flush_list,",
+  1
+ ],
+ "mdb114-map-my-error-ee": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/my_write.c",
+  "my_error(EE_WRITE, MYF(ME_BELL | (MyFlags & (ME_NOTE | ME_ERROR_LOG))),",
+  1
+ ],
+ "mdb114-map-my-malloc-key": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "my_malloc(key_memory_TABLE",
+  1
+ ],
+ "mdb114-map-my-min-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "MY_MIN(thd->variables.tmp_memory_table_size",
+  2
+ ],
+ "mdb114-map-my-net-init": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "my_net_init(&thd->net",
+  1
+ ],
+ "mdb114-map-my-thread-specific": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort_utils.cc",
+  "MY_THREAD_SPECIFIC",
+  2
+ ],
+ "mdb114-map-my-update-malloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/my_virtual_mem.c",
+  "update_malloc_size(size, 0);",
+  1
+ ],
+ "mdb114-map-my-virtual-mem": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "if (!my_virtual_mem_commit(memory, actual_size))",
+  1
+ ],
+ "mdb114-map-my-wme-my": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "MY_WME | my_flags",
+  1
+ ],
+ "mdb114-map-myf-my-thread": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "MYF(MY_THREAD_SPECIFIC)",
+  2
+ ],
+ "mdb114-map-mysql-execute-command": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "mysql_execute_command(thd)",
+  1
+ ],
+ "mdb114-map-mysql-parse-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "mysql_parse(thd, thd->query(), thd->query_length(), &parser_state)",
+  1
+ ],
+ "mdb114-map-mysql-select-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "mysql_select(THD *thd, TABLE_LIST *tables",
+  1
+ ],
+ "mdb114-map-mysql-sysvar-bool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(file_per_table, srv_file_per_table,",
+  1
+ ],
+ "mdb114-map-mysql-sysvar-enum": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(doublewrite,",
+  1
+ ],
+ "mdb114-map-mysql-sysvar-uint": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(log_buffer_size, log_sys.buf_size,",
+  1
+ ],
+ "mdb114-map-mysql-tmpdir": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "mysql_tmpdir",
+  1
+ ],
+ "mdb114-map-mysqld-thd-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "thd->status_var.local_memory_used+= size",
+  1
+ ],
+ "mdb114-map-mysqld-thd-status-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "thd->status_var.global_memory_used+= size",
+  1
+ ],
+ "mdb114-map-need-tmp": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (need_tmp)",
+  1
+ ],
+ "mdb114-map-need-tmp-test": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "need_tmp= test_if_need_tmp_table()",
+  1
+ ],
+ "mdb114-map-net-buffer-length": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_client.cc",
+  "net_buffer_length",
+  1
+ ],
+ "mdb114-map-net-realloc-net": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "net_realloc(net, helping)",
+  1
+ ],
+ "mdb114-map-net-thread-specific": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "net->thread_specific_malloc",
+  2
+ ],
+ "mdb114-map-null-innodb-adaptive": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, innodb_adaptive_hash_index_update, false);",
+  1
+ ],
+ "mdb114-map-null-null-false": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, FALSE);",
+  11
+ ],
+ "mdb114-map-null-null-ibdata": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, \"ibdata1:12M:autoextend\");",
+  1
+ ],
+ "mdb114-map-null-null-ibtmp": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, \"ibtmp1:12M:autoextend\");",
+  1
+ ],
+ "mdb114-map-open-cached-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "open_cached_file(tempfile, mysql_tmpdir",
+  1
+ ],
+ "mdb114-map-option-use-aria": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/CMakeLists.txt",
+  "OPTION(USE_ARIA_FOR_TMP_TABLES",
+  1
+ ],
+ "mdb114-map-org-file-mkstemp": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_tempfile.c",
+  "org_file=mkstemp(to);",
+  1
+ ],
+ "mdb114-map-org-file-myflags": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_tempfile.c",
+  "if (org_file >= 0 && (MyFlags & MY_TEMPORARY))",
+  1
+ ],
+ "mdb114-map-os-aio-pending": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "if (os_aio_pending_reads_approx() >",
+  2
+ ],
+ "mdb114-map-os-file-flush": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "os_file_flush(request.node->handle);",
+  1
+ ],
+ "mdb114-map-os-fsyncs": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/os/os0file.cc",
+  "++os_n_fsyncs;",
+  1
+ ],
+ "mdb114-map-page-not-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "Page not in buf_pool: needs to be read from file",
+  1
+ ],
+ "mdb114-map-pending-flush-lsn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "pending_flush_lsn= log_flush(write_lock.value());",
+  1
+ ],
+ "mdb114-map-prebuilt-select-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "if (prebuilt->select_lock_type == LOCK_NONE) {",
+  1
+ ],
+ "mdb114-map-purge-sys-clone": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0purge.cc",
+  "purge_sys.clone_oldest_view(thd);",
+  1
+ ],
+ "mdb114-map-purpose-change-buffer": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "The purpose of the change buffer was to reduce random disk access.",
+  1
+ ],
+ "mdb114-map-query-cache-send": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "query_cache_send_result_to_client(thd, rawbuf, length)",
+  1
+ ],
+ "mdb114-map-query-cache-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "query_cache_store_query(thd, all_tables)",
+  1
+ ],
+ "mdb114-map-read-trx-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/read/read0read.cc",
+  "trx.read_view.append_to(view);",
+  1
+ ],
+ "mdb114-map-real-open-cached": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_iocache.c",
+  "real_open_cached_file(info)",
+  1
+ ],
+ "mdb114-map-request-node-space": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "e.request.node->space->io(e.request, bpage->physical_offset(), e_size,",
+  1
+ ],
+ "mdb114-map-res-thd-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "res || thd->is_error()",
+  1
+ ],
+ "mdb114-map-result-rnd-next": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "{ result= rnd_next(buf); })",
+  1
+ ],
+ "mdb114-map-revise-cache-usage": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "revise_cache_usage(tab)",
+  3
+ ],
+ "mdb114-map-round-robin-fashion": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "round-robin fashion",
+  1
+ ],
+ "mdb114-map-row-search-mvcc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "row_search_mvcc(buf, PAGE_CUR_UNSUPP, m_prebuilt,",
+  1
+ ],
+ "mdb114-map-select-distinct-simple": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.h",
+  "select_distinct || !simple_order || !simple_group",
+  1
+ ],
+ "mdb114-map-share-blob-fields": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "share->blob_fields || m_using_unique_constraint",
+  1
+ ],
+ "mdb114-map-size-buffer-used": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ha_maria.cc",
+  "The size of the buffer used for index blocks for Aria tables",
+  1
+ ],
+ "mdb114-map-sort-alloc-sort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "sort->alloc_sort_buffer(param.max_keys_per_buffer",
+  2
+ ],
+ "mdb114-map-sortbuff-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "sortbuff_size",
+  2
+ ],
+ "mdb114-map-sql-inc-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "inc_status_created_tmp_disk_tables",
+  1
+ ],
+ "mdb114-map-sql-inc-status-select": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "inc_status_select_scan",
+  2
+ ],
+ "mdb114-map-sql-log-slow": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "sql_log_slow",
+  1
+ ],
+ "mdb114-map-sql-my-malloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_join_cache.cc",
+  "my_malloc(key_memory_JOIN_CACHE",
+  1
+ ],
+ "mdb114-map-srv-data-home": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_data_home= innobase_data_home_dir",
+  1
+ ],
+ "mdb114-map-srv-export-vars": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "export_vars.innodb_dblwr_pages_written = dblwr;",
+  1
+ ],
+ "mdb114-map-srv-export-vars-innodb": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "export_vars.innodb_data_reads = os_n_file_reads;",
+  1
+ ],
+ "mdb114-map-srv-log-group": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_log_group_home_dir= const_cast<char*>(fil_path_to_mysql_datadir);",
+  1
+ ],
+ "mdb114-map-srv-max-buf": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "srv_max_buf_pool_modified_pct <= dirty_pct)",
+  1
+ ],
+ "mdb114-map-srv-random-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "if (!srv_random_read_ahead || page_id.space() >= SRV_TMP_SPACE_ID)",
+  1
+ ],
+ "mdb114-map-srv-read-ahead": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "if (!srv_read_ahead_threshold || page_id.space() >= SRV_TMP_SPACE_ID)",
+  1
+ ],
+ "mdb114-map-srv-undo-dir": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_undo_dir= const_cast<char*>(fil_path_to_mysql_datadir);",
+  1
+ ],
+ "mdb114-map-static-mysql-sysvar": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_SIZE_T(buffer_pool_size, buf_pool.size_in_bytes_requested,",
+  1
+ ],
+ "mdb114-map-statistic-increment-aborted": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "statistic_increment(aborted_connects,&LOCK_status)",
+  2
+ ],
+ "mdb114-map-statistic-increment-my": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_tempfile.c",
+  "statistic_increment(my_tmp_file_created",
+  1
+ ],
+ "mdb114-map-status-var-global": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "status_var->global_memory_used + my_malloc_init_memory_allocated",
+  1
+ ],
+ "mdb114-map-status-var-local": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "status_var.local_memory_used= sizeof(THD)",
+  1
+ ],
+ "mdb114-map-sys-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(0)",
+  40
+ ],
+ "mdb114-map-tab-filesort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "tab->filesort=",
+  1
+ ],
+ "mdb114-map-tab-sort-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "tab->sort_table()",
+  1
+ ],
+ "mdb114-map-table-create-tmp": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "TABLE *create_tmp_table(THD *thd",
+  1
+ ],
+ "mdb114-map-table-db-stat": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "table->db_stat && table->file",
+  1
+ ],
+ "mdb114-map-table-db-type": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "table->s->db_type() == TMP_ENGINE_HTON",
+  1
+ ],
+ "mdb114-map-table-open-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "table_open_cache_hits",
+  1
+ ],
+ "mdb114-map-table-table-open": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "table_open_cache_misses",
+  2
+ ],
+ "mdb114-map-table-table-open-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "table_open_cache_overflows",
+  1
+ ],
+ "mdb114-map-table-tc-acquire": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "TABLE *tc_acquire_table(THD *thd, TDC_element *element)",
+  1
+ ],
+ "mdb114-map-table-tc-records": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "tc[i].records > tc_size",
+  1
+ ],
+ "mdb114-map-tc-acquire-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "tc_acquire_table(thd, element)",
+  1
+ ],
+ "mdb114-map-tc-add-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "tc_add_table(thd, table)",
+  1
+ ],
+ "mdb114-map-tc-records-tc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "tc[i].records == tc_size",
+  1
+ ],
+ "mdb114-map-tdc-acquire-share": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "tdc_acquire_share(thd, table_list, gts_flags, &table)",
+  1
+ ],
+ "mdb114-map-thd-packet-alloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "thd->packet.alloc",
+  1
+ ],
+ "mdb114-map-thd-status-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->status_var.long_query_count++",
+  1
+ ],
+ "mdb114-map-thd-status-var-local": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "thd->status_var.local_memory_used > (int64)thd->variables.max_mem_used &&",
+  1
+ ],
+ "mdb114-map-thd-variables-log": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->variables.log_slow_filter & QPLAN_NOT_USING_INDEX",
+  1
+ ],
+ "mdb114-map-thd-variables-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "thd->variables.max_mem_used",
+  1
+ ],
+ "mdb114-map-thd-wait-begin": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0rea.cc",
+  "thd_wait_begin(thd, THD_WAIT_DISKIO);",
+  1
+ ],
+ "mdb114-map-there-free-buffer": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0sea.cc",
+  "there is a free buffer frame allocated for hash table heap in the btr search",
+  1
+ ],
+ "mdb114-map-thread-specific-likely": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "is_thread_specific && likely(thd)",
+  1
+ ],
+ "mdb114-map-tmpdir-path-temporary": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"tmpdir\", \"Path for temporary files. Several paths may \"",
+  1
+ ],
+ "mdb114-map-trx-read-view": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "trx->read_view.open(trx);",
+  2
+ ],
+ "mdb114-map-ulint-hash-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/btr/btr0sea.cc",
+  "ulint hash_size = buf_pool.curr_pool_size() / sizeof(void *) / 64;",
+  1
+ ],
+ "mdb114-map-update-global-memory": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "update_global_memory_status(size)",
+  1
+ ],
+ "mdb114-map-update-malloc-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/my_malloc.c",
+  "update_malloc_size(size + HEADER_SIZE, flag)",
+  1
+ ],
+ "mdb114-map-upgrade-removal-innodb": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/ibuf/ibuf0ibuf.cc",
+  "Upgrade and removal of the InnoDB change buffer",
+  1
+ ],
+ "mdb114-map-utime-after-query": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "utime_after_query >= utime_after_lock + variables.long_query_time",
+  1
+ ],
+ "mdb114-map-view-becomes-visible": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/read/read0read.cc",
+  "View becomes visible to purge thread.",
+  1
+ ],
+ "mdb114-map-void-buf-dblwr": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "void buf_dblwr_t::recover() noexcept",
+  1
+ ],
+ "mdb114-map-void-buf-pool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "void buf_pool_t::page_cleaner_wakeup(bool for_LRU) noexcept",
+  1
+ ],
+ "mdb114-map-void-log-free": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "void log_free_check() noexcept",
+  1
+ ],
+ "mdb114-map-void-log-slow": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "void log_slow_statement(THD *thd)",
+  1
+ ],
+ "mdb114-map-wait-free-space": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/my_write.c",
+  "wait_for_free_space(my_filename(Filedes), errors);",
+  1
+ ],
+ "mdb114-map-waits-ref": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "waits++;",
+  1
+ ],
+ "mdb114-map-write-good-page": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "Write the good page from the doublewrite buffer to the intended",
+  1
+ ],
+ "mdb114-st-aborted-clients": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Aborted_clients\"",
+  1
+ ],
+ "mdb114-st-aborted-connects": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Aborted_connects\"",
+  1
+ ],
+ "mdb114-st-bytes-sent": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Bytes_sent\"",
+  1
+ ],
+ "mdb114-st-connection-errors-internal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Connection_errors_internal\"",
+  1
+ ],
+ "mdb114-st-connection-errors-max-connections": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Connection_errors_max_connections\"",
+  1
+ ],
+ "mdb114-st-created-tmp-disk-tables": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Created_tmp_disk_tables\"",
+  1
+ ],
+ "mdb114-st-created-tmp-files": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Created_tmp_files\"",
+  1
+ ],
+ "mdb114-st-created-tmp-tables": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Created_tmp_tables\"",
+  1
+ ],
+ "mdb114-st-handler-read-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Handler_read_rnd\"",
+  1
+ ],
+ "mdb114-st-handler-read-rnd-next": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Handler_read_rnd_next\"",
+  1
+ ],
+ "mdb114-st-handler-tmp-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Handler_tmp_write\"",
+  1
+ ],
+ "mdb114-st-handler-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Handler_write\"",
+  1
+ ],
+ "mdb114-st-innodb-adaptive-hash-hash-searches": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"adaptive_hash_hash_searches\"",
+  1
+ ],
+ "mdb114-st-innodb-adaptive-hash-non-hash-searches": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"adaptive_hash_non_hash_searches\"",
+  1
+ ],
+ "mdb114-st-innodb-buffer-pool-pages-flushed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_pages_flushed\"",
+  1
+ ],
+ "mdb114-st-innodb-buffer-pool-read-ahead": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_read_ahead\"",
+  1
+ ],
+ "mdb114-st-innodb-buffer-pool-read-requests": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_read_requests\"",
+  1
+ ],
+ "mdb114-st-innodb-buffer-pool-reads": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_reads\"",
+  1
+ ],
+ "mdb114-st-innodb-buffer-pool-wait-free": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"buffer_pool_wait_free\"",
+  1
+ ],
+ "mdb114-st-innodb-checkpoint-age": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"checkpoint_age\"",
+  1
+ ],
+ "mdb114-st-innodb-checkpoint-max-age": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"checkpoint_max_age\"",
+  1
+ ],
+ "mdb114-st-innodb-data-fsyncs": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"data_fsyncs\"",
+  1
+ ],
+ "mdb114-st-innodb-data-pending-fsyncs": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"data_pending_fsyncs\"",
+  1
+ ],
+ "mdb114-st-innodb-data-reads": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"data_reads\"",
+  1
+ ],
+ "mdb114-st-innodb-dblwr-pages-written": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"dblwr_pages_written\"",
+  1
+ ],
+ "mdb114-st-innodb-dblwr-writes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"dblwr_writes\"",
+  1
+ ],
+ "mdb114-st-innodb-deadlocks": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"deadlocks\"",
+  1
+ ],
+ "mdb114-st-innodb-history-list-length": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"history_list_length\"",
+  1
+ ],
+ "mdb114-st-innodb-log-waits": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"log_waits\"",
+  1
+ ],
+ "mdb114-st-innodb-row-lock-current-waits": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"row_lock_current_waits\"",
+  1
+ ],
+ "mdb114-st-max-used-connections": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Max_used_connections\"",
+  1
+ ],
+ "mdb114-st-memory-used": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Memory_used\"",
+  1
+ ],
+ "mdb114-st-qcache-hits": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Qcache_hits\"",
+  1
+ ],
+ "mdb114-st-qcache-inserts": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Qcache_inserts\"",
+  1
+ ],
+ "mdb114-st-qcache-lowmem-prunes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Qcache_lowmem_prunes\"",
+  1
+ ],
+ "mdb114-st-select-full-join": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Select_full_join\"",
+  1
+ ],
+ "mdb114-st-select-scan": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Select_scan\"",
+  1
+ ],
+ "mdb114-st-slow-queries": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Slow_queries\"",
+  1
+ ],
+ "mdb114-st-sort-merge-passes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Sort_merge_passes\"",
+  1
+ ],
+ "mdb114-st-sort-range": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Sort_range\"",
+  1
+ ],
+ "mdb114-st-sort-rows": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Sort_rows\"",
+  1
+ ],
+ "mdb114-st-sort-scan": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Sort_scan\"",
+  1
+ ],
+ "mdb114-st-table-open-cache-hits": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Table_open_cache_hits\"",
+  1
+ ],
+ "mdb114-st-table-open-cache-misses": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Table_open_cache_misses\"",
+  1
+ ],
+ "mdb114-st-threads-connected": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Threads_connected\"",
+  1
+ ],
+ "mdb114-st-threads-created": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Threads_created\"",
+  1
+ ],
+ "mdb114-st-threads-running": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Threads_running\"",
+  1
+ ],
+ "mdb114-tune-are-strict-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"are STRICT (default) and IDEMPOTENT. In IDEMPOTENT mode, \"",
+  1
+ ],
+ "mdb114-tune-auth-rc-acl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "auth_rc= acl_authenticate(thd, 0);",
+  1
+ ],
+ "mdb114-tune-binlog-cache-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"binlog_cache_size\", \"The size of the transactional cache for \"",
+  1
+ ],
+ "mdb114-tune-bitmap-set-all": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "bitmap_set_all(&slave_error_mask);",
+  1
+ ],
+ "mdb114-tune-bool-idempotent-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_event_server.cc",
+  "bool idempotent_error= (idempotent_error_code(error) &&",
+  1
+ ],
+ "mdb114-tune-bool-ignored-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_event_server.cc",
+  "bool ignored_error= (idempotent_error == 0 ?",
+  1
+ ],
+ "mdb114-tune-cache-log-end": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_cache.h",
+  "cache_log.end_of_file= saved_max_binlog_cache_size;",
+  1
+ ],
+ "mdb114-tune-case-ha-err": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_event_server.cc",
+  "case HA_ERR_FOUND_DUPP_KEY:",
+  2
+ ],
+ "mdb114-tune-check-for-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_acl.cc",
+  "check_for_max_user_connections(thd, thd->user_connect))",
+  1
+ ],
+ "mdb114-tune-commit-id-last": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "commit_id= (last_in_queue == leader ? 0 : (uint64)leader->thd->query_id);",
+  1
+ ],
+ "mdb114-tune-const-bool-no": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "const bool no_timeout= innodb_lock_wait_timeout >= 100000000 ||",
+  1
+ ],
+ "mdb114-tune-const-size-scan": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0lru.cc",
+  "const size_t scan_depth{buf_pool.LRU_scan_depth / 2};",
+  1
+ ],
+ "mdb114-tune-desired-maximum-length": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "Desired maximum length of the purge queue (0 = no limit)",
+  1
+ ],
+ "mdb114-tune-else-if-mode": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_parallel.cc",
+  "else if ((mode >= SLAVE_PARALLEL_OPTIMISTIC) &&",
+  1
+ ],
+ "mdb114-tune-error-check-connection": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "error= check_connection(thd);",
+  1
+ ],
+ "mdb114-tune-goto-lock-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "goto lock_wait_or_error;",
+  11
+ ],
+ "mdb114-tune-gtid-flags-gtid": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_parallel.cc",
+  "!(gtid_flags & Gtid_log_event::FL_GROUP_COMMIT_ID) ||",
+  1
+ ],
+ "mdb114-tune-idle-transaction-timeout": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"idle_transaction_timeout\",",
+  1
+ ],
+ "mdb114-tune-if-cache-log": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_cache.h",
+  "if (cache_log.disk_writes != 0)",
+  1
+ ],
+ "mdb114-tune-if-count-opt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "if (++count >= opt_binlog_commit_wait_count)",
+  1
+ ],
+ "mdb114-tune-if-in-active": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "if (in_active_multi_stmt_transaction())",
+  1
+ ],
+ "mdb114-tune-if-info-pos": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_iocache.c",
+  "if (info->pos_in_file + info->buffer_length > info->end_of_file)",
+  1
+ ],
+ "mdb114-tune-if-mi-rli": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "if (mi->rli.slave_running)",
+  1
+ ],
+ "mdb114-tune-if-my-errno": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "if (my_errno == EFBIG)",
+  1
+ ],
+ "mdb114-tune-if-net-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (net->error != 3)",
+  1
+ ],
+ "mdb114-tune-if-non-sys": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"If non-zero, number of threads to spawn to apply in parallel events \"",
+  1
+ ],
+ "mdb114-tune-if-non-zero": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"If non-zero, binlog write will wait at most binlog_commit_wait_usec \"",
+  1
+ ],
+ "mdb114-tune-if-slave-exec": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_event_server.cc",
+  "if (slave_exec_mode == SLAVE_EXEC_MODE_IDEMPOTENT)",
+  1
+ ],
+ "mdb114-tune-if-tp-stats": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_generic.cc",
+  "if (tp_stats.num_worker_threads >= threadpool_max_threads",
+  1
+ ],
+ "mdb114-tune-increasing-thread-pool": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_generic.cc",
+  "Increasing 'thread_pool_max_threads'",
+  1
+ ],
+ "mdb114-tune-info-disk-writes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "mysys/mf_iocache.c",
+  "++info->disk_writes;",
+  1
+ ],
+ "mdb114-tune-init-sql": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "init();",
+  7
+ ],
+ "mdb114-tune-innodb-transaction-abort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_transaction_abort(thd, innobase_rollback_on_timeout,",
+  1
+ ],
+ "mdb114-tune-likely-cause-of": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_generic.cc",
+  "A likely cause of pool blocks are clients that lock resources for long time.",
+  1
+ ],
+ "mdb114-tune-max-binlog-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"max_binlog_cache_size\",",
+  1
+ ],
+ "mdb114-tune-max-connections-further": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_generic.cc",
+  "max_connections, further we have threadpool_max_threads limit, upon which no",
+  1
+ ],
+ "mdb114-tune-max-user-connections": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"max_user_connections\",",
+  1
+ ],
+ "mdb114-tune-maximum-allowed-number": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"Maximum allowed number of worker threads in the thread pool\",",
+  1
+ ],
+ "mdb114-tune-my-error-er": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "my_error(ER_NET_READ_INTERRUPTED, MYF(0));",
+  1
+ ],
+ "mdb114-tune-my-error-sql": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "my_error(ER_TOO_MANY_USER_CONNECTIONS, MYF(0), uc->user);",
+  1
+ ],
+ "mdb114-tune-my-net-set": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "my_net_set_read_timeout(net, thd->get_net_wait_timeout());",
+  1
+ ],
+ "mdb114-tune-open-cached-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "open_cached_file(&cache_mngr->trx_cache.cache_log, mysql_tmpdir,",
+  1
+ ],
+ "mdb114-tune-plugin-thdvar-init": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "plugin_thdvar_init(this);",
+  1
+ ],
+ "mdb114-tune-replication-when-query": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"replication when a query event returns an error from the \"",
+  1
+ ],
+ "mdb114-tune-return-give-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "return give_error_if_slave_running(0);",
+  1
+ ],
+ "mdb114-tune-row-mysql-delay": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0mysql.cc",
+  "row_mysql_delay_if_needed();",
+  1
+ ],
+ "mdb114-tune-row-mysql-row": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0mysql.cc",
+  "row_mysql_delay_if_needed();",
+  2
+ ],
+ "mdb114-tune-session-var-wsrep": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "SESSION_VAR(wsrep_sync_wait), CMD_LINE(OPT_ARG),",
+  1
+ ],
+ "mdb114-tune-set-io-timeout": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "c->set_io_timeout(thd->get_net_wait_timeout());",
+  1
+ ],
+ "mdb114-tune-size-free-limit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "size_t free_limit{buf_pool.LRU_scan_depth};",
+  1
+ ],
+ "mdb114-tune-speculation-rpl-group": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_parallel.cc",
+  "speculation= rpl_group_info::SPECULATE_OPTIMISTIC;",
+  1
+ ],
+ "mdb114-tune-static-mysql-ha": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_ULONG(lru_scan_depth, buf_pool.LRU_scan_depth,",
+  1
+ ],
+ "mdb114-tune-static-mysql-sysvar": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_BOOL(rollback_on_timeout, innobase_rollback_on_timeout,",
+  1
+ ],
+ "mdb114-tune-static-mysql-thdvar": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_THDVAR_UINT(lock_wait_timeout, PLUGIN_VAR_RQCMDARG,",
+  1
+ ],
+ "mdb114-tune-statistic-increment-slave": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log_event_server.cc",
+  "statistic_increment(slave_skipped_errors, LOCK_status);",
+  1
+ ],
+ "mdb114-tune-std-this-thread": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0mysql.cc",
+  "std::this_thread::sleep_for(std::chrono::microseconds(delay));",
+  1
+ ],
+ "mdb114-tune-thd-change-user": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->change_user();",
+  1
+ ],
+ "mdb114-tune-thd-variables-global": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_plugin.cc",
+  "thd->variables= global_system_variables;",
+  1
+ ],
+ "mdb114-tune-trans-rollback-this": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "trans_rollback(this);",
+  1
+ ],
+ "mdb114-tune-trx-error-state": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "trx->error_state= DB_LOCK_WAIT_TIMEOUT;",
+  1
+ ],
+ "mdb114-tune-ulint-delay-pages": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0purge.cc",
+  "ulint delay= n_pages ? srv_max_purge_lag : 0;",
+  1
+ ],
+ "mdb114-tune-ut-list-get": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0flu.cc",
+  "UT_LIST_GET_LEN(free) < LRU_scan_depth / 2));",
+  1
+ ],
+ "mdb114-tune-with-rollback-and": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "with rollback and retry.",
+  1
+ ],
+ "mdb118-map-because-change-buffer": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "Because the change buffer has been removed",
+  1
+ ],
+ "mdb118-map-mysql-sysvar-enum": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(doublewrite, buf_dblwr.use,",
+  1
+ ],
+ "mdb118-map-tmp-space-used": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/mysqld.cc",
+  "{\"Tmp_space_used\"",
+  1
+ ],
+ "mdb123-map-because-change-buffer": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "Because the change buffer has been removed",
+  1
+ ],
+ "mdb123-map-mysql-sysvar-enum": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(doublewrite, buf_dblwr.use,",
+  1
+ ],
+ "mdb123-map-tmp-space-used": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/mysqld.cc",
+  "{\"Tmp_space_used\"",
+  1
+ ],
+ "mdb10118-tune-lock-sys-deadlocks": [
+  "MariaDB/server",
+  "mariadb-10.11.8",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb10119-tune-lock-sys-deadlocks": [
+  "MariaDB/server",
+  "mariadb-10.11.9",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb106-bq-lock-sys": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb106-bq-static-trx": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/lock/lock0lock.cc",
+  "static trx_t *report(trx_t *const trx, bool current_trx)",
+  1
+ ],
+ "mdb10618-tune-lock-sys-deadlocks": [
+  "MariaDB/server",
+  "mariadb-10.6.18",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb10619-tune-lock-sys-deadlocks": [
+  "MariaDB/server",
+  "mariadb-10.6.19",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb1142-tune-lock-sys-deadlocks": [
+  "MariaDB/server",
+  "mariadb-11.4.2",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdb1143-tune-lock-sys-deadlocks": [
+  "MariaDB/server",
+  "mariadb-11.4.3",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.deadlocks++;",
+  1
+ ],
+ "mdbv-106-big-tables-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "sql/sys_vars.cc",
+  "DEFAULT(FALSE)",
+  35
+ ],
+ "mdbv-1011-big-tables-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sys_vars.cc",
+  "DEFAULT(FALSE)",
+  37
+ ],
+ "mdbv-114-big-tables-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(FALSE)",
+  38
+ ],
+ "mdbv-118-big-tables-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/sys_vars.cc",
+  "DEFAULT(FALSE)",
+  38
+ ],
+ "mdbv-106-innodb-change-buffer-max-size-const-change-buffer-default-size": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "CHANGE_BUFFER_DEFAULT_SIZE",
+  1
+ ],
+ "mdbv-106-innodb-change-buffer-max-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "CHANGE_BUFFER_DEFAULT_SIZE, 0, 50, 0);",
+  1
+ ],
+ "mdbv-1011-innodb-change-buffer-max-size-const-change-buffer-default-size": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "CHANGE_BUFFER_DEFAULT_SIZE",
+  1
+ ],
+ "mdbv-1011-innodb-change-buffer-max-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "CHANGE_BUFFER_DEFAULT_SIZE, 0, 50, 0);",
+  1
+ ],
+ "mdbv-106-innodb-change-buffering-const-ibuf-use-none": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "IBUF_USE_NONE",
+  1
+ ],
+ "mdbv-106-innodb-change-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "IBUF_USE_NONE, &innodb_change_buffering_typelib);",
+  1
+ ],
+ "mdbv-1011-innodb-change-buffering-const-ibuf-use-none": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/include/ibuf0ibuf.h",
+  "IBUF_USE_NONE",
+  1
+ ],
+ "mdbv-1011-innodb-change-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "IBUF_USE_NONE, &innodb_change_buffering_typelib);",
+  1
+ ],
+ "mdbv-114-innodb-data-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_data_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-118-innodb-data-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_data_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-123-innodb-data-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_data_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-114-innodb-data-file-write-through-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_data_file_write_through_update, FALSE);",
+  1
+ ],
+ "mdbv-118-innodb-data-file-write-through-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_data_file_write_through_update, FALSE);",
+  1
+ ],
+ "mdbv-123-innodb-data-file-write-through-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_data_file_write_through_update, FALSE);",
+  1
+ ],
+ "mdbv-1011-innodb-log-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-114-innodb-log-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-118-innodb-log-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-123-innodb-log-file-buffering-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_buffering_update, FALSE);",
+  1
+ ],
+ "mdbv-1011-innodb-log-file-mmap-const-log-sys-log-mmap-default": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/include/log0log.h",
+  "log_mmap_default",
+  1
+ ],
+ "mdbv-1011-innodb-log-file-mmap-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, nullptr, log_sys.log_mmap_default);",
+  1
+ ],
+ "mdbv-114-innodb-log-file-mmap-const-log-sys-log-mmap-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/log0log.h",
+  "log_mmap_default",
+  1
+ ],
+ "mdbv-114-innodb-log-file-mmap-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, nullptr, log_sys.log_mmap_default);",
+  1
+ ],
+ "mdbv-118-innodb-log-file-mmap-const-log-sys-log-mmap-default": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/include/log0log.h",
+  "log_mmap_default",
+  1
+ ],
+ "mdbv-118-innodb-log-file-mmap-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, nullptr, log_sys.log_mmap_default);",
+  1
+ ],
+ "mdbv-123-innodb-log-file-mmap-const-log-sys-log-mmap-default": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/include/log0log.h",
+  "log_mmap_default",
+  1
+ ],
+ "mdbv-123-innodb-log-file-mmap-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, nullptr, log_sys.log_mmap_default);",
+  1
+ ],
+ "mdbv-114-innodb-log-file-write-through-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_write_through_update, FALSE);",
+  1
+ ],
+ "mdbv-118-innodb-log-file-write-through-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_write_through_update, FALSE);",
+  1
+ ],
+ "mdbv-123-innodb-log-file-write-through-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_log_file_write_through_update, FALSE);",
+  1
+ ],
+ "mdbv-1011-log-slow-query-time-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sys_vars.cc",
+  "DEFAULT(10)",
+  2
+ ],
+ "mdbv-114-log-slow-query-time-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(10)",
+  2
+ ],
+ "mdbv-118-log-slow-query-time-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/sys_vars.cc",
+  "DEFAULT(10)",
+  2
+ ],
+ "mdbv-123-log-slow-query-time-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sys_vars.cc",
+  "DEFAULT(10)",
+  2
+ ],
+ "mdbv-106-innodb-ibuf-size": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"ibuf_size\"",
+  1
+ ],
+ "mdbv-1011-innodb-ibuf-size": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"ibuf_size\"",
+  1
+ ],
+ "mdbv-106-innodb-os-log-fsyncs": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"os_log_fsyncs\"",
+  1
+ ],
+ "mdbv-106-innodb-os-log-pending-fsyncs": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"os_log_pending_fsyncs\"",
+  1
+ ],
+ "mdbv-118-tmp-space-used": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/mysqld.cc",
+  "{\"Tmp_space_used\"",
+  1
+ ],
+ "mdbv-123-tmp-space-used": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/mysqld.cc",
+  "{\"Tmp_space_used\"",
+  1
+ ],
+ "mdbv-106-aria-pagecache-buffer-size-const-key-cache-size": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "include/my_global.h",
+  "KEY_CACHE_SIZE",
+  1
+ ],
+ "mdbv-106-aria-pagecache-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/maria/ha_maria.cc",
+  "KEY_CACHE_SIZE, 8192*16L, ~(ulonglong) 0, 1);",
+  1
+ ],
+ "mdbv-1011-aria-pagecache-buffer-size-const-key-cache-size": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "include/my_global.h",
+  "KEY_CACHE_SIZE",
+  1
+ ],
+ "mdbv-1011-aria-pagecache-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/maria/ha_maria.cc",
+  "KEY_CACHE_SIZE, 8192*16L, ~(ulonglong) 0, 1);",
+  1
+ ],
+ "mdbv-114-aria-pagecache-buffer-size-const-key-cache-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "include/my_global.h",
+  "KEY_CACHE_SIZE",
+  1
+ ],
+ "mdbv-114-aria-pagecache-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/maria/ha_maria.cc",
+  "KEY_CACHE_SIZE, 8192*16L, ~(ulonglong) 0, 1);",
+  1
+ ],
+ "mdbv-118-aria-pagecache-buffer-size-const-key-cache-size": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "include/my_global.h",
+  "KEY_CACHE_SIZE",
+  1
+ ],
+ "mdbv-118-aria-pagecache-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/maria/ha_maria.cc",
+  "KEY_CACHE_SIZE, 8192*16L, ~(ulonglong) 0, 1);",
+  1
+ ],
+ "mdbv-123-aria-pagecache-buffer-size-const-key-cache-size": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "include/my_global.h",
+  "KEY_CACHE_SIZE",
+  1
+ ],
+ "mdbv-123-aria-pagecache-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/maria/ha_maria.cc",
+  "KEY_CACHE_SIZE, 8192*16L, ~(ulonglong) 0, 1);",
+  1
+ ],
+ "mdbv-106-innodb-buffer-pool-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "128ULL << 20,",
+  1
+ ],
+ "mdbv-106-innodb-buffer-pool-size": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONGLONG(buffer_pool_size,",
+  1
+ ],
+ "mdbv-1011-innodb-buffer-pool-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_buffer_pool_size_update, 128U << 20, 2U << 20,",
+  1
+ ],
+ "mdbv-1011-innodb-buffer-pool-size": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_SIZE_T(buffer_pool_size,",
+  1
+ ],
+ "mdbv-114-innodb-buffer-pool-size-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_buffer_pool_size_update, 128U << 20, 2U << 20,",
+  1
+ ],
+ "mdbv-114-innodb-buffer-pool-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_SIZE_T(buffer_pool_size,",
+  1
+ ],
+ "mdbv-118-innodb-buffer-pool-size-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_buffer_pool_size_update, 128U << 20, 2U << 20,",
+  1
+ ],
+ "mdbv-118-innodb-buffer-pool-size": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_SIZE_T(buffer_pool_size,",
+  1
+ ],
+ "mdbv-123-innodb-buffer-pool-size-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_buffer_pool_size_update, 128U << 20, 2U << 20,",
+  1
+ ],
+ "mdbv-123-innodb-buffer-pool-size": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_SIZE_T(buffer_pool_size,",
+  1
+ ],
+ "mdbv-106-innodb-doublewrite-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, TRUE);",
+  2
+ ],
+ "mdbv-106-innodb-doublewrite": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(doublewrite,",
+  1
+ ],
+ "mdbv-1011-innodb-doublewrite-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, TRUE);",
+  2
+ ],
+ "mdbv-1011-innodb-doublewrite": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(doublewrite,",
+  1
+ ],
+ "mdbv-114-innodb-doublewrite-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_doublewrite_update, true,",
+  1
+ ],
+ "mdbv-114-innodb-doublewrite": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(doublewrite,",
+  1
+ ],
+ "mdbv-118-innodb-doublewrite-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_doublewrite_update, true,",
+  1
+ ],
+ "mdbv-118-innodb-doublewrite": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(doublewrite,",
+  1
+ ],
+ "mdbv-123-innodb-doublewrite-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, innodb_doublewrite_update, true,",
+  1
+ ],
+ "mdbv-123-innodb-doublewrite": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(doublewrite,",
+  1
+ ],
+ "mdbv-106-innodb-flush-method-const-srv-all-o-direct-fsync": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/include/fil0fil.h",
+  "SRV_ALL_O_DIRECT_FSYNC",
+  1
+ ],
+ "mdbv-106-innodb-flush-method-const-srv-o-direct": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/include/fil0fil.h",
+  "SRV_O_DIRECT",
+  1
+ ],
+ "mdbv-106-innodb-flush-method-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, IF_WIN(SRV_ALL_O_DIRECT_FSYNC, SRV_O_DIRECT),",
+  1
+ ],
+ "mdbv-106-innodb-flush-method": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(flush_method,",
+  1
+ ],
+ "mdbv-1011-innodb-flush-method-const-srv-all-o-direct-fsync": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/include/fil0fil.h",
+  "SRV_ALL_O_DIRECT_FSYNC",
+  1
+ ],
+ "mdbv-1011-innodb-flush-method-const-srv-o-direct": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/include/fil0fil.h",
+  "SRV_O_DIRECT",
+  1
+ ],
+ "mdbv-1011-innodb-flush-method-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, IF_WIN(SRV_ALL_O_DIRECT_FSYNC, SRV_O_DIRECT),",
+  1
+ ],
+ "mdbv-1011-innodb-flush-method": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(flush_method,",
+  1
+ ],
+ "mdbv-114-innodb-flush-method-const-innodb-flush-method-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_default",
+  1
+ ],
+ "mdbv-114-innodb-flush-method-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, innodb_flush_method_default, &innodb_flush_method_typelib);",
+  1
+ ],
+ "mdbv-114-innodb-flush-method": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(flush_method,",
+  1
+ ],
+ "mdbv-118-innodb-flush-method-const-innodb-flush-method-default": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_default",
+  1
+ ],
+ "mdbv-118-innodb-flush-method-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, innodb_flush_method_default, &innodb_flush_method_typelib);",
+  1
+ ],
+ "mdbv-118-innodb-flush-method": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(flush_method,",
+  1
+ ],
+ "mdbv-123-innodb-flush-method-const-innodb-flush-method-default": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_default",
+  1
+ ],
+ "mdbv-123-innodb-flush-method-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, innodb_flush_method_default, &innodb_flush_method_typelib);",
+  1
+ ],
+ "mdbv-123-innodb-flush-method": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ENUM(flush_method,",
+  1
+ ],
+ "mdbv-106-innodb-io-capacity-max-const-srv-max-io-capacity-dummy-default": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/include/srv0srv.h",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT",
+  1
+ ],
+ "mdbv-106-innodb-io-capacity-max-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT, 100,",
+  1
+ ],
+ "mdbv-1011-innodb-io-capacity-max-const-srv-max-io-capacity-dummy-default": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/include/srv0srv.h",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT",
+  1
+ ],
+ "mdbv-1011-innodb-io-capacity-max-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT, 100,",
+  1
+ ],
+ "mdbv-114-innodb-io-capacity-max-const-srv-max-io-capacity-dummy-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/srv0srv.h",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT",
+  1
+ ],
+ "mdbv-114-innodb-io-capacity-max-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT, 100,",
+  1
+ ],
+ "mdbv-118-innodb-io-capacity-max-const-srv-max-io-capacity-dummy-default": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/include/srv0srv.h",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT",
+  1
+ ],
+ "mdbv-118-innodb-io-capacity-max-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT, 100,",
+  1
+ ],
+ "mdbv-123-innodb-io-capacity-max-const-srv-max-io-capacity-dummy-default": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/include/srv0srv.h",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT",
+  1
+ ],
+ "mdbv-123-innodb-io-capacity-max-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "SRV_MAX_IO_CAPACITY_DUMMY_DEFAULT, 100,",
+  1
+ ],
+ "mdbv-106-innodb-log-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, 16L << 20, 256L << 10, LONG_MAX, 1024);",
+  1
+ ],
+ "mdbv-106-innodb-log-buffer-size": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONG(log_buffer_size,",
+  1
+ ],
+ "mdbv-1011-innodb-log-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, 16U << 20, 2U << 20, log_sys.buf_size_max, 4096);",
+  1
+ ],
+ "mdbv-1011-innodb-log-buffer-size": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(log_buffer_size,",
+  1
+ ],
+ "mdbv-114-innodb-log-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, 16U << 20, 2U << 20, log_sys.buf_size_max, 4096);",
+  1
+ ],
+ "mdbv-114-innodb-log-buffer-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(log_buffer_size,",
+  1
+ ],
+ "mdbv-118-innodb-log-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, 16U << 20, 2U << 20, log_sys.buf_size_max, 4096);",
+  1
+ ],
+ "mdbv-118-innodb-log-buffer-size": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(log_buffer_size,",
+  1
+ ],
+ "mdbv-123-innodb-log-buffer-size-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, NULL, 16U << 20, 2U << 20, log_sys.buf_size_max, 4096);",
+  1
+ ],
+ "mdbv-123-innodb-log-buffer-size": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(log_buffer_size,",
+  1
+ ],
+ "mdbv-106-innodb-undo-tablespaces-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "0L,\t\t\t/* Default seting */",
+  2
+ ],
+ "mdbv-106-innodb-undo-tablespaces": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONG(undo_tablespaces,",
+  1
+ ],
+ "mdbv-1011-innodb-undo-tablespaces-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "0L,\t\t\t/* Default seting */",
+  2
+ ],
+ "mdbv-1011-innodb-undo-tablespaces": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(undo_tablespaces,",
+  1
+ ],
+ "mdbv-114-innodb-undo-tablespaces-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "3L,\t\t\t/* Default seting */",
+  1
+ ],
+ "mdbv-114-innodb-undo-tablespaces": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(undo_tablespaces,",
+  1
+ ],
+ "mdbv-118-innodb-undo-tablespaces-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "3L,\t\t\t/* Default seting */",
+  1
+ ],
+ "mdbv-118-innodb-undo-tablespaces": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(undo_tablespaces,",
+  1
+ ],
+ "mdbv-123-innodb-undo-tablespaces-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "3L,\t\t\t/* Default seting */",
+  1
+ ],
+ "mdbv-123-innodb-undo-tablespaces": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(undo_tablespaces,",
+  1
+ ],
+ "mdbv-106-optimizer-switch-const-optimizer-switch-default": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_DEFAULT",
+  1
+ ],
+ "mdbv-106-optimizer-switch-dflt": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "sql/sys_vars.cc",
+  "DEFAULT(OPTIMIZER_SWITCH_DEFAULT)",
+  1
+ ],
+ "mdbv-106-optimizer-switch": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "sql/sys_vars.cc",
+  "\"optimizer_switch\"",
+  1
+ ],
+ "mdbv-1011-optimizer-switch-const-optimizer-switch-default": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_DEFAULT",
+  1
+ ],
+ "mdbv-1011-optimizer-switch-dflt": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sys_vars.cc",
+  "DEFAULT(OPTIMIZER_SWITCH_DEFAULT)",
+  1
+ ],
+ "mdbv-1011-optimizer-switch": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sys_vars.cc",
+  "\"optimizer_switch\"",
+  1
+ ],
+ "mdbv-114-optimizer-switch-const-optimizer-switch-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_DEFAULT",
+  1
+ ],
+ "mdbv-114-optimizer-switch-dflt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(OPTIMIZER_SWITCH_DEFAULT)",
+  1
+ ],
+ "mdbv-114-optimizer-switch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"optimizer_switch\"",
+  1
+ ],
+ "mdbv-118-optimizer-switch-const-optimizer-switch-default": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_DEFAULT",
+  2
+ ],
+ "mdbv-118-optimizer-switch-dflt": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/sys_vars.cc",
+  "DEFAULT(OPTIMIZER_SWITCH_DEFAULT)",
+  1
+ ],
+ "mdbv-118-optimizer-switch": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/sys_vars.cc",
+  "\"optimizer_switch\"",
+  1
+ ],
+ "mdbv-123-optimizer-switch-const-optimizer-switch-default": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_DEFAULT",
+  2
+ ],
+ "mdbv-123-optimizer-switch-dflt": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sys_vars.cc",
+  "DEFAULT(OPTIMIZER_SWITCH_DEFAULT)",
+  1
+ ],
+ "mdbv-123-optimizer-switch": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sys_vars.cc",
+  "\"optimizer_switch\"",
+  1
+ ],
+ "mdbv-114-innodb-doublewrite-typelib": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_doublewrite_typelib",
+  1
+ ],
+ "mdbv-106-innodb-flush-method-typelib": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_typelib",
+  1
+ ],
+ "mdbv-114-innodb-flush-method-typelib": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_typelib",
+  1
+ ],
+ "mdbv-114-innodb-doublewrite-names": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_doublewrite_names[]",
+  1
+ ],
+ "mdbv-106-innodb-flush-method-names": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_names[]",
+  1
+ ],
+ "mdbv-114-innodb-flush-method-names": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_flush_method_names[]",
+  1
+ ],
+ "mdbv-114-optimizer-switch-hash-join-cardinality": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_HASH_JOIN_CARDINALITY",
+  2
+ ],
+ "mdbv-114-optimizer-switch-sargable-casefold": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_SARGABLE_CASEFOLD",
+  2
+ ],
+ "mdbv-118-optimizer-switch-cset-narrowing": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_CSET_NARROWING",
+  2
+ ],
+ "mdbv-123-optimizer-switch-dupsweedout": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sql_priv.h",
+  "OPTIMIZER_SWITCH_DUPSWEEDOUT",
+  2
+ ],
+ "mdbv-106-optimizer-switch-engine-condition-pushdown": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "sql/sys_vars.cc",
+  "\"engine_condition_pushdown\"",
+  1
+ ],
+ "mdbv-1011-optimizer-switch-engine-condition-pushdown": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "sql/sys_vars.cc",
+  "\"engine_condition_pushdown\"",
+  1
+ ],
+ "mdbv-114-optimizer-switch-sargable-casefold-name": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"sargable_casefold\"",
+  1
+ ],
+ "mdbv-123-optimizer-switch-duplicateweedout": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sys_vars.cc",
+  "\"duplicateweedout\"",
+  1
+ ],
+ "mdbv-123-optimizer-switch-reorder-outer-joins": [
+  "MariaDB/server",
+  "mariadb-12.3.3",
+  "sql/sys_vars.cc",
+  "\"reorder_outer_joins\"",
+  1
+ ],
+ "mdbv-106-innodb-adaptive-hash-index-parts": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONG(adaptive_hash_index_parts,",
+  1
+ ],
+ "mdbv-118-innodb-adaptive-hash-index-parts": [
+  "MariaDB/server",
+  "mariadb-11.8.9",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONG(adaptive_hash_index_parts,",
+  1
+ ],
+ "mdbv-106-innodb-file-per-table": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(file_per_table,",
+  1
+ ],
+ "mdbv-114-innodb-file-per-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_BOOL(file_per_table,",
+  1
+ ],
+ "mdbv-106-innodb-io-capacity": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONG(io_capacity,",
+  1
+ ],
+ "mdbv-1011-innodb-io-capacity": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONG(io_capacity,",
+  1
+ ],
+ "mdbv-106-innodb-log-file-size": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONGLONG(log_file_size,",
+  1
+ ],
+ "mdbv-1011-innodb-log-file-size": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_ULONGLONG(log_file_size,",
+  1
+ ],
+ "mdbv-106-innodb-read-io-threads": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(read_io_threads,",
+  1
+ ],
+ "mdbv-1011-innodb-read-io-threads": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(read_io_threads,",
+  1
+ ],
+ "mdbv-106-innodb-write-io-threads": [
+  "MariaDB/server",
+  "mariadb-10.6.28",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(write_io_threads,",
+  1
+ ],
+ "mdbv-1011-innodb-write-io-threads": [
+  "MariaDB/server",
+  "mariadb-10.11.19",
+  "storage/innobase/handler/ha_innodb.cc",
+  "MYSQL_SYSVAR_UINT(write_io_threads,",
+  1
+ ],
+ "mg80-hs-updv": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/txn_inline.h",
+  "__wt_txn_upd_visible(session, upd)",
+  1
+ ],
+ "mg80-hs-ucst": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/txn_inline.h",
+  "txn_update_conflict",
+  1
+ ],
+ "mg80-hs-rbrs": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/txn_inline.h",
+  "WT_TXN_ROLLBACK_REASON_CONFLICT",
+  1
+ ],
+ "mg80-hs-rbtx": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/txn.h",
+  "WT_TXN_ROLLBACK_REASON_CONFLICT",
+  1
+ ],
+ "mg80-hs-mblk": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/txn_inline.h",
+  "__txn_modify_block(",
+  1
+ ],
+ "mg80-hs-wtud": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/support/stat.c",
+  "transaction: update conflicts",
+  1
+ ],
+ "mg80-hs-wtuc": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/support/stat.c",
+  "transaction: update conflicts",
+  2
+ ],
+ "mg80-hs-wtrb": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_util.cpp",
+  "retCode == WT_ROLLBACK",
+  1
+ ],
+ "mg80-hs-cpr": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_util.cpp",
+  "if (reasonWasCachePressure)",
+  1
+ ],
+ "mg80-hs-wcex": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_util.cpp",
+  "throwWriteConflictException(prefix)",
+  1
+ ],
+ "mg80-hs-ustg": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/exec/update_stage.cpp",
+  "UpdateStage update",
+  1
+ ],
+ "mg80-hs-hpsy": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/plan_executor_impl.h",
+  "incrementWriteConflicts",
+  1
+ ],
+ "mg80-hs-lwcb": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/plan_executor_impl.cpp",
+  "logWriteConflictAndBackoff",
+  1
+ ],
+ "mg80-hs-fyld": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/plan_executor_impl.cpp",
+  "forceYield",
+  1
+ ],
+ "mg80-hs-slee": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/util/log_and_backoff.cpp",
+  "sleepmillis(100)",
+  1
+ ],
+ "mg80-hs-wcr1": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/exception_util.h",
+  "incrementWriteConflicts",
+  1
+ ],
+ "mg80-hs-wcri": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/exception_util.h",
+  "incrementWriteConflicts",
+  2
+ ],
+ "mg80-hs-nolm": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/exception_util.h",
+  "Imposes no upper limit",
+  1
+ ],
+ "mg80-hs-wuow": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/exception_util.h",
+  "inAWriteUnitOfWork()",
+  1
+ ],
+ "mg80-hs-tte": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/error_labels.cpp",
+  "case ErrorCodes::WriteConflict",
+  1
+ ],
+ "mg80-hs-sls": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/plan_yield_policy.cpp",
+  "saveLockStateAndUnlock",
+  1
+ ],
+ "mg80-hs-rls": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/query/plan_yield_policy.cpp",
+  "restoreLockState",
+  1
+ ],
+ "mg80-hs-lkg": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/locker.cpp",
+  "lockGlobal(opCtx, state.globalMode",
+  1
+ ],
+ "mg80-hs-rlt": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/locker.cpp",
+  "_releaseTicket();",
+  2
+ ],
+ "mg80-hs-acqt": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/locker.cpp",
+  "bool Locker::_acquireTicket",
+  1
+ ],
+ "mg80-hs-qsec": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/admission/queues_server_status_section.cpp",
+  "ticketHolderManager->appendStats",
+  1
+ ],
+ "mgx054-hs-qren": [
+  "percona/mongodb_exporter",
+  "v0.54.0",
+  "exporter/metrics.go",
+  "serverStatus.queues.execution",
+  1
+ ],
+ "mg80-hs-opwc": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop_metrics.cpp",
+  "operation.writeConflicts",
+  1
+ ],
+ "mg80-hs-incc": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop_metrics.cpp",
+  "incrCounter(writeConflicts, am.writeConflicts)",
+  2
+ ],
+ "mg80-hs-shrc": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/curop_metrics.cpp",
+  "shardStats.record(opCtx)",
+  1
+ ],
+ "mg80-hs-idin": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_index.cpp",
+  "int ret = WT_OP_CHECK(wiredTigerCursorInsert",
+  1
+ ],
+ "mg80-hs-rsin": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_record_store.cpp",
+  "wiredTigerCursorInsert",
+  1
+ ],
+ "mg80-hs-cins": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_cursor_helpers.cpp",
+  "cursor->insert(cursor)",
+  1
+ ],
+ "mg80-hs-nxid": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_record_store.cpp",
+  "_nextIdNum.fetchAndAdd",
+  1
+ ],
+ "mg80-hs-apnd": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/btree_inline.h",
+  "Check for pages with append-only workloads",
+  1
+ ],
+ "mg80-hs-smpl": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/serial_inline.h",
+  "simple = false",
+  1
+ ],
+ "mg80-hs-pglk": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/serial_inline.h",
+  "WT_PAGE_LOCK(session, page)",
+  2
+ ],
+ "mg80-hs-pgdf": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/btmem.h",
+  "define WT_PAGE_LOCK",
+  1
+ ],
+ "mg80-hs-isrl": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/row_modify.c",
+  "__wt_insert_serial(",
+  1
+ ],
+ "mg80-hs-colv": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_handle.c",
+  "BTREE_COL_VAR",
+  1
+ ],
+ "mg80-hs-kfq": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_record_store.cpp",
+  "key_format",
+  2
+ ],
+ "mg80-hs-kfu": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/storage/wiredtiger/wiredtiger_index.cpp",
+  "key_format",
+  1
+ ],
+ "mg80-hs-wtrs": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/serial_inline.h",
+  "return (i == 0 ? WT_RESTART : 0)",
+  2
+ ],
+ "mg80-hs-bcin": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_cursor.c",
+  "ret = __cursor_row_modify(cbt, &cbt->iface.value, WT_UPDATE_STANDARD);",
+  1
+ ],
+ "mg80-hs-bcrs": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_cursor.c",
+  "if (ret == WT_RESTART)",
+  1
+ ],
+ "mg80-hs-crst": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_cursor.c",
+  "WT_STAT_CONN_DATA_INCR(session, cursor_restart)",
+  1
+ ],
+ "mg80-hs-csrs": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/support/stat.c",
+  "cursor: cursor operation restarted",
+  1
+ ],
+ "mg80-hs-splp": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_split.c",
+  "Split a page",
+  1
+ ],
+ "mg80-hs-spst": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_split.c",
+  "WT_STAT_CONN_DATA_INCR(session, cache_inmem_split)",
+  1
+ ],
+ "mg80-hs-splb": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/include/btree_inline.h",
+  "WT_STAT_CONN_DATA_INCR(session, cache_inmem_splittable)",
+  2
+ ],
+ "mg80-hs-spcr": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/support/stat.c",
+  "cache: in-memory page passed criteria to be split",
+  2
+ ],
+ "mg80-hs-spct": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/support/stat.c",
+  "cache: in-memory page splits",
+  2
+ ],
+ "mg80-hs-idsz": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/s/balancer/balancer_policy.cpp",
+  "idealDataSizePerShardForZone =",
+  1
+ ],
+ "mg80-hs-gapz": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/s/balancer/balancer_policy.cpp",
+  "3 * collDataSizeInfo.maxChunkSizeBytes",
+  1
+ ],
+ "mg80-hs-rtyp": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/mongo/db/concurrency/lock_manager_defs.h",
+  "enum ResourceType {",
+  1
+ ],
+ "mg80-hs-plbl": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/btree/bt_read.c",
+  "WT_STAT_CONN_INCR(session, page_locked_blocked)",
+  1
+ ],
+ "mg80-hs-evhz": [
+  "mongodb/mongo",
+  "r8.0.34",
+  "src/third_party/wiredtiger/src/evict/evict_page.c",
+  "WT_STAT_CONN_DATA_INCR(session, cache_eviction_blocked_hazard)",
+  1
+ ],
+ "mdb114-to-abort-cond-wait-broadcast": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "mysql_cond_broadcast(mysys_var->current_cond);",
+  1
+ ],
+ "mdb114-to-awake-abort-cond-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "abort_current_cond_wait(false);",
+  1
+ ],
+ "mdb114-to-awake-ha-kill-query": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "ha_kill_query(this, thd_kill_level(this));",
+  1
+ ],
+ "mdb114-to-awake-vio-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "if (state_to_set >= KILL_CONNECTION || state_to_set == NOT_KILLED)",
+  1
+ ],
+ "mdb114-to-client-interactive-swap": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_acl.cc",
+  "thd->variables.net_wait_timeout= thd->variables.net_interactive_timeout;",
+  1
+ ],
+ "mdb114-to-do-command-dispatch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "return_value= dispatch_command(command, thd, packet+1,",
+  1
+ ],
+ "mdb114-to-do-command-restore-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "my_net_set_read_timeout(net, thd->variables.net_read_timeout);",
+  1
+ ],
+ "mdb114-to-end-connection-print-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "thd->print_aborted_warning(1, thd->get_stmt_da()->is_error()",
+  1
+ ],
+ "mdb114-to-end-connection-print-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "if (likely(!thd->killed) && (net->error && net->vio != 0))",
+  1
+ ],
+ "mdb114-to-end-write-killed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (unlikely(join->thd->check_killed()))",
+  3
+ ],
+ "mdb114-to-errmsg-net-read-interrupted-eng": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/share/errmsg-utf8.txt",
+  "eng \"Got timeout reading communication packets\"",
+  1
+ ],
+ "mdb114-to-errmsg-new-aborting-eng": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/share/errmsg-utf8.txt",
+  "Aborted connection %lld to db:",
+  1
+ ],
+ "mdb114-to-errmsg-stmt-timeout-eng": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/share/errmsg-utf8.txt",
+  "eng \"Query execution was interrupted (max_statement_time exceeded)\"",
+  1
+ ],
+ "mdb114-to-evaluate-join-record-killed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (unlikely(join->thd->check_killed()))       // Aborted by user",
+  1
+ ],
+ "mdb114-to-evaluate-join-record-return": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "DBUG_RETURN(NESTED_LOOP_KILLED);            /* purecov: inspected */",
+  1
+ ],
+ "mdb114-to-filesort-merge-killed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "if (killable && unlikely(thd->check_killed()))",
+  1
+ ],
+ "mdb114-to-filesort-read-loop-killed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/filesort.cc",
+  "if (unlikely(thd->check_killed()))",
+  1
+ ],
+ "mdb114-to-finish-reset-kill-query": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->reset_kill_query();",
+  6
+ ],
+ "mdb114-to-finish-rollback-stmt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "trans_rollback_stmt(thd);",
+  2
+ ],
+ "mdb114-to-ha-cleanup-loop-close": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_handler.cc",
+  "mysql_ha_close_table(hash_tables);",
+  4
+ ],
+ "mdb114-to-innodb-kill-query-cancel": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "lock_sys.cancel<false>(trx, lock);",
+  1
+ ],
+ "mdb114-to-innodb-map-aborted-by-user": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "return(HA_ERR_ABORTED_BY_USER);",
+  1
+ ],
+ "mdb114-to-innodb-search-db-interrupted": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "err = DB_INTERRUPTED;",
+  2
+ ],
+ "mdb114-to-innodb-search-interrupted": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/row/row0sel.cc",
+  "if (trx_is_interrupted(trx)) {",
+  1
+ ],
+ "mdb114-to-kill-connection-enum": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "KILL_CONNECTION= 12,",
+  1
+ ],
+ "mdb114-to-kill-timeout-enum": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "KILL_TIMEOUT= 8,",
+  1
+ ],
+ "mdb114-to-killed-errno-timeout": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "ER_SLAVE_STATEMENT_TIMEOUT : ER_STATEMENT_TIMEOUT);",
+  1
+ ],
+ "mdb114-to-lock-wait-interrupted-check": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "if (!trx->dict_operation && trx_is_interrupted(trx))",
+  1
+ ],
+ "mdb114-to-lock-wait-timedwait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "err= my_cond_timedwait(&trx->lock.cond, &lock_sys.wait_mutex.m_mutex,",
+  1
+ ],
+ "mdb114-to-log-warnings-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(0, UINT_MAX), DEFAULT(2), BLOCK_SIZE(1));",
+  1
+ ],
+ "mdb114-to-long-timeout-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_const.h",
+  "#define LONG_TIMEOUT",
+  1
+ ],
+ "mdb114-to-mdl-wait-loop-killed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mdl.cc",
+  "while (!m_wait_status && !owner->is_killed() &&",
+  1
+ ],
+ "mdb114-to-mst-callback-awake": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "thd->awake(KILL_TIMEOUT);",
+  1
+ ],
+ "mdb114-to-mst-callback-incr": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "thd->status_var.max_statement_time_exceeded++;",
+  1
+ ],
+ "mdb114-to-mst-exec-cmd-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "mysql_execute_command(THD *thd, bool is_called_from_prepared_stmt)",
+  1
+ ],
+ "mdb114-to-mst-exec-reset-timer": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->reset_query_timer();",
+  1
+ ],
+ "mdb114-to-mst-exec-set-stmt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (run_set_statement_if_requested(thd, lex))",
+  1
+ ],
+ "mdb114-to-mst-exec-set-timer": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->set_query_timer();",
+  1
+ ],
+ "mdb114-to-mst-session-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "SESSION_VAR(max_statement_time_double),",
+  1
+ ],
+ "mdb114-to-mst-set-timer-skip": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "if (!timeout_val || spcont || in_sub_stmt || query_timer.expired == 0)",
+  1
+ ],
+ "mdb114-to-mst-status-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Max_statement_time_exceeded\",",
+  1
+ ],
+ "mdb114-to-mst-timer-init": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "thr_timer_init(&query_timer, (void (*)(void*)) thd_kill_timeout, this);",
+  1
+ ],
+ "mdb114-to-net-error-2-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/net_serv.cc",
+  "net->error= 2;",
+  4
+ ],
+ "mdb114-to-net-wait-idle-trx": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "if (variables.idle_transaction_timeout > 0)",
+  1
+ ],
+ "mdb114-to-one-thread-scheduler-wiring": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "one_thread_scheduler(thread_scheduler, &connection_count);",
+  1
+ ],
+ "mdb114-to-print-aborted-threshold": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "if (global_system_variables.log_warnings > threshold)",
+  1
+ ],
+ "mdb114-to-reset-kill-query-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "if (killed < KILL_CONNECTION)",
+  1
+ ],
+ "mdb114-to-slow-queries-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Slow_queries\",",
+  1
+ ],
+ "mdb114-to-thd-cleanup-close-temp": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "close_temporary_tables();",
+  1
+ ],
+ "mdb114-to-thd-cleanup-release-mdl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "mdl_context.release_transactional_locks(this);",
+  1
+ ],
+ "mdb114-to-thd-cleanup-xa": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "trans_xa_detach(this);",
+  1
+ ],
+ "mdb114-to-tmp-from-heap-killed": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_select.cc",
+  "if (unlikely(thd->check_killed()))",
+  3
+ ],
+ "mdb114-to-tp-handle-wait-timeout-net-error": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "thd->net.error= 2;",
+  1
+ ],
+ "mdb114-to-tp-process-request-wait-timeout": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "if(thd->killed == KILL_WAIT_TIMEOUT)",
+  1
+ ],
+ "mdb114-to-tp-remove-connection-end": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "end_connection(thd);",
+  1
+ ],
+ "mdb114-to-tp-remove-connection-unlink": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "unlink_thd(thd);",
+  1
+ ],
+ "mdb114-to-tp-timeout-handler-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "void tp_timeout_handler(TP_connection *c)",
+  1
+ ],
+ "mdb114-to-tp-timeout-handler-kill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/threadpool_common.cc",
+  "thd->set_killed_no_mutex(KILL_WAIT_TIMEOUT);",
+  1
+ ],
+ "mdb114-to-unlink-thd-cleanup": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "thd->cleanup();",
+  1
+ ],
+ "mdb114-to-unlink-thd-decrement": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "--*thd->scheduler->connection_count;",
+  1
+ ],
+ "mdb114-to-wait-timeout-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(NET_WAIT_TIMEOUT), BLOCK_SIZE(1));",
+  2
+ ],
+ "mdb114-to-wait-timeout-range": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(1, IF_WIN(INT_MAX32/1000, LONG_TIMEOUT)),",
+  1
+ ],
+ "mdb114-to-wait-timeout-session-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "NO_SET_STMT SESSION_VAR(net_wait_timeout), CMD_LINE(REQUIRED_ARG),",
+  1
+ ],
+ "mdb114-tune-define-net-wait": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "include/mysql_com.h",
+  "#define NET_WAIT_TIMEOUT",
+  1
+ ],
+ "mdb114-tune-mysql-ha-cleanup": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "mysql_ha_cleanup(this);",
+  1
+ ],
+ "mdb114-tune-return-uint-variables": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "return uint(variables.net_wait_timeout);",
+  1
+ ],
+ "mdb114-tune-return-value-dispatch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "return_value= DISPATCH_COMMAND_CLOSE_CONNECTION;",
+  1
+ ],
+ "mdb114-tune-thd-mdl-sql": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_handler.cc",
+  "thd->mdl_context.release_lock(handler->mdl_request.ticket);",
+  1
+ ],
+ "mdb114-tune-threads-connected": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Threads_connected\",",
+  1
  ]
 }

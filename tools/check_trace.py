@@ -8,8 +8,9 @@
   python3 tools/check_trace.py --write-baseline   # rewrite catalog/trace-baseline.json (the ratchet; deliberate only)
 
 Gap classes (counts and lists only, no percentages):
-  G1     misuse signal that no failure mode points at (detected_by.signals). Only for cards that have `mechanisms`
-         or `failure_modes` (P1; other cards count 0 and say so).
+  G1     misuse signal that no failure mode points at (detected_by.signals), and that no `trips` entry of a usage item
+         with `bounds` points at (usage[].after[].signal; the item's `bounds` names the failure modes). Only for cards
+         that have `mechanisms` or `failure_modes` (P1; other cards count 0 and say so).
   G2     failure mode with no signal: accounted for only by `accepted`, or by blind spots none of which has `options`.
   G3     signal with no rules and upstream.status no / missing (「有訊號、沒偵測」).
          G3.interview: the same, but evaluate_on is interview / inventory / external (問架構、盤點時檢查、外部服務:
@@ -39,10 +40,15 @@ Gap classes (counts and lists only, no percentages):
          partial, detected_by.blind_spots, or only `accepted`; the same judgement as the usage page #diagnose-modes)
          that no `diagnostics` entry covers (covers names the failure mode or one of its detected_by.blind_spots).
          Only for cards that have `failure_modes`, like G1 / G2.
-  G9     usage item with neither `if_not` nor `prevents` (nothing says what happens when it is not followed).
+  G9     usage item with neither `if_not` nor `prevents` / `bounds` / `reduces` (nothing says what happens when it is
+         not followed; `related` alone does not count).
          Counted for every card.
-  G10    failure mode that no usage item's `prevents` points at (known to go wrong, nothing written on how to tune it).
+  G10    failure mode that no usage item's `prevents`, `bounds` or `reduces` points at (known to go wrong, nothing
+         written on how to tune it).
          Only for cards that have `failure_modes`; the report also prints a subtotal per `side`.
+  G11    usage item with `bounds` whose `after` has no `trips` entry with a `signal` (nothing to watch when the limit
+         is hit; an item without `after` counts too). Counted for every card; each line prints the item id and the
+         `counters` its `trips` entries name.
 Saved lists (SAVED_LISTS below): lab/targets/<dir>/**/names-*.txt (one name per line) and
 lab/targets/mysql/results/metric-names-*.txt (a Python list, MariaDB 11.4 per its compose.yml); the lab directory maps
 to a card through LAB_DIR_CARD. lab/metric-names/results/prom-*.json holds check_metrics.py results; the metrics it
@@ -62,7 +68,9 @@ import catalog as C  # noqa: E402
 import check_metric_sources as MS  # noqa: E402
 import check_metrics as CM  # noqa: E402
 
-GAPS = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10")
+# usage lists that say how a failure mode is tuned (G9 / G10); `related` only links
+TUNES = ("prevents", "bounds", "reduces")
+GAPS = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11")
 G4_CLASSES = ("confirmed", "not_in_list", "no_list")
 G4_ALL = ("confirmed", "other_source", "not_in_list", "no_list", "external")
 G4_LABEL = {"confirmed": "已確認（附看到它的版本）", "other_source": "其他 exporter 產生（卡片自己的清單不會有）",
@@ -93,14 +101,15 @@ LIST_VERSION = {
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 BASELINE = os.path.join("catalog", "trace-baseline.json")
 # the classes the ratchet watches (tests/test_trace.py): a count above the baseline fails
-RATCHET = ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9", "G10", "G4.not_in_list", "G4.no_list")
+RATCHET = ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G4.not_in_list", "G4.no_list")
 UPDATE_BASELINE = "python3 tools/check_trace.py --write-baseline"
-GAP_LABEL = {"G1": "misuse 訊號沒有任何 failure mode 指到", "G2": "failure mode 沒有訊號，只靠接受不偵測或沒有方案的 blind spot",
+GAP_LABEL = {"G1": "misuse 訊號沒有任何 failure mode 指到（也沒有任何有 bounds 的用法的 trips 指到）", "G2": "failure mode 沒有訊號，只靠接受不偵測或沒有方案的 blind spot",
              "G3": "有訊號、沒偵測（沒有 rules，上游也沒有）", "G4": "metric 存在性",
              "G5": "有 rules，但 evidence 不是 tested", "G6": "blind_spots 是 database（元件本身沒提供）",
              "G7": "實測項目沒有指到實驗裡的假設（tested_by）", "G8": "要靠診斷的失效模式沒有診斷方法",
-             "G9": "用法沒有寫沒做到會怎樣（沒有 if_not，也沒有 prevents）",
-             "G10": "失效模式沒有任何用法的 prevents 指到（還沒有寫怎麼調）"}
+             "G9": "用法沒有寫沒做到會怎樣（沒有 if_not，也沒有 prevents、bounds、reduces）",
+             "G10": "失效模式沒有任何用法的 prevents、bounds、reduces 指到（還沒有寫怎麼調）",
+             "G11": "有 bounds 的用法，上限被觸發時沒有訊號看得到（after 沒有帶 signal 的 trips）"}
 P1_NOTE = "G1/G2/G8/G10：只算有 mechanisms／failure_modes 的卡（P1 試點）；其他卡是 0，代表還沒寫，不代表沒有缺口"
 # lab/targets/<dir> -> card id, when they differ
 LAB_DIR_CARD = {"valkey": "redis_exporter", "postgres": "postgres_exporter", "mongodb": "mongodb_exporter"}
@@ -255,14 +264,22 @@ def trace_card(card: dict, lists: dict, rmetrics: dict) -> dict:
         why = list(l["why"]) + ([f"沒有包含其他 exporter（{'、'.join(side)}）"] if side else [])
         info.append({"file": l["file"], "version": l["version"], "names": len(l["names"]), "partial": bool(why), "why": why})
     g6 = [{"what": b.get("what")} for b in card.get("blind_spots") or [] if b.get("category") == "database"]
-    tested = [(w, x) for w, x in C.evidence_items(card) if x.get("evidence") == "tested"]
+    tested = [(w, x) for w, x in C.evidence_items(card, restated=False) if x.get("evidence") == "tested"]
     g7 = [{"item": w.split(": ", 1)[-1] if ": " in w else w} for w, x in tested if not x.get("tested_by")]
-    g9 = [{"usage": u.get("id")} for u in card.get("usage") or [] if not u.get("if_not") and not u.get("prevents")]
+    g9 = [{"usage": u.get("id")} for u in card.get("usage") or [] if not u.get("if_not") and not any(u.get(k) for k in TUNES)]
+    g11 = []
+    for u in card.get("usage") or []:
+        trips = [a for a in u.get("after") or [] if isinstance(a, dict) and a.get("kind") == "trips"]
+        if u.get("bounds") and not any(a.get("signal") for a in trips):
+            g11.append({"usage": u.get("id"), "counters": list(dict.fromkeys(c for a in trips for c in a.get("counters") or []))})
     g1, g2, g8, g10 = [], [], [], []
     modes = card.get("failure_modes") or []
     has_p1 = bool(modes or card.get("mechanisms"))
     if has_p1:
         pointed = {sid for f in modes for sid in (f.get("detected_by") or {}).get("signals") or []}
+        # a limit that trips is tied to failure modes through its usage item's `bounds`
+        pointed |= {a.get("signal") for u in card.get("usage") or [] if u.get("bounds")
+                    for a in u.get("after") or [] if isinstance(a, dict) and a.get("kind") == "trips" and a.get("signal")}
         g1 = [{"signal": s.get("id"), "tier": s.get("tier")} for s in signals
               if s.get("section") == "misuse" and s.get("id") not in pointed]
         with_options = {b.get("id") for b in card.get("blind_spots") or [] if b.get("id") and b.get("options")}
@@ -272,14 +289,14 @@ def trace_card(card: dict, lists: dict, rmetrics: dict) -> dict:
                 g2.append({"failure_mode": f.get("id"), "mechanism": f.get("mechanism"),
                            "by": "accepted" if d.get("accepted") else "blind_spots"})
         g8 = [{"failure_mode": f.get("id"), "mechanism": f.get("mechanism")} for f in C.undiagnosed_modes(card)]
-        prevented = {x for u in card.get("usage") or [] for x in u.get("prevents") or []}
+        prevented = {x for u in card.get("usage") or [] for k in TUNES for x in u.get(k) or []}
         g10 = [{"failure_mode": f.get("id"), "mechanism": f.get("mechanism"), "side": f.get("side")}
                for f in modes if f.get("id") not in prevented]
     return {"card": cid, "path": card.get("_path"), "signals": len(signals), "lists": saved["files"] if saved else [],
             "list_info": info, "lists_partial": bool(info) and all(x["partial"] for x in info),
             "p1": has_p1, "mechanisms": len(card.get("mechanisms") or []), "failure_modes": len(modes),
             "G1": g1, "G2": g2, "G3": g3, "G3.interview": g3i, "G4": g4, "G5": g5, "G6": g6, "G7": g7, "G8": g8,
-            "G9": g9, "G10": g10, "tested": len(tested), "p2": len(tested) > len(g7)}
+            "G9": g9, "G10": g10, "G11": g11, "tested": len(tested), "p2": len(tested) > len(g7)}
 
 
 def trace(root: str = C.ROOT) -> list[dict]:
@@ -293,7 +310,7 @@ def counts(t: dict) -> dict:
     """Counts derived from the item lists (G4 is the number of names outside confirmed and external)."""
     return {"signals": t["signals"], "G1": len(t["G1"]), "G2": len(t["G2"]), "G3": len(t["G3"]), "G3.interview": len(t["G3.interview"]), "G5": len(t["G5"]),
             "G6": len(t["G6"]), "G7": len(t["G7"]), "G8": len(t["G8"]),
-            "G9": len(t["G9"]), "G10": len(t["G10"]), **{f"G4.{k}": len(t["G4"][k]) for k in G4_ALL}}
+            "G9": len(t["G9"]), "G10": len(t["G10"]), "G11": len(t["G11"]), **{f"G4.{k}": len(t["G4"][k]) for k in G4_ALL}}
 
 
 def baseline_of(result: list[dict]) -> dict:
@@ -340,14 +357,14 @@ def side_totals(result: list[dict]) -> str:
     return "、".join(f"{k} {v}" for k, v in n.items())
 
 
-COLS = ("signals", "G1", "G2", "G3", "G3.interview", "G5", "G6", "G7", "G8", "G9", "G10", "G4.confirmed", "G4.other_source", "G4.not_in_list", "G4.no_list",
+COLS = ("signals", "G1", "G2", "G3", "G3.interview", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G4.confirmed", "G4.other_source", "G4.not_in_list", "G4.no_list",
         "G4.external")
 
 
 def render(result: list[dict], items: bool = True) -> str:
     lines = ["# check_trace（只報告，不判定）", "", P1_NOTE, "",
-             "| 卡 | 訊號 | G1 | G2 | G3 | G3 問架構 | G5 | G6 | G7 | G8 | G9 | G10 | G4 已確認 | G4 其他來源 | G4 不在清單 | G4 沒有清單 | G4 外部 | 清單 |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+             "| 卡 | 訊號 | G1 | G2 | G3 | G3 問架構 | G5 | G6 | G7 | G8 | G9 | G10 | G11 | G4 已確認 | G4 其他來源 | G4 不在清單 | G4 沒有清單 | G4 外部 | 清單 |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for t in result + [{"card": "**合計**", "_totals": totals(result)}]:
         c = t.get("_totals") or counts(t)
         state = "" if "_totals" in t else "沒有" if not t["list_info"] else "部分" if t["lists_partial"] else \
@@ -359,6 +376,7 @@ def render(result: list[dict], items: bool = True) -> str:
               "G8 " + GAP_LABEL["G8"] + "（要靠診斷：訊號分不出成因、有 blind spot，或只有接受不偵測；和使用頁的判斷相同）。",
               "G9 " + GAP_LABEL["G9"] + "（所有卡都算）；G10 " + GAP_LABEL["G10"] + "（只算有 failure_modes 的卡）。",
               "G10 依 side：" + side_totals(result) + "。",
+              "G11 " + GAP_LABEL["G11"] + "（所有卡都算；沒寫 after 的也算）。",
               "G4：" + "；".join(f"{k} {G4_LABEL[k]}" for k in G4_ALL) + "。",
               "清單：部分 = 這張卡的已存清單都不完整（存的時候用前綴過濾，或沒有包含其他 exporter）；不在清單的名稱要人工確認。"]
     if not items:
@@ -383,6 +401,8 @@ def render(result: list[dict], items: bool = True) -> str:
             lines.append(f"  G10 {t['card']}: {g['failure_mode']}（機制 {g['mechanism']}，side {g['side'] or SIDE_UNSET}）")
         for g in t["G9"]:
             lines.append(f"  G9 {t['card']}#{g['usage']}")
+        for g in t["G11"]:
+            lines.append(f"  G11 {t['card']}#{g['usage']}" + (f"（{'、'.join(g['counters'])}）" if g["counters"] else ""))
         for g in t["G3"]:
             lines.append(f"  G3 {t['card']}#{g['signal']} tier {g['tier']} upstream {g['upstream']}")
         for g in t["G3.interview"]:

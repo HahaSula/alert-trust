@@ -1093,6 +1093,21 @@ cards:
     - buffer-pool-size-max
     - open-files-shrinks-table-cache
     - temp-pool-default-off
+    - idle-transaction-timeout
+    - innodb-lock-wait-timeout
+    - deadlock-counter-upgrade
+    - innodb-max-purge-lag
+    - wait-timeout-idle-connection
+    - max-statement-time
+    - max-user-connections
+    - slave-parallel-mode-conservative
+    - binlog-commit-wait-group-size
+    - slave-parallel-threads-zero
+    - thread-pool-max-threads
+    - wsrep-sync-wait-global
+    - innodb-lru-scan-depth
+    - binlog-cache-size
+    - max-binlog-cache-size
     observe:
     - exporter-up
     - db-up
@@ -1121,6 +1136,7 @@ cards:
     - user-connection-limits
     - lock-waits
     - slow-queries
+    - statement-timeouts
     - innodb-pressure
     - pending-fsyncs
     - tmp-tables
@@ -1190,6 +1206,12 @@ cards:
       - connection-headroom
       - thread-cache
       - db-up
+    - case: heavy join（沒有可用 index 的 join，或 join 之後還要排序、分組）
+      signals:
+      - slow-sql-visibility
+      - throughput-drop
+    - case: 大量資料的排序（filesort）
+      signals: []
     blind:
     - 連線打滿當下的連線數
     - errant GTID
@@ -1205,6 +1227,835 @@ cards:
     - 慢查詢的執行計畫、參數值與 slow log 原文
     - Row lock 的阻擋者（誰擋住誰）
     - 語句錯誤是哪一個錯誤碼
+    map:
+      basis: MariaDB 11.4.13
+      views:
+      - id: read
+        title: 一條查詢怎麼讀到資料
+      - id: work
+        title: 排序、join、暫存表與暫存檔
+      - id: memory
+        title: 記憶體記在誰頭上
+      - id: write
+        title: 寫入怎麼落到磁碟
+      - id: wait
+        title: 什麼會讓連線等待或失敗
+      rows:
+      - id: server-conn
+        title: Server 層｜每條連線或每個語句
+        parts:
+        - tmpt
+        - sort
+        - join
+        - net
+        - conn
+      - id: server-shared
+        title: Server 層｜所有連線共用
+        parts:
+        - binlog
+        - tcache
+        - aria
+        - slowlog
+        - handler
+        - sql
+        - qcache
+        - mdl
+      - id: innodb-mem
+        title: InnoDB 層｜記憶體
+        parts:
+        - logbuf
+        - rowsearch
+        - bp
+        - ahi
+        - rowlock
+      - id: innodb-bg
+        title: InnoDB 層｜背景工作與磁碟
+        parts:
+        - purge
+        - checkpoint
+        - redo
+        - pc
+        - read-ahead
+        - files
+        - dblwr
+      - id: os
+        title: 作業系統
+        parts:
+        - tmpdir
+        - disk
+        - mem
+      - id: repl
+        title: 複寫
+        parts:
+        - repl
+        - galera
+      parts:
+      - id: conn
+        name: 連線與 thread
+        scope: per-connection
+        signals:
+        - connections
+        - connection-headroom
+        - thread-cache
+        - aborted-connects
+        counters:
+        - Connection_errors_max_connections
+        - Threads_created
+        - Aborted_clients
+        - Threads_connected
+        silent_failures: 0
+        blind_spots: 0
+      - id: net
+        name: Network buffer
+        scope: per-connection
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: sort
+        name: Sort buffer
+        scope: per-statement
+        signals: []
+        counters:
+        - Sort_range
+        - Sort_scan
+        - Sort_rows
+        - Sort_merge_passes
+        silent_failures: 0
+        blind_spots: 0
+      - id: join
+        name: Join buffer
+        scope: per-statement
+        signals: []
+        counters:
+        - Select_full_join
+        silent_failures: 0
+        blind_spots: 0
+      - id: tmpt
+        name: 內部暫存表
+        scope: per-statement
+        signals:
+        - tmp-tables
+        counters:
+        - Created_tmp_tables
+        - Created_tmp_disk_tables
+        silent_failures: 0
+        blind_spots: 0
+      - id: sql
+        name: SQL 執行
+        scope: shared
+        signals:
+        - slow-sql-visibility
+        - statement-timeouts
+        counters:
+        - Select_scan
+        - Max_statement_time_exceeded
+        silent_failures: 0
+        blind_spots: 0
+      - id: mdl
+        name: Metadata lock
+        scope: shared
+        signals:
+        - metadata-locks
+        - long-transactions
+        silent_failures: 0
+        blind_spots: 0
+      - id: tcache
+        name: Table cache
+        scope: shared
+        signals:
+        - table-open-cache
+        counters:
+        - Table_open_cache_hits
+        - Table_open_cache_misses
+        silent_failures: 0
+        blind_spots: 0
+      - id: qcache
+        name: Query cache
+        scope: shared
+        signals: []
+        counters:
+        - Qcache_hits
+        - Qcache_inserts
+        - Qcache_lowmem_prunes
+        silent_failures: 0
+        blind_spots: 0
+      - id: binlog
+        name: Binary log
+        scope: shared
+        signals:
+        - binlog-growth
+        - binlog-pitr
+        - disk-space
+        silent_failures: 0
+        blind_spots: 0
+      - id: handler
+        name: Handler 介面
+        scope: shared
+        signals:
+        - throughput-drop
+        counters:
+        - Handler_read_rnd_next
+        - Handler_write
+        silent_failures: 0
+        blind_spots: 0
+      - id: slowlog
+        name: 慢查詢判定
+        scope: shared
+        signals:
+        - slow-queries
+        - slow-sql-visibility
+        counters:
+        - Slow_queries
+        silent_failures: 0
+        blind_spots: 0
+      - id: aria
+        name: Aria 引擎
+        scope: shared
+        signals:
+        - tmp-tables
+        silent_failures: 0
+        blind_spots: 0
+      - id: rowlock
+        name: Row lock
+        scope: shared
+        signals:
+        - lock-waits
+        - deadlocks
+        counters:
+        - Innodb_row_lock_current_waits
+        - Innodb_deadlocks
+        silent_failures: 0
+        blind_spots: 0
+      - id: rowsearch
+        name: 列讀取
+        scope: per-statement
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: bp
+        name: Buffer pool
+        scope: shared
+        signals:
+        - buffer-pool-misses
+        - innodb-pressure
+        counters:
+        - Innodb_buffer_pool_wait_free
+        silent_failures: 0
+        blind_spots: 0
+      - id: ahi
+        name: AHI
+        scope: shared
+        signals: []
+        counters:
+        - Innodb_adaptive_hash_hash_searches
+        - Innodb_adaptive_hash_non_hash_searches
+        silent_failures: 0
+        blind_spots: 0
+      - id: logbuf
+        name: Log buffer
+        scope: shared
+        signals:
+        - innodb-pressure
+        counters:
+        - Innodb_log_waits
+        silent_failures: 0
+        blind_spots: 0
+      - id: purge
+        name: Purge
+        scope: shared
+        signals:
+        - undo-history
+        - long-transactions
+        counters:
+        - Innodb_history_list_length
+        silent_failures: 0
+        blind_spots: 0
+      - id: redo
+        name: Redo log
+        scope: shared
+        signals:
+        - innodb-pressure
+        - throughput-drop
+        silent_failures: 0
+        blind_spots: 0
+      - id: checkpoint
+        name: Checkpoint
+        scope: shared
+        signals:
+        - innodb-pressure
+        - throughput-drop
+        counters:
+        - Innodb_checkpoint_age
+        - Innodb_checkpoint_max_age
+        silent_failures: 0
+        blind_spots: 0
+      - id: pc
+        name: Page cleaner
+        scope: shared
+        signals:
+        - innodb-pressure
+        counters:
+        - Innodb_buffer_pool_pages_flushed
+        silent_failures: 0
+        blind_spots: 0
+      - id: dblwr
+        name: Doublewrite
+        scope: shared
+        signals: []
+        counters:
+        - Innodb_dblwr_writes
+        - Innodb_dblwr_pages_written
+        silent_failures: 0
+        blind_spots: 0
+      - id: read-ahead
+        name: 預讀
+        scope: shared
+        signals:
+        - buffer-pool-misses
+        counters:
+        - Innodb_buffer_pool_read_ahead
+        silent_failures: 0
+        blind_spots: 0
+      - id: files
+        name: 資料檔
+        scope: shared
+        signals: []
+        counters:
+        - Innodb_data_reads
+        silent_failures: 0
+        blind_spots: 0
+      - id: mem
+        name: 記憶體（OOM）
+        scope: os
+        signals:
+        - crash-oom
+        counters:
+        - Memory_used
+        silent_failures: 0
+        blind_spots: 0
+      - id: tmpdir
+        name: tmpdir 暫存檔
+        scope: os
+        signals: []
+        counters:
+        - Created_tmp_files
+        silent_failures: 0
+        blind_spots: 0
+      - id: disk
+        name: 磁碟與 fsync
+        scope: os
+        signals:
+        - pending-fsyncs
+        - disk-space
+        - durability-settings
+        counters:
+        - Innodb_data_fsyncs
+        - Innodb_data_pending_fsyncs
+        silent_failures: 0
+        blind_spots: 0
+      - id: repl
+        name: 複寫套用
+        scope: shared
+        signals:
+        - replication-running
+        - replication-error
+        - replication-lag
+        silent_failures: 0
+        blind_spots: 0
+      - id: galera
+        name: Galera 同步複寫
+        scope: shared
+        signals:
+        - galera-state
+        - galera-quorum
+        - galera-flow-control
+        silent_failures: 0
+        blind_spots: 0
+      flows:
+      - from: conn
+        to: net
+        kind: handoff
+        view: read
+        evidence: code
+      - from: net
+        to: conn
+        kind: blocks
+        view: wait
+        evidence: code
+      - from: sql
+        to: sort
+        kind: handoff
+        view: work
+        evidence: code
+      - from: sort
+        to: sql
+        kind: blocks
+        view: work
+        evidence: code
+      - from: sql
+        to: join
+        kind: handoff
+        view: work
+        evidence: code
+      - from: sql
+        to: tmpt
+        kind: handoff
+        view: work
+        evidence: code
+      - from: tmpt
+        to: tmpdir
+        kind: handoff
+        view: work
+        evidence: code
+      - from: tmpt
+        to: aria
+        kind: handoff
+        view: work
+        evidence: code
+      - from: sql
+        to: tcache
+        kind: handoff
+        view: read
+        evidence: code
+      - from: sql
+        to: qcache
+        kind: handoff
+        view: read
+        evidence: code
+      - from: sort
+        to: tmpdir
+        kind: handoff
+        view: work
+        evidence: code
+      - from: tmpdir
+        to: sort
+        kind: blocks
+        view: work
+        evidence: code
+      - from: sql
+        to: handler
+        kind: handoff
+        view: read
+        evidence: code
+      - from: sql
+        to: slowlog
+        kind: handoff
+        view: read
+        evidence: code
+      - from: pc
+        to: bp
+        kind: handoff
+        view: write
+        evidence: code
+      - from: bp
+        to: pc
+        kind: handoff
+        view: write
+        evidence: code
+      - from: bp
+        to: conn
+        kind: blocks
+        view: wait
+        evidence: code
+      - from: pc
+        to: dblwr
+        kind: handoff
+        view: write
+        evidence: code
+      - from: dblwr
+        to: files
+        kind: handoff
+        view: write
+        evidence: code
+      - from: files
+        to: dblwr
+        kind: blocks
+        view: write
+        evidence: code
+      - from: bp
+        to: files
+        kind: handoff
+        view: read
+        evidence: code
+      - from: files
+        to: bp
+        kind: blocks
+        view: read
+        evidence: code
+      - from: ahi
+        to: bp
+        kind: handoff
+        view: read
+        evidence: code
+      - from: bp
+        to: ahi
+        kind: handoff
+        view: read
+        evidence: code
+      - from: bp
+        to: mem
+        kind: handoff
+        view: memory
+        evidence: code
+      - from: files
+        to: disk
+        kind: handoff
+        view: write
+        evidence: code
+      - from: dblwr
+        to: disk
+        kind: handoff
+        view: write
+        evidence: code
+      - from: redo
+        to: disk
+        kind: handoff
+        view: write
+        evidence: code
+      - from: tmpdir
+        to: disk
+        kind: handoff
+        view: work
+        evidence: code
+      - from: redo
+        to: checkpoint
+        kind: handoff
+        view: write
+        evidence: code
+      - from: checkpoint
+        to: pc
+        kind: handoff
+        view: write
+        evidence: code
+      - from: checkpoint
+        to: conn
+        kind: blocks
+        view: wait
+        evidence: code
+      - from: rowsearch
+        to: read-ahead
+        kind: handoff
+        view: read
+        evidence: code
+      - from: bp
+        to: read-ahead
+        kind: handoff
+        view: read
+        evidence: code
+      - from: read-ahead
+        to: files
+        kind: handoff
+        view: read
+        evidence: code
+      - from: pc
+        to: redo
+        kind: handoff
+        view: write
+        evidence: code
+      - from: handler
+        to: rowsearch
+        kind: handoff
+        view: read
+        evidence: code
+      - from: rowsearch
+        to: purge
+        kind: handoff
+        view: read
+        evidence: code
+      - from: conn
+        to: mem
+        kind: handoff
+        view: memory
+        evidence: code
+      - from: mem
+        to: conn
+        kind: blocks
+        view: wait
+        evidence: code
+      - from: net
+        to: mem
+        kind: handoff
+        view: memory
+        evidence: code
+      - from: sort
+        to: mem
+        kind: handoff
+        view: memory
+        evidence: code
+      - from: join
+        to: mem
+        kind: handoff
+        view: memory
+        evidence: code
+      - from: tmpt
+        to: mem
+        kind: handoff
+        view: memory
+        evidence: code
+      - from: bp
+        to: redo
+        kind: blocks
+        view: write
+        cites:
+        - redo-checkpoint
+      - from: binlog
+        to: repl
+        kind: handoff
+        view: write
+        cites:
+        - binlog
+      - from: binlog
+        to: tmpdir
+        kind: handoff
+        view: work
+        cites:
+        - binlog-cache-spill-with-full-tmpdir
+      - from: binlog
+        to: disk
+        kind: handoff
+        view: write
+        cites:
+        - binlog-not-purged-without-replica
+      - from: redo
+        to: pc
+        kind: handoff
+        view: write
+        cites:
+        - redo-checkpoint
+      - from: sql
+        to: mdl
+        kind: handoff
+        view: read
+        cites:
+        - metadata-lock
+      - from: logbuf
+        to: redo
+        kind: handoff
+        view: write
+        evidence: code
+      - from: rowsearch
+        to: bp
+        kind: handoff
+        view: read
+        evidence: code
+      - from: sql
+        to: net
+        kind: handoff
+        view: read
+        evidence: code
+      - from: rowlock
+        to: conn
+        kind: blocks
+        view: wait
+        cites:
+        - row-lock-held-by-open-transaction
+      - from: mdl
+        to: conn
+        kind: blocks
+        view: wait
+        cites:
+        - ddl-behind-open-transaction
+      cases: []
+      queries:
+      - id: full-scan
+        case: 全表掃描、缺索引
+        steps:
+        - sql
+        - sql
+        - handler
+        - rowsearch
+        - rowsearch
+        - bp
+        - bp
+        - read-ahead
+        - read-ahead
+        - read-ahead
+        - files
+        - bp
+        - bp
+        - slowlog
+        spreads:
+        - via: bp
+          to: 其他連線的頁
+        - via: files
+          to: 其他連線的讀取
+        - via: rowsearch
+          to: purge
+        - via: rowsearch
+          to: rowlock
+        continues: []
+      - id: long-transaction
+        case: 長交易（開了不 commit）
+        steps:
+        - conn
+        - mdl
+        - rowlock
+        - purge
+        spreads:
+        - via: purge
+          to: undo 清理（purge）
+        - via: rowlock
+          to: 其他連線
+        - via: mdl
+          to: 其他連線
+        - via: mdl
+          to: 其他連線
+        - via: files
+          to: undo 佔用的空間
+        continues:
+        - ddl-behind-transaction
+      - id: row-lock-contention
+        case: 查詢造成的 row lock 爭用與 deadlock
+        steps:
+        - sql
+        - rowlock
+        - conn
+        - rowlock
+        - rowlock
+        spreads:
+        - via: rowlock
+          to: 其他連線
+        - via: conn
+          to: 整個應用的吞吐量
+        - via: rowlock
+          to: 被選為 victim 的交易
+        continues:
+        - full-scan
+      - id: tmp-table-to-disk
+        case: 暫存表落到磁碟
+        steps:
+        - sql
+        - tmpt
+        - tmpt
+        - tmpt
+        - aria
+        - aria
+        - aria
+        - tmpdir
+        - disk
+        - tmpt
+        - tmpt
+        spreads:
+        - via: tmpdir
+          to: 其他連線
+        - via: aria
+          to: 其他連線的 Aria 存取
+        - via: tmpt
+          to: 自己（這條連線）
+        continues: []
+      - id: large-result-set
+        case: 回傳大量資料的查詢
+        steps:
+        - sql
+        - sql
+        - sql
+        - net
+        - net
+        - net
+        - net
+        - net
+        - conn
+        - mdl
+        spreads:
+        - via: net
+          to: 自己（這條連線）
+        - via: mdl
+          to: 其他連線
+        - via: rowsearch
+          to: purge
+        - via: qcache
+          to: query cache
+        continues:
+        - ddl-behind-transaction
+      - id: ddl-behind-transaction
+        case: DDL 卡在長交易後面（metadata lock）
+        steps:
+        - mdl
+        - mdl
+        - mdl
+        - conn
+        spreads:
+        - via: mdl
+          to: 所有碰這張表的連線
+        - via: conn
+          to: 整個資料庫的連線額度
+        continues:
+        - long-transaction
+        - connection-storm
+      - id: connection-storm
+        case: 連線風暴（短連線反覆連線、斷線）
+        steps:
+        - conn
+        - net
+        - mem
+        - conn
+        - conn
+        - conn
+        spreads:
+        - via: conn
+          to: 所有新連線（包括 exporter）
+        - via: mem
+          to: 行程的記憶體用量
+        continues: []
+      - id: heavy-join
+        case: heavy join（沒有可用 index 的 join，或 join 之後還要排序、分組）
+        steps:
+        - sql
+        - sql
+        - join
+        - sql
+        - join
+        - join
+        - handler
+        - sql
+        spreads:
+        - via: bp
+          to: 其他連線的頁
+        - via: mem
+          to: 行程的記憶體用量
+        - via: rowsearch
+          to: purge
+        - via: rowsearch
+          to: rowlock
+        continues:
+        - full-scan
+        - tmp-table-to-disk
+        - large-result-set
+        - large-sort
+      - id: large-sort
+        case: 大量資料的排序（filesort）
+        steps:
+        - sql
+        - handler
+        - sort
+        - tmpdir
+        - sort
+        - sort
+        - handler
+        - rowsearch
+        spreads:
+        - via: sort
+          to: 自己（這個 session）
+        - via: tmpdir
+          to: 其他連線
+        - via: bp
+          to: 其他連線的頁
+        - via: bp
+          to: 其他連線的頁
+        continues:
+        - full-scan
+        - large-result-set
+      other_versions:
+        parts:
+        - id: cbuf
+          name: Change buffer
+          versions: < 11.4
+        flows:
+        - from: bp
+          to: cbuf
+          kind: handoff
+          evidence: code
+          versions: < 11.4
   mongodb_exporter:
     name: mongodb_exporter＋MongoDB
     kind: target
@@ -1284,6 +2135,11 @@ cards:
     - case: 大文件、接近 16MB 上限
       signals:
       - bad-queries
+    - case: 很多寫入打在同一份文件
+      signals:
+      - tickets
+    - case: 遞增的 key 讓插入集中在 B-tree 同一端
+      signals: []
     blind:
     - 每個查詢的慢查詢、執行計畫、collection scan
     - collection 與 index 層級的大小、延遲與使用率

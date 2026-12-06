@@ -26,8 +26,8 @@ alert-trust 回答兩個問題：
 | `catalog/refs.yaml`、`refs.d/*.yaml` | 實驗參考，也可放手動核對過的原始碼參考 | 手寫 |
 | `rules/<component>/*.yml`、`rules/targets/*.yml` | 規則範本；每條都有 `labels.tier` 與 `annotations.runbook_url` | 手寫 |
 | `tools/` | `validate.py`、`build_pages.py`、`check_coverage.py`、`review.py`（一鍵入口）、`inventory.py`、`check_metric_sources.py`、`fit_contracts.py`、`proposal_check.py`（提案檔的佔位值與新 rule 測試）、`rules_to_snapshot.py`、`collect.py`、`check_metrics.py`、`gen_code_refs.py`、`check_docs_links.py`（網站的連結與註腳）、`catalog.py`（loader）、`rulefile.py`（讀使用者給的 rule 檔：一般檔、多文件 YAML、PrometheusRule、VMRule、List、ConfigMap；讀 rule 檔的工具都經過它） | 手寫 |
-| `hooks/refs.py` | MkDocs hook：`[^key]` 變註腳、反引號名稱連到名詞表、`<!-- figure: name -->` 內嵌 SVG、`<!-- component-map: id -->`（與 `-parts`、`-cases`）換成 `tools/component_map.py` 產生的元件地圖 | 手寫 |
-| `docs/` | 網站；`docs/components/*.md`、`docs/reference/*.md`、`docs/usage/*.md` 由 `build_pages.py` 產生，不 commit；`docs/guide/*.md` 是路線頁，只帶路、不放新的事實 | 混合 |
+| `hooks/refs.py` | MkDocs hook：`[^key]` 變註腳、反引號名稱連到名詞表、`<!-- figure: name -->` 內嵌 SVG、`<!-- component-map: id -->`（與 `-parts`、`-cases`、`-queries`）換成 `tools/component_map.py` 產生的元件地圖 | 手寫 |
+| `docs/` | 網站；`docs/components/*.md`、`docs/reference/*.md`、`docs/usage/*.md` 由 `build_pages.py` 產生，不 commit；`docs/architecture/mariadb.md`、`docs/architecture/mariadb-queries.md` 手寫，放元件地圖與九種查詢的標記；`docs/targets/versions/mariadb.md` 的 `#names` 一節由比對資料產生（頁面上有 `names:begin`／`names:end` 註解包住，資料與產生腳本不在 repo 裡，不能手改）；`docs/guide/*.md` 是路線頁，只帶路、不放新的事實 | 混合 |
 | `docs/assets/figures/*.svg` | 圖；顏色用 class，由 `docs/assets/extra.css` 對應主題 | 手寫 |
 | `.claude-plugin/marketplace.json` | Marketplace：列出 `plugins/` 下的 11 個 plugin；`renames` 把舊的 `alert-trust` 對到 `alert-trust-core` | 手寫 |
 | `plugins/core/` | `alert-trust-core`：上層與監控鏈 skill（`skills/{selfcheck,env-profile,rule-review,prometheus,victoriametrics,alertmanager,policy-lint}/`）、共用說明 `references/`（`five-sections.md`、`evidence.md`、`snapshot.md`） | 手寫 |
@@ -43,7 +43,7 @@ python3 tools/validate.py              # 0 個錯誤；--refs 列出還沒有參
 python3 tools/build_pages.py
 python3 tools/check_docs_links.py         # nav、相對連結、錨點、[^key]；要先跑 build_pages.py
 python3 -m unittest discover -s tests
-python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G10 缺口計數與清單，不會失敗（G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目；G8 是要靠診斷才知道成因、卻沒有任何診斷方法涵蓋的失效模式，只算有 failure_modes 的卡；G9 是沒有 if_not 也沒有 prevents 的用法；G10 是沒有任何用法 prevents 指到的失效模式，只算有 failure_modes 的卡，另印各 side 的小計）
+python3 tools/check_trace.py [--card X]       # 只報告：每張卡的 G1–G11 缺口計數與清單，不會失敗（G1 是沒有失效模式指到、也沒有被有 bounds 的用法的 trips 指到的 misuse 訊號；G1、G2 只算有 mechanisms 的卡；G7 是沒有 tested_by 的實測項目；G8 是要靠診斷才知道成因、卻沒有任何診斷方法涵蓋的失效模式，只算有 failure_modes 的卡；G9 是沒有 if_not 也沒有 prevents／bounds／reduces 的用法；G10 是沒有任何用法的 prevents／bounds／reduces 指到的失效模式，只算有 failure_modes 的卡，另印各 side 的小計；G11 是有 bounds 的用法、after 裡沒有任何帶 signal 的 trips，所有卡都算）
 # 缺口只能減少：tests/test_trace.py 比對 catalog/trace-baseline.json，任何一項增加就失敗。
 # 先把缺口修掉；確認是刻意的才更新基準：python3 tools/check_trace.py --write-baseline（diff 一起 commit）
 promtool check rules rules/**/*.yml    # vmalert 的 vlogs 規則用 vmalert -dryRun
@@ -79,7 +79,7 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/docs squidfunk/mkdocs-material:9
 
 機制與失效模式（MariaDB、MySQL、PostgreSQL、MongoDB、Valkey 五張卡）：`mechanisms`、`failure_modes` 兩個選填欄位，格式與 T1–T3 檢查見 `docs/contributing.md#mechanisms`。「資料庫使用」篇章（`docs/usage/`）由這兩個欄位加上 `usage`、`bad_queries`、`blind_spots` 產生，頁面不加新的事實；分組靠三個選填欄位：`usage[].mechanism`（歸到哪個機制，判斷不了就不標）、`usage[].kind: monitoring`（為了監控要做的設定）、`mechanisms[].theme`（跨資料庫的導覽分組）。「沒做到會怎樣」與「怎麼優化」靠五個選填欄位：`usage[].if_not`（沒照做時會怎樣，共用那筆的參考）、`usage[].prevents`／`related`（連到失效模式）、`usage[].side`／`failure_modes[].side`（`db`、`sql`、`ops`，決定使用頁的「調資料庫」「調 SQL 與應用」兩個小表），格式與寫作規則見同一節。這個篇章不寫沒有依據的效能比較。從 issue 來的失效模式在釘到 commit 或 lab 重現前一律 `evidence: inferred`，issue 編號寫在 `sources`。
 
-元件地圖（目前只有 Prometheus 卡）：選填欄位 `map`（rows、parts、flows、cases）與訊號、silent_failures、blind_spots 的 `part`，格式與檢查見 `docs/contributing.md#component-map`（檢查在 `tools/catalog.py` 的 `check_component_map`）。圖與表由 `tools/component_map.py` 產生，`hooks/refs.py` 在架構頁的三個標記處插入；線與案例的每一句都要對得到既有頁面帶註腳的句子，對不到的寫 `inferred`（虛線）。
+元件地圖（Prometheus 與 MariaDB 兩張卡都有圖）：選填欄位 `map`（rows、parts、flows、cases；另有 basis、views、other_versions、counters、page、queries_page，`rows[].parts` 可以放空位；元件與線可用 `cites` 指這張卡的機制或失效模式）與訊號、silent_failures、blind_spots 的 `part`（或改寫在 `map.parts[].signals`，一張卡只用一種），格式與檢查見 `docs/contributing.md#component-map`（檢查在 `tools/catalog.py` 的 `check_component_map`）。`bad_queries` 可以加 `steps`（含 `steps[].metrics`）、`spreads`、`variants`、`continues`（`check_bad_queries`；沒有 `map` 的卡用最上層的 `counters`，另有 `not_covered_queries` 記錄研究過、沒有收成查詢的情況，`check_not_covered_queries`），`usage` 可以加 `bounds`＋`limit`、`reduces`、`why`、`then`、`cost`、`also`、`after`（調完看什麼：`setting`／`trips`／`effect`）、`queries`（對各種查詢的具體說法），`bad_queries` 可以加 `failure_modes`（這種查詢是成因的失效模式；查詢頁的「限住它的做法」由它與 `queries` 產生），格式見 `docs/contributing.md#five-sections` 與 `#mechanisms`。圖與表由 `tools/component_map.py` 產生，`hooks/refs.py` 在架構頁的四個標記處插入（`component-map`、`component-map-parts`、`component-map-cases`、`component-map-queries`；`map.page`、`map.queries_page` 指定標記放哪一頁，沒寫就是卡片的 `architecture` 頁）；線與案例的每一句都要對得到既有頁面帶註腳的句子，對不到的寫 `inferred`（虛線）。
 
 實驗的假設（P2 試點）：實驗參考可以列 `hypotheses`，實測項目用 `tested_by: ["<實驗 ref>#<假設 id>"]` 指過去；E1（假設要 pass）、E2（版本要重疊）與 G7 見 `docs/contributing.md#hypotheses`。新寫的實測項目都要有 `tested_by`。
 

@@ -4,6 +4,8 @@
 
 以 MySQL 8.4.7、MariaDB 11.4.13、PostgreSQL 17.11（部分 16.15）原始碼與 `lab/targets/` 的實驗為準。<span class="at-chip at-ev-code">讀碼</span> <span class="at-chip at-ev-tested">實測</span>
 
+MariaDB 內部的元件與線見[內部元件地圖](mariadb.md)，寫得不好的查詢怎麼波及見[不良 SQL 的影響路徑](mariadb-queries.md)。
+
 ## 先講結論
 
 1. **連線打滿時 exporter 也進不來。**兩邊都是每條連線一個執行單位，上限擋的是所有人；要讓 exporter 在打滿時仍看得到，得走保留連線或獨立的埠。

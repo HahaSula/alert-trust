@@ -178,24 +178,21 @@ def check_five_sections(card: dict, all_refs: dict) -> tuple[list[str], int]:
         for r in refs:
             if r not in all_refs:
                 errors.append(f"{at} refs {r!r} 不存在")
+        _check_also(u, at, all_refs, errors)
+        _check_usage_after(u, at, card, all_refs, errors)
+        _check_usage_queries(u, at, card, all_refs, errors)
+        errors += [f"{at} {e}" for e in check_versions_field(u, all_refs)]
     for s in card.get("signals", []):
         sec = s.get("section")
         if sec is None:
             missing += 1
         elif sec not in SECTIONS:
             errors.append(f"{where}#{s.get('id')}: section 要是 {'、'.join(SECTIONS)} 之一")
-    sig_ids = {s.get("id") for s in card.get("signals", [])}
-    for i, q in enumerate(card.get("bad_queries") or []):
-        at = f"{where}: bad_queries[{i}]"
-        for f in ("case", "signals", "visible", "not_visible", "refs"):
-            if not q.get(f):
-                errors.append(f"{at} 缺少 {f}")
-        for sid in q.get("signals") or []:
-            if sid not in sig_ids:
-                errors.append(f"{at} 訊號 {sid!r} 不在這張卡")
-        for r in q.get("refs") or []:
-            if r not in all_refs:
-                errors.append(f"{at} refs {r!r} 不存在")
+    errors += check_bad_queries(card, all_refs)
+    errors += check_not_covered_queries(card, all_refs)
+    for i, sf in enumerate(card.get("silent_failures") or []):
+        if isinstance(sf, dict):
+            _check_also(sf, f"{where}: silent_failures[{i}]", all_refs, errors)
     for i, b in enumerate(card.get("blind_spots") or []):
         opt = b.get("options")
         if opt is not None and (not isinstance(opt, str) or "\n" in opt.strip() or len(opt) > OPTIONS_MAX):
@@ -228,6 +225,26 @@ def check_five_sections(card: dict, all_refs: dict) -> tuple[list[str], int]:
 #   usage[].related (optional, same shape): failure modes about the same thing that the item does not prevent (it only
 #       describes a behaviour). Never shares an id with `prevents`.
 #   usage[].side (optional): one of SIDES, who acts on this item; not on `kind: monitoring` items.
+#   usage[].bounds (optional, same shape as prevents): failure modes the item does not prevent but puts a limit on
+#       (how long, how much); needs `limit`, the sentence saying what is limited and up to what.
+#   usage[].reduces (optional, same shape): failure modes the item makes less likely or smaller without a limit.
+#       One id appears at most once across prevents / bounds / reduces / related.
+#   usage[].why / limit / then / cost (optional, non-empty strings): why it works (what the refs show), the limit
+#       (with bounds), what happens after doing it, what it costs. They share the item's evidence / refs.
+#   usage[].also / versions (optional): sentences with another evidence level (see the map notes: tested needs
+#       tested_by, inferred needs missing), and a version range shaped like a signal's.
+#   silent_failures[].also (optional): same shape as usage[].also.
+#   usage[].after (optional): what to look at once the item is done, a non-empty list in the order
+#       setting -> trips -> effect: [{kind, signal?, none?, counters?, metrics?, text, evidence, refs?, tested_by?,
+#       missing?, cites?}]. kind setting (is the setting in effect): exactly one of metrics (the exporter metric that
+#       carries the value) or none: true, no signal. kind trips (is the limit being hit; only on an item with
+#       bounds): exactly one of signal (this card's signal id) or none: true. kind effect (how an existing signal
+#       changes): signal required, no none. counters (status names, not checked against map.counters) and metrics
+#       (strings, existence not checked) are optional. text / evidence / refs / tested_by / missing / cites follow
+#       the `also` rules (tested needs tested_by, inferred needs missing).
+#   usage[].queries (optional): what the item does to one kind of bad query, [{query, effect, text, evidence, refs?,
+#       tested_by?, missing?, cites?}]: query is an id of this card's bad_queries (once per item), effect a short
+#       label; the rest as `also`.
 #   failure_modes[].side (optional): one of SIDES, where the cause in `trigger` sits.
 # Gates: T1 every id pointed at exists (mechanism, signals, blind_spots, refs, usage[].mechanism,
 # usage[].prevents, usage[].related, diagnostics[].covers); T2 every failure
@@ -368,12 +385,19 @@ def _evidence_refs(x: dict, at: str, all_refs: dict, errors: list[str]) -> None:
             errors.append(f"{at} refs {r!r} 不存在")
 
 
+USAGE_MODE_LISTS = ("prevents", "bounds", "reduces", "related")
+USAGE_TEXT_KEYS = ("why", "limit", "then", "cost")
+
+
 def _check_usage_consequence(u: dict, at: str, mode_ids: set, errors: list[str]) -> None:
-    """usage[].if_not / prevents / related / side (see the field notes above)."""
+    """usage[].if_not / prevents / bounds / reduces / related / side / why / limit / then / cost (field notes above)."""
     if "if_not" in u and not (isinstance(u["if_not"], str) and u["if_not"].strip()):
         errors.append(f"{at} if_not 要是非空字串")
+    for k in USAGE_TEXT_KEYS:
+        if k in u and not (isinstance(u[k], str) and u[k].strip()):
+            errors.append(f"{at} {k} 要是非空字串")
     lists = {}
-    for k in ("prevents", "related"):
+    for k in USAGE_MODE_LISTS:
         if k not in u:
             continue
         v = u[k]
@@ -386,6 +410,14 @@ def _check_usage_consequence(u: dict, at: str, mode_ids: set, errors: list[str])
     both = [x for x in dict.fromkeys(lists.get("prevents", [])) if x in lists.get("related", [])]
     if both:
         errors.append(f"{at} prevents 和 related 不能有相同的 id：{'、'.join(both)}")
+    seen: dict[str, str] = {}
+    for k, v in lists.items():
+        for x in dict.fromkeys(v):
+            if x in seen and {seen[x], k} != {"prevents", "related"}:
+                errors.append(f"{at} {x!r} 同時在 {seen[x]} 和 {k}（同一個 id 只能出現在一個清單）")
+            seen.setdefault(x, k)
+    if "bounds" in u and "limit" not in u:
+        errors.append(f"{at} 有 bounds 就要有 limit（限縮的是什麼、上限多少）")
     if "side" in u:
         if not isinstance(u["side"], str) or u["side"] not in SIDES:
             errors.append(f"{at} side 只能是 {'、'.join(SIDES)}")
@@ -471,31 +503,68 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
 
 # Optional card field `map` (component map; docs/contributing.md#component-map, drawn by tools/component_map.py):
 #   map:
-#     rows:  [{id, title, parts: [part id, ...]}]        top to bottom; parts left to right; every part in exactly one row
-#     parts: [{id, name, anchor?}]                        anchor: a `{#anchor}` on the card's `architecture` page
-#     flows: [{from, to, to_name?, text, evidence, refs?}]
+#     basis: "MariaDB 11.4.13"                            optional: the version every sentence of the map is based on
+#     views: [{id, title}]                                optional: the flows split into views (one picture each);
+#                                                         with views every flow names one, every view has a flow
+#     rows:  [{id, title, parts: [part id, ...]}]        top to bottom; parts left to right; every part in exactly one row;
+#                                                         a blank (`~`, null) keeps a cell empty so parts line up
+#                                                         with related parts in the rows above and below
+#     page: "architecture/<x>.md"                         optional: the page of the component-map, -parts and -cases
+#                                                         markers (default the card's architecture page); that page
+#                                                         must have component-map and component-map-parts
+#     queries_page: "architecture/<x>.md"                 optional: the page of component-map-queries (default page);
+#                                                         with bad_queries steps that page must have the marker
+#     parts: [{id, name, anchor?, title?, text?, scope?, when?, params?, counters?, signals?, evidence?, refs?,
+#              cites?, also?, versions?}]
+#         name is the short label in the box, title the full name when name is not enough. anchor: a `{#anchor}` on
+#         the card's `architecture` page. text says what the part is; a part with text needs evidence (+ refs) or
+#         cites. scope is one of MAP_SCOPES; when says when the part is used; params are setting names; counters are
+#         status names, each with a line in map.counters; signals are this card's signal ids (a signal may sit on
+#         several parts).
+#     flows: [{from, to, to_name?, kind?, view?, text, evidence | cites, refs?, versions?}]
 #         one line between two parts. `to: external` with `to_name` is an end outside the component (drawn as a box
-#         that is not a link and is not a part). text must be a sentence an existing page already has (shortened is
-#         fine), refs the footnote ids that sentence carries; no supporting sentence with a footnote: evidence
-#         inferred, no refs (drawn dashed).
+#         that is not a link and is not a part). kind is one of MAP_FLOW_KINDS. On a card whose map restates pages
+#         (Prometheus): text must be a sentence an existing page already has (shortened is fine), refs the footnote
+#         ids that sentence carries; no supporting sentence with a footnote: evidence inferred, no refs (drawn dashed).
+#     other_versions: {parts: [...], flows: [...]}        parts and flows the basis version does not have; same
+#         shape (flows without view), `versions` required; their part ids are not in parts or rows.
+#     counters: {<status name>: {ref, member, note?}}     the line that defines each status name; every entry used by
+#         a part or a bad_queries step, every counter of a basis part or step listed (other_versions parts are
+#         exempt: their names are defined in other versions, see the part's refs). note (optional): what is not
+#         read about how the name relates to that line.
 #     cases: [{id, title, report, steps: [{part, text, evidence, refs?}], outcome?: {text, evidence, refs?, title?},
 #              signals?: [signal id, ...]}]
 #         a known case: the parts it passes in order, each step taken from the `report` page (under docs/) with that
 #         sentence's footnotes; outcome.title is the label shown before the outcome (default 結果).
 #         steps[].also / outcome.also (optional): [{text, evidence, refs?}] when one sentence mixes evidence levels:
 #         the main text keeps what was observed, `also` holds the mechanism or the estimate, each with its own level.
-#   An arrow A → B means: A hands its data or work to B, or B is affected when A stalls or fails; the text says which.
-#   signals[].part, silent_failures[].part, blind_spots[].part: the part the item belongs to. With `map`, every signal
-#   needs one. Evidence follows EVIDENCE; only inferred may go without refs.
-MAP_KEYS = {"rows", "parts", "flows", "cases"}
+#   cites: [id, ...] (parts, flows, bad_queries steps and spreads): ids of this card's mechanisms or failure_modes;
+#     the sentence restates that item and leans on its evidence. An item has either evidence (+ refs) or cites.
+#   also (parts, bad_queries steps and spreads, usage, silent_failures): [{text, evidence, refs?, tested_by?,
+#     missing?}]: evidence tested needs tested_by (gates E1 / E2), inferred needs missing (what is not known).
+#     cases keep the older shape (no tested_by / missing required).
+#   An arrow A → B means: kind handoff, A hands its data or work to B; kind blocks, B is affected when A stalls, runs
+#   out or is held. Without kind the text says which.
+#   Where a signal belongs, one of two forms per card (never both):
+#     signals[].part: one part per signal; with `map` every signal needs one;
+#     map.parts[].signals: a signal may sit on several parts, and signals that belong to no part (exporter and
+#       monitoring-side signals) are allowed.
+#   silent_failures[].part, blind_spots[].part: the part the item belongs to. Evidence follows EVIDENCE; only
+#   inferred may go without refs.
+MAP_KEYS = {"basis", "views", "rows", "parts", "flows", "other_versions", "counters", "cases", "page", "queries_page"}
+MAP_VIEW_KEYS = {"id", "title"}
 MAP_ROW_KEYS = {"id", "title", "parts"}
-MAP_PART_KEYS = {"id", "name", "anchor"}
-MAP_FLOW_KEYS = {"from", "to", "to_name", "text", "evidence", "refs"}
+MAP_PART_KEYS = {"id", "name", "anchor", "title", "text", "scope", "when", "params", "counters", "signals", "evidence",
+                 "refs", "cites", "also", "versions"}
+MAP_FLOW_KEYS = {"from", "to", "to_name", "kind", "view", "text", "evidence", "refs", "cites", "versions"}
 MAP_CASE_KEYS = {"id", "title", "report", "steps", "outcome", "signals"}
 MAP_STEP_KEYS = {"part", "text", "evidence", "refs", "also"}
-MAP_ALSO_KEYS = {"text", "evidence", "refs"}
+MAP_ALSO_KEYS = {"text", "evidence", "refs", "tested_by", "missing"}
 MAP_OUTCOME_KEYS = {"text", "evidence", "refs", "title", "also"}
+MAP_COUNTER_KEYS = {"ref", "member", "note"}
 MAP_EXTERNAL = "external"
+MAP_SCOPES = {"per-connection": "每條連線一份", "per-statement": "每個語句一份", "shared": "所有連線共用", "os": "作業系統"}
+MAP_FLOW_KINDS = {"handoff": "交給對方", "blocks": "from 卡住、用完或被佔住時 to 受影響"}
 
 
 def _unknown(x: dict, allowed: set, at: str) -> list[str]:
@@ -507,15 +576,148 @@ def _text(x: dict, k: str, at: str, errors: list[str]) -> None:
         errors.append(f"{at} 缺少 {k}")
 
 
+def _opt_text(x: dict, keys, at: str, errors: list[str]) -> None:
+    for k in keys:
+        if k in x and not (isinstance(x[k], str) and x[k].strip()):
+            errors.append(f"{at} {k} 要是非空字串")
+
+
+def _str_list(x: dict, k: str, at: str, errors: list[str]) -> list[str]:
+    """An optional non-empty list of strings; [] when absent or malformed (the error is recorded)."""
+    if k not in x:
+        return []
+    v = x[k]
+    if not isinstance(v, list) or not v or not all(isinstance(s, str) and s for s in v):
+        errors.append(f"{at} {k} 要是非空的字串清單")
+        return []
+    errors += [f"{at} {k} 的 {s!r} 重複" for s in dict.fromkeys(v) if v.count(s) > 1]
+    return v
+
+
 def _page_anchors(path: str) -> set[str]:
     try:
-        text = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
     except OSError:
         return set()
     return set(re.findall(r"\{[^}\n]*#([A-Za-z0-9_:.-]+)[^}\n]*\}", text)) | set(re.findall(r'\bid="([^"]+)"', text))
 
 
-def _check_also(x: dict, at: str, all_refs: dict, errors: list[str]) -> None:
+def citable_ids(card: dict) -> set[str]:
+    """What `cites` may name: this card's mechanism and failure-mode ids."""
+    return {x.get("id") for f in ("mechanisms", "failure_modes") for x in card.get(f) or [] if isinstance(x, dict)}
+
+
+def _claim(x: dict, at: str, all_refs: dict, citable: set, errors: list[str], need_missing: bool = True) -> None:
+    """evidence (+ refs, + missing when inferred) or cites, never both."""
+    if "cites" in x:
+        c = x["cites"]
+        if "evidence" in x or "refs" in x:
+            errors.append(f"{at} evidence＋refs 與 cites 二選一")
+        if not isinstance(c, list) or not c or not all(isinstance(i, str) for i in c):
+            errors.append(f"{at} cites 要是非空的 id 清單（這張卡的 mechanisms 或 failure_modes）")
+        else:
+            errors += [f"{at} cites 的 {i!r} 不是這張卡 mechanisms 或 failure_modes 的 id" for i in c if i not in citable]
+        if "missing" in x:
+            errors.append(f"{at} missing 只用在 evidence: inferred")
+        return
+    _evidence_refs(x, at, all_refs, errors)
+    if "missing" in x:
+        if x.get("evidence") != "inferred":
+            errors.append(f"{at} missing 只用在 evidence: inferred")
+        elif not (isinstance(x["missing"], str) and x["missing"].strip()):
+            errors.append(f"{at} missing 要是非空字串（缺什麼依據）")
+    elif need_missing and x.get("evidence") == "inferred":
+        errors.append(f"{at} evidence: inferred 要有 missing（缺什麼依據）")
+
+
+def _claim_entry(a: dict, aat: str, all_refs: dict, citable: set, errors: list[str]) -> None:
+    """text + evidence / refs / tested_by / missing (or cites): the strict `also` rules for one entry."""
+    _text(a, "text", aat, errors)
+    _claim(a, aat, all_refs, citable, errors)
+    if a.get("evidence") == "tested" and "tested_by" not in a:
+        errors.append(f"{aat} evidence: tested 要有 tested_by（實驗 ref#假設 id）")
+
+
+def _entry_list(x: dict, k: str, at: str, errors: list[str]) -> list[dict]:
+    v = x[k]
+    if not isinstance(v, list) or not v or not all(isinstance(a, dict) for a in v):
+        errors.append(f"{at} {k} 要是非空清單，每筆是對應表")
+        return []
+    return v
+
+
+USAGE_AFTER_KINDS = {"setting": "設定有沒有生效", "trips": "上限有沒有在被觸發", "effect": "既有的訊號會怎麼變"}
+USAGE_AFTER_KEYS = {"kind", "signal", "none", "counters", "metrics"} | MAP_ALSO_KEYS | {"cites"}
+USAGE_QUERY_KEYS = {"query", "effect"} | MAP_ALSO_KEYS | {"cites"}
+
+
+def _check_usage_after(u: dict, at: str, card: dict, all_refs: dict, errors: list[str]) -> None:
+    """usage[].after (field notes above check_mechanisms)."""
+    if "after" not in u:
+        return
+    sig_ids = {s.get("id") for s in card.get("signals") or [] if isinstance(s, dict)}
+    citable = citable_ids(card)
+    order = list(USAGE_AFTER_KINDS)
+    last = 0
+    for k, a in enumerate(_entry_list(u, "after", at, errors)):
+        aat = f"{at}.after[{k}]"
+        errors += _unknown(a, USAGE_AFTER_KEYS, aat)
+        kind = a.get("kind")
+        if kind not in USAGE_AFTER_KINDS:
+            errors.append(f"{aat} kind 只能是 {'、'.join(USAGE_AFTER_KINDS)}")
+        else:
+            if order.index(kind) < last:
+                errors.append(f"{aat} 順序要是 {' → '.join(USAGE_AFTER_KINDS)}（{kind} 排在後面的種類之後）")
+            last = max(last, order.index(kind))
+        if "none" in a and a["none"] is not True:
+            errors.append(f"{aat} none 只能是 true")
+        none = a.get("none") is True
+        has_sig = "signal" in a
+        if has_sig and not (isinstance(a["signal"], str) and a["signal"] in sig_ids):
+            errors.append(f"{aat} signal {a.get('signal')!r} 不在這張卡")
+        _str_list(a, "counters", aat, errors)
+        metrics = _str_list(a, "metrics", aat, errors)
+        if kind == "trips":
+            if has_sig == none:
+                errors.append(f"{aat} kind: trips 要恰好有 signal 或 none: true 其中之一")
+            if not u.get("bounds"):
+                errors.append(f"{aat} kind: trips 只用在有 bounds 的用法（沒有上限就沒有東西會被觸發）")
+        elif kind == "effect":
+            if not has_sig:
+                errors.append(f"{aat} kind: effect 要有 signal")
+            if "none" in a:
+                errors.append(f"{aat} kind: effect 不能有 none")
+        elif kind == "setting":
+            if has_sig:
+                errors.append(f"{aat} kind: setting 不能有 signal")
+            if bool(metrics or "metrics" in a) == none:
+                errors.append(f"{aat} kind: setting 要恰好有 metrics 或 none: true 其中之一")
+        _claim_entry(a, aat, all_refs, citable, errors)
+
+
+def _check_usage_queries(u: dict, at: str, card: dict, all_refs: dict, errors: list[str]) -> None:
+    """usage[].queries (field notes above check_mechanisms)."""
+    if "queries" not in u:
+        return
+    qids = {q.get("id") for q in card.get("bad_queries") or [] if isinstance(q, dict) and q.get("id")}
+    citable = citable_ids(card)
+    seen: set = set()
+    for k, a in enumerate(_entry_list(u, "queries", at, errors)):
+        aat = f"{at}.queries[{k}]"
+        errors += _unknown(a, USAGE_QUERY_KEYS, aat)
+        q = a.get("query")
+        if not isinstance(q, str) or q not in qids:
+            errors.append(f"{aat} query {q!r} 不是這張卡 bad_queries 的 id")
+        elif q in seen:
+            errors.append(f"{aat} query {q!r} 重複")
+        seen.add(q)
+        _text(a, "effect", aat, errors)
+        _claim_entry(a, aat, all_refs, citable, errors)
+
+
+def _check_also(x: dict, at: str, all_refs: dict, errors: list[str], strict: bool = True) -> None:
+    """`also`: strict (every place except map.cases) needs tested_by on tested and missing on inferred."""
     if "also" not in x:
         return
     also = x["also"]
@@ -524,9 +726,66 @@ def _check_also(x: dict, at: str, all_refs: dict, errors: list[str]) -> None:
         return
     for k, a in enumerate(also):
         aat = f"{at}.also[{k}]"
-        errors += _unknown(a, MAP_ALSO_KEYS, aat)
+        errors += _unknown(a, MAP_ALSO_KEYS if strict else {"text", "evidence", "refs"}, aat)
         _text(a, "text", aat, errors)
-        _evidence_refs(a, aat, all_refs, errors)
+        _claim(a, aat, all_refs, set(), errors, need_missing=strict)
+        if strict and a.get("evidence") == "tested" and "tested_by" not in a:
+            errors.append(f"{aat} evidence: tested 要有 tested_by（實驗 ref#假設 id）")
+
+
+def _check_counters(x: dict, at: str, defined: dict | None, errors: list[str]) -> list[str]:
+    names = _str_list(x, "counters", at, errors)
+    if defined is not None:
+        errors += [f"{at} counters 的 {n!r} 在 map.counters 沒有定義行" for n in names if n not in defined]
+    return names
+
+
+def _check_signal_ids(x: dict, at: str, sig_ids: set, errors: list[str]) -> None:
+    errors += [f"{at} signals 的 {s!r} 不在這張卡" for s in _str_list(x, "signals", at, errors) if s not in sig_ids]
+
+
+def _check_part(p: dict, pat: str, ctx: dict, errors: list[str]) -> None:
+    errors += _unknown(p, MAP_PART_KEYS, pat)
+    _text(p, "name", pat, errors)
+    _opt_text(p, ("title", "text", "when"), pat, errors)
+    if "anchor" in p:
+        if not ctx["arch"]:
+            errors.append(f"{pat} 有 anchor，但卡片沒有 architecture 頁")
+        elif not isinstance(p["anchor"], str) or p["anchor"] not in ctx["anchors"]:
+            errors.append(f"{pat} anchor {p['anchor']!r} 不在 docs/{ctx['arch']}（要有 {{#{p['anchor']}}}）")
+    if "scope" in p and p["scope"] not in MAP_SCOPES:
+        errors.append(f"{pat} scope 只能是 {'、'.join(MAP_SCOPES)}")
+    _str_list(p, "params", pat, errors)
+    ctx["used_counters"].update(_check_counters(p, pat, ctx["counters"] if not ctx.get("other") else None, errors))
+    _check_signal_ids(p, pat, ctx["sig_ids"], errors)
+    if any(k in p for k in ("evidence", "refs", "cites")) or "text" in p:
+        if "text" in p and not any(k in p for k in ("evidence", "cites")):
+            errors.append(f"{pat} 有 text 就要有 evidence（＋refs）或 cites")
+        else:
+            _claim(p, pat, ctx["refs"], ctx["citable"], errors)
+    _check_also(p, pat, ctx["refs"], errors)
+    errors += [f"{pat} {e}" for e in check_versions_field(p, ctx["refs"])]
+
+
+def _check_flow(f: dict, fat: str, ends: set, ctx: dict, errors: list[str]) -> tuple:
+    errors += _unknown(f, MAP_FLOW_KEYS, fat)
+    if f.get("from") not in ends:
+        errors.append(f"{fat} from {f.get('from')!r} 不是 map.parts 的 id")
+    if f.get("to") == MAP_EXTERNAL:
+        _text(f, "to_name", fat, errors)
+    else:
+        if f.get("to") not in ends:
+            errors.append(f"{fat} to {f.get('to')!r} 不是 map.parts 的 id，也不是 {MAP_EXTERNAL}")
+        if "to_name" in f:
+            errors.append(f"{fat} to_name 只用在 to: {MAP_EXTERNAL}")
+    if f.get("from") == f.get("to"):
+        errors.append(f"{fat} from 和 to 相同")
+    if "kind" in f and f["kind"] not in MAP_FLOW_KINDS:
+        errors.append(f"{fat} kind 只能是 {'、'.join(MAP_FLOW_KINDS)}")
+    _text(f, "text", fat, errors)
+    _claim(f, fat, ctx["refs"], ctx["citable"], errors, need_missing=False)
+    errors += [f"{fat} {e}" for e in check_versions_field(f, ctx["refs"])]
+    return f.get("from"), f.get("to"), f.get("to_name"), f.get("kind")
 
 
 def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[str]:
@@ -543,70 +802,100 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
         return [f"{where}: map 要是對應表（rows、parts、flows、cases）"]
     at = f"{where}: map"
     errors += _unknown(m, MAP_KEYS, at)
+    if "basis" in m and not (isinstance(m["basis"], str) and parse_version(m["basis"])):
+        errors.append(f"{at}.basis 要是版本字串（例如 \"MariaDB 11.4.13\"）")
     for k in ("rows", "parts"):
         if not isinstance(m.get(k), list) or not m[k]:
             errors.append(f"{at}.{k} 要是非空清單")
-    for k in ("flows", "cases"):
+    for k in ("flows", "cases", "views"):
         if k in m and not isinstance(m[k], list):
             errors.append(f"{at}.{k} 要是清單")
-    plist = [p for p in m.get("parts") or [] if isinstance(p, dict)] if isinstance(m.get("parts"), list) else []
-    rows = [r for r in m.get("rows") or [] if isinstance(r, dict)] if isinstance(m.get("rows"), list) else []
-    flows = [f for f in m.get("flows") or [] if isinstance(f, dict)] if isinstance(m.get("flows"), list) else []
-    cases = [c for c in m.get("cases") or [] if isinstance(c, dict)] if isinstance(m.get("cases"), list) else []
+
+    def dicts(v):
+        return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    plist, rows, flows, cases = dicts(m.get("parts")), dicts(m.get("rows")), dicts(m.get("flows")), dicts(m.get("cases"))
+    views = dicts(m.get("views"))
+    ov = m.get("other_versions")
+    if ov is not None and (not isinstance(ov, dict) or set(ov) - {"parts", "flows"}):
+        errors.append(f"{at}.other_versions 要是 {{parts, flows}}")
+        ov = {}
+    ov = ov or {}
+    ov_parts, ov_flows = dicts(ov.get("parts")), dicts(ov.get("flows"))
+    counters = m.get("counters")
+    if counters is not None and not isinstance(counters, dict):
+        errors.append(f"{at}.counters 要是對應表（status 名稱 → {{ref, member}}）")
+        counters = {}
     part_ids = _ids(plist, f"{at}.parts", errors)
-    if MAP_EXTERNAL in part_ids:
+    ov_ids = _ids(ov_parts, f"{at}.other_versions.parts", errors) if ov_parts else set()
+    if MAP_EXTERNAL in part_ids | ov_ids:
         errors.append(f"{at}.parts 的 id 不能是 {MAP_EXTERNAL}（保留給行程外的終點）")
+    errors += [f"{at}.other_versions.parts 的 {p!r} 和 map.parts 重複" for p in sorted(ov_ids & part_ids)]
     _ids(rows, f"{at}.rows", errors)
     _ids(cases, f"{at}.cases", errors)
+    view_ids = _ids(views, f"{at}.views", errors) if "views" in m else set()
+    for i, v in enumerate(views):
+        errors += _unknown(v, MAP_VIEW_KEYS, f"{at}.views[{v.get('id', i)}]")
+        _text(v, "title", f"{at}.views[{v.get('id', i)}]", errors)
     arch = (card.get("architecture") or "").partition("#")[0]
-    anchors = _page_anchors(os.path.join(root, "docs", arch)) if arch else set()
+    sig_ids = {s.get("id") for s in card.get("signals") or [] if isinstance(s, dict)}
+    ctx = {"arch": arch, "anchors": _page_anchors(os.path.join(root, "docs", arch)) if arch else set(),
+           "refs": all_refs, "citable": citable_ids(card), "sig_ids": sig_ids,
+           "counters": counters if counters is not None else {}, "used_counters": set()}
     for i, p in enumerate(plist):
-        pat = f"{at}.parts[{p.get('id', i)}]"
-        errors += _unknown(p, MAP_PART_KEYS, pat)
-        _text(p, "name", pat, errors)
-        if "anchor" in p:
-            if not arch:
-                errors.append(f"{pat} 有 anchor，但卡片沒有 architecture 頁")
-            elif not isinstance(p["anchor"], str) or p["anchor"] not in anchors:
-                errors.append(f"{pat} anchor {p['anchor']!r} 不在 docs/{arch}（要有 {{#{p['anchor']}}}）")
+        _check_part(p, f"{at}.parts[{p.get('id', i)}]", ctx, errors)
+    for i, p in enumerate(ov_parts):
+        pat = f"{at}.other_versions.parts[{p.get('id', i)}]"
+        _check_part(p, pat, dict(ctx, other=True), errors)
+        if "versions" not in p:
+            errors.append(f"{pat} 要有 versions（哪些版本才有）")
     seen_in_row: dict[str, int] = {}
     for i, r in enumerate(rows):
         rat = f"{at}.rows[{r.get('id', i)}]"
         errors += _unknown(r, MAP_ROW_KEYS, rat)
         _text(r, "title", rat, errors)
         rp = r.get("parts")
-        if not isinstance(rp, list) or not rp:
-            errors.append(f"{rat} parts 要是非空的 part id 清單")
+        if not isinstance(rp, list) or not [x for x in rp if x is not None]:
+            errors.append(f"{rat} parts 要是非空的 part id 清單（空位寫 ~）")
             continue
         for pid in rp:
-            if pid not in part_ids:
+            if pid is None:   # a blank cell
+                continue
+            if pid in ov_ids:
+                errors.append(f"{rat} parts 的 {pid!r} 是 other_versions 的元件，不放進 rows")
+            elif pid not in part_ids:
                 errors.append(f"{rat} parts 的 {pid!r} 不是 map.parts 的 id")
             seen_in_row[pid] = seen_in_row.get(pid, 0) + 1
     for pid in sorted(part_ids):
         if seen_in_row.get(pid, 0) != 1:
             errors.append(f"{at}: part {pid!r} 要剛好出現在一列（目前 {seen_in_row.get(pid, 0)} 次）")
     pairs = set()
+    per_view: dict[str, int] = {}
     for i, f in enumerate(flows):
         fat = f"{at}.flows[{i}]"
-        errors += _unknown(f, MAP_FLOW_KEYS, fat)
-        if f.get("from") not in part_ids:
-            errors.append(f"{fat} from {f.get('from')!r} 不是 map.parts 的 id")
-        if f.get("to") == MAP_EXTERNAL:
-            _text(f, "to_name", fat, errors)
-        else:
-            if f.get("to") not in part_ids:
-                errors.append(f"{fat} to {f.get('to')!r} 不是 map.parts 的 id，也不是 {MAP_EXTERNAL}")
-            if "to_name" in f:
-                errors.append(f"{fat} to_name 只用在 to: {MAP_EXTERNAL}")
-        if f.get("from") == f.get("to"):
-            errors.append(f"{fat} from 和 to 相同")
-        key = (f.get("from"), f.get("to"), f.get("to_name"))
+        key = _check_flow(f, fat, part_ids, ctx, errors)
         if key in pairs:
             errors.append(f"{fat} 同一條線重複（{f.get('from')} → {f.get('to_name') or f.get('to')}）")
         pairs.add(key)
-        _text(f, "text", fat, errors)
-        _evidence_refs(f, fat, all_refs, errors)
-    sig_ids = {s.get("id") for s in card.get("signals") or [] if isinstance(s, dict)}
+        if "view" in f:
+            if not view_ids:
+                errors.append(f"{fat} 有 view，但 map 沒有 views")
+            elif f["view"] not in view_ids:
+                errors.append(f"{fat} view {f['view']!r} 不是 map.views 的 id")
+            else:
+                per_view[f["view"]] = per_view.get(f["view"], 0) + 1
+        elif view_ids:
+            errors.append(f"{fat} map 有 views，每條線都要有 view")
+    errors += [f"{at}.views[{v}] 沒有任何一條線" for v in sorted(view_ids) if not per_view.get(v)]
+    for i, f in enumerate(ov_flows):
+        fat = f"{at}.other_versions.flows[{i}]"
+        key = _check_flow(f, fat, part_ids | ov_ids, ctx, errors)
+        if key in pairs:
+            errors.append(f"{fat} 同一條線重複（{f.get('from')} → {f.get('to')}）")
+        pairs.add(key)
+        if "versions" not in f:
+            errors.append(f"{fat} 要有 versions（哪些版本才有）")
+        if "view" in f:
+            errors.append(f"{fat} other_versions 的線不用 view")
     for i, c in enumerate(cases):
         cat = f"{at}.cases[{c.get('id', i)}]"
         errors += _unknown(c, MAP_CASE_KEYS, cat)
@@ -628,7 +917,7 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
                 errors.append(f"{sat} part {st.get('part')!r} 不是 map.parts 的 id")
             _text(st, "text", sat, errors)
             _evidence_refs(st, sat, all_refs, errors)
-            _check_also(st, sat, all_refs, errors)
+            _check_also(st, sat, all_refs, errors, strict=False)
         if "outcome" in c:
             oc = c["outcome"]
             if not isinstance(oc, dict):
@@ -639,18 +928,228 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
                 if "title" in oc:
                     _text(oc, "title", f"{cat}.outcome", errors)
                 _evidence_refs(oc, f"{cat}.outcome", all_refs, errors)
-                _check_also(oc, f"{cat}.outcome", all_refs, errors)
+                _check_also(oc, f"{cat}.outcome", all_refs, errors, strict=False)
         sigs = c.get("signals")
         if sigs is not None:
             if not isinstance(sigs, list) or not all(isinstance(s, str) for s in sigs):
                 errors.append(f"{cat} signals 要是訊號 id 清單")
             else:
                 errors += [f"{cat} signals 的 {s!r} 不在這張卡" for s in sigs if s not in sig_ids]
+    # map.counters: every entry defined by an existing ref and used by a part or a bad_queries step
+    for q in card.get("bad_queries") or []:
+        for st in (q.get("steps") if isinstance(q, dict) else None) or []:
+            if isinstance(st, dict) and isinstance(st.get("counters"), list):
+                ctx["used_counters"].update(x for x in st["counters"] if isinstance(x, str))
+    for name, d in (counters or {}).items():
+        cat = f"{at}.counters[{name}]"
+        if not isinstance(d, dict):
+            errors.append(f"{cat} 要是 {{ref, member}}")
+            continue
+        errors += _unknown(d, MAP_COUNTER_KEYS, cat)
+        if d.get("ref") not in all_refs:
+            errors.append(f"{cat} ref {d.get('ref')!r} 不存在")
+        _text(d, "member", cat, errors)
+        _opt_text(d, ("note",), cat, errors)
+        if name not in ctx["used_counters"]:
+            errors.append(f"{cat} 沒有任何元件或 bad_queries 的步驟用到")
+    # map.page / map.queries_page: existing pages that carry the markers
+    marker_pages = {}
+    for k in ("page", "queries_page"):
+        if k not in m:
+            continue
+        pg = m[k]
+        if not isinstance(pg, str) or not pg.endswith(".md") or not os.path.exists(os.path.join(root, "docs", pg)):
+            errors.append(f"{at}.{k} {pg!r} 不是 docs/ 底下存在的頁面")
+        else:
+            marker_pages[k] = pg
+
+    def has_marker(pg: str, kind: str) -> bool:
+        try:
+            with open(os.path.join(root, "docs", pg), encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError:
+            return False
+        return re.search(rf"^<!-- {kind}: {re.escape(str(card.get('id')))} -->$", text, re.M) is not None
+    if "page" in marker_pages:
+        errors += [f"{at}.page {marker_pages['page']} 要有 <!-- {kind}: {card.get('id')} -->"
+                   for kind in ("component-map", "component-map-parts") if not has_marker(marker_pages["page"], kind)]
+    if any(isinstance(q, dict) and q.get("steps") for q in card.get("bad_queries") or []):
+        qkey = "queries_page" if "queries_page" in m else "page" if "page" in m else None
+        qp = marker_pages.get(qkey) if qkey else arch   # an invalid page is reported above
+        if qp and not has_marker(qp, "component-map-queries"):
+            errors.append(f"{at}: bad_queries 有 steps，{qp} 要有 <!-- component-map-queries: {card.get('id')} -->")
+    # where signals belong: signals[].part or map.parts[].signals, one form per card
+    on_parts = any("signals" in p for p in plist)
+    sig_tagged = [x for f, _, x in tagged if f == "signals"]
+    if on_parts and sig_tagged:
+        errors.append(f"{where}: 訊號的元件只能用一種寫法：signals[].part 或 map.parts[].signals，不能混用")
     for f, i, x in tagged:
         if x["part"] not in part_ids:
             errors.append(f"{where}: {f}[{x.get('id', i)}] part {x['part']!r} 不是 map.parts 的 id")
-    errors += [f"{where}#{s.get('id')}: 卡片有 map，每個訊號都要有 part"
-               for s in card.get("signals") or [] if isinstance(s, dict) and "part" not in s]
+    if not on_parts:
+        errors += [f"{where}#{s.get('id')}: 卡片有 map，每個訊號都要有 part"
+                   for s in card.get("signals") or [] if isinstance(s, dict) and "part" not in s]
+    return errors
+
+
+# Optional fields on bad_queries[] (the existing {case, signals, visible, not_visible, refs} stay required):
+#   id (kebab-case, unique in the card), definition (what counts as this kind of query), order_note (how sure the
+#   order of the steps is), continues (ids of other bad_queries this one leads into),
+#   steps: [{part, text, counters?, signals?, evidence | cites, refs?, missing?, also?, versions?}] in order;
+#       part is a map.parts id when the card has `map`, free text otherwise; counters need a map.counters line when
+#       the card has `map`; inferred needs missing.
+#       steps[].metrics (optional): exporter metric names for the step's counters; only on a step that has an `also`
+#       with evidence tested (the names were seen in an experiment).
+#       On a card without `map`, every steps[].counters name needs a line in the top-level `counters` (below).
+#   spreads: [{via, to, text, evidence | cites, refs?, missing?, tested_by?, also?}] who else is affected: via a part
+#       (map.parts id when the card has `map`), to a part id or a short phrase. A spread that is itself tested has
+#       tested_by (gates E1 / E2: refs name the experiment).
+#   variants: [{name, text, evidence | cites, refs?, missing?, tested_by?, also?}] other shapes of the same load
+#       (e.g. the same writes inside a multi-document transaction); same rules as a step, without part.
+#   With steps, signals may be [] (the steps reach no signal of the card); visible then says only counters move.
+#   failure_modes: [{id, why}] (only on a query with an id) the failure modes this kind of query causes, or is one
+#       side of the cause of: id of this card's failure_modes (no duplicates), why one sentence on when and which
+#       side. Only links where the query is the cause: the page lists the usage items of the failure mode under the
+#       query, so a link by shared effect alone would bring items that do not apply.
+# Optional top-level card fields that go with bad_queries:
+#   counters: {<status name>: {ref, member?, note?}}  only on a card without `map` (a card with `map` uses
+#       map.counters): the line that defines each name used by bad_queries[].steps[].counters; ref exists, every
+#       entry used; note says what is not read about how the name relates to that line.
+#   not_covered_queries: [{id, title, text, evidence, refs}]  situations studied but not written up as a kind of
+#       query, and why. id kebab-case, unique; title and text non-empty; evidence and refs as everywhere.
+BQ_KEYS = {"id", "case", "definition", "signals", "visible", "not_visible", "refs", "steps", "variants", "spreads",
+           "continues", "order_note", "failure_modes"}
+BQ_MODE_KEYS = {"id", "why"}
+BQ_STEP_KEYS = {"part", "text", "counters", "metrics", "signals", "evidence", "refs", "cites", "missing", "also",
+                "versions"}
+BQ_SPREAD_KEYS = {"via", "to", "text", "evidence", "refs", "cites", "missing", "tested_by", "also"}
+BQ_VARIANT_KEYS = {"name", "text", "evidence", "refs", "cites", "missing", "tested_by", "also"}
+TOP_COUNTER_KEYS = {"ref", "member", "note"}
+NOT_COVERED_KEYS = {"id", "title", "text", "evidence", "refs"}
+
+
+def check_bad_queries(card: dict, all_refs: dict) -> list[str]:
+    """Shape of bad_queries (see the notes above)."""
+    where = card.get("_path", card.get("id", "?"))
+    errors: list[str] = []
+    bqs = [q for q in card.get("bad_queries") or [] if isinstance(q, dict)]
+    sig_ids = {s.get("id") for s in card.get("signals", []) if isinstance(s, dict)}
+    m = card.get("map") if isinstance(card.get("map"), dict) else None
+    part_ids = {p.get("id") for p in (m or {}).get("parts") or [] if isinstance(p, dict)} if m else None
+    top = card.get("counters")
+    if m is not None:
+        defined = m.get("counters") or {}
+        if top is not None:
+            errors.append(f"{where}: counters（最上層）只用在沒有 map 的卡片；有 map 的寫在 map.counters")
+    elif top is not None and not isinstance(top, dict):
+        errors.append(f"{where}: counters 要是對應表（名稱 → {{ref, member?, note?}}）")
+        defined = {}
+    else:
+        defined = top or {}
+    used: set[str] = set()
+    citable = citable_ids(card)
+    mode_ids = {f.get("id") for f in card.get("failure_modes") or [] if isinstance(f, dict)}
+    with_id = [q for q in bqs if "id" in q]
+    ids = _ids(with_id, f"{where}: bad_queries（有 id 的）", errors) if with_id else set()
+    for i, q in enumerate(bqs):
+        at = f"{where}: bad_queries[{q.get('id', i)}]"
+        errors += _unknown(q, BQ_KEYS, at)
+        for f in ("case", "visible", "not_visible", "refs"):
+            if not q.get(f):
+                errors.append(f"{at} 缺少 {f}")
+        sigs = q.get("signals")
+        if not isinstance(sigs, list) or (not sigs and not q.get("steps")):
+            errors.append(f"{at} 缺少 signals（只有帶 steps 的才可以是 []，這時 visible 寫明只有計數）")
+        for sid in sigs or []:
+            if sid not in sig_ids:
+                errors.append(f"{at} 訊號 {sid!r} 不在這張卡")
+        for r in q.get("refs") or []:
+            if r not in all_refs:
+                errors.append(f"{at} refs {r!r} 不存在")
+        _opt_text(q, ("definition", "order_note"), at, errors)
+        if "failure_modes" in q:
+            if "id" not in q:
+                errors.append(f"{at} failure_modes 只用在有 id 的查詢")
+            fseen: set = set()
+            for n, f in enumerate(_entry_list(q, "failure_modes", at, errors)):
+                fat = f"{at}.failure_modes[{n}]"
+                errors += _unknown(f, BQ_MODE_KEYS, fat)
+                fid = f.get("id")
+                if not isinstance(fid, str) or fid not in mode_ids:
+                    errors.append(f"{fat} id {fid!r} 不是這張卡 failure_modes 的 id")
+                elif fid in fseen:
+                    errors.append(f"{fat} id {fid!r} 重複")
+                fseen.add(fid)
+                _text(f, "why", fat, errors)
+        for c in _str_list(q, "continues", at, errors):
+            if c == q.get("id"):
+                errors.append(f"{at} continues 不能指自己")
+            elif c not in ids:
+                errors.append(f"{at} continues 的 {c!r} 不是這張卡 bad_queries 的 id")
+        for k, keys in (("steps", BQ_STEP_KEYS), ("variants", BQ_VARIANT_KEYS), ("spreads", BQ_SPREAD_KEYS)):
+            if k not in q:
+                continue
+            if not isinstance(q[k], list) or not q[k] or not all(isinstance(x, dict) for x in q[k]):
+                errors.append(f"{at} {k} 要是非空清單")
+                continue
+            for n, x in enumerate(q[k], 1):
+                xat = f"{at}.{k}[{n}]"
+                errors += _unknown(x, keys, xat)
+                _text(x, "text", xat, errors)
+                ends = {"steps": ("part",), "variants": ("name",), "spreads": ("via",)}[k]
+                for e in ends:
+                    if k == "variants":
+                        _text(x, e, xat, errors)
+                        continue
+                    if part_ids is not None:
+                        if x.get(e) not in part_ids:
+                            errors.append(f"{xat} {e} {x.get(e)!r} 不是 map.parts 的 id")
+                    else:
+                        _text(x, e, xat, errors)
+                if k == "spreads":
+                    _text(x, "to", xat, errors)
+                elif k == "steps":
+                    used.update(_check_counters(x, xat, defined, errors))
+                    _check_signal_ids(x, xat, sig_ids, errors)
+                    errors += [f"{xat} {e}" for e in check_versions_field(x, all_refs)]
+                    if _str_list(x, "metrics", xat, errors) and not any(
+                            isinstance(a, dict) and a.get("evidence") == "tested" for a in x.get("also") or []):
+                        errors.append(f"{xat} metrics 只用在有 evidence: tested 的 also 的步驟（名稱要在實驗看到）")
+                if k != "steps" and x.get("evidence") == "tested" and "tested_by" not in x:
+                    errors.append(f"{xat} evidence: tested 要有 tested_by（實驗 ref#假設 id）")
+                _claim(x, xat, all_refs, citable, errors)
+                _check_also(x, xat, all_refs, errors)
+    if m is None and isinstance(top, dict):
+        for name, d in top.items():
+            cat = f"{where}: counters[{name}]"
+            if not isinstance(d, dict):
+                errors.append(f"{cat} 要是 {{ref, member?, note?}}")
+                continue
+            errors += _unknown(d, TOP_COUNTER_KEYS, cat)
+            if d.get("ref") not in all_refs:
+                errors.append(f"{cat} ref {d.get('ref')!r} 不存在")
+            _opt_text(d, ("member", "note"), cat, errors)
+            if name not in used:
+                errors.append(f"{cat} 沒有任何 bad_queries 的步驟用到")
+    return errors
+
+
+def check_not_covered_queries(card: dict, all_refs: dict) -> list[str]:
+    """Shape of not_covered_queries (see the notes above check_bad_queries)."""
+    where = card.get("_path", card.get("id", "?"))
+    if "not_covered_queries" not in card:
+        return []
+    items = card["not_covered_queries"]
+    if not isinstance(items, list) or not items or not all(isinstance(x, dict) for x in items):
+        return [f"{where}: not_covered_queries 要是非空清單，每筆 {{id, title, text, evidence, refs}}"]
+    errors: list[str] = []
+    _ids(items, f"{where}: not_covered_queries", errors)
+    for i, x in enumerate(items):
+        at = f"{where}: not_covered_queries[{x.get('id', i)}]"
+        errors += _unknown(x, NOT_COVERED_KEYS, at)
+        _text(x, "title", at, errors)
+        _text(x, "text", at, errors)
+        _evidence_refs(x, at, all_refs, errors)
     return errors
 
 
@@ -709,10 +1208,11 @@ def check_hypotheses(all_refs: dict) -> list[str]:
     return errors
 
 
-def evidence_items(card: dict):
-    """(where, item) for every dict inside a card that carries `evidence` (signals, usage, failure_modes ...).
-    `map` is left out: its flows and case steps restate sentences of existing pages and carry those sentences'
-    footnotes, so they are not separate tested items (no tested_by, not counted by G7)."""
+def evidence_items(card: dict, restated: bool = True):
+    """(where, item) for every dict inside a card that carries `evidence` (signals, usage, failure_modes, bad_queries
+    steps / spreads / also, map parts / flows / also ...). map.cases is left out. restated=False also leaves out
+    map.flows: on a card whose map restates existing pages (Prometheus) the flows carry those sentences' footnotes,
+    so check_trace.py G7 does not count them as separate tested items; check_tested_by still walks them."""
     def walk(obj, where: str):
         if isinstance(obj, dict):
             if "evidence" in obj:
@@ -723,7 +1223,11 @@ def evidence_items(card: dict):
         elif isinstance(obj, list):
             for i, x in enumerate(obj):
                 yield from walk(x, f"{where}[{x['id']}]" if isinstance(x, dict) and x.get("id") else f"{where}[{i}]")
-    yield from walk({k: v for k, v in card.items() if k not in ("evidence", "map")}, card.get("_path", card.get("id", "?")))
+    where = card.get("_path", card.get("id", "?"))
+    yield from walk({k: v for k, v in card.items() if k not in ("evidence", "map")}, where)
+    if isinstance(card.get("map"), dict):
+        skip = ("cases",) if restated else ("cases", "flows")
+        yield from walk({k: v for k, v in card["map"].items() if k not in skip}, f"{where}.map")
 
 
 def check_tested_by(card: dict, all_refs: dict) -> list[str]:

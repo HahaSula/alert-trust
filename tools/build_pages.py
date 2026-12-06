@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_map as M  # noqa: E402
 import catalog as C  # noqa: E402
+import component_map as CM  # noqa: E402
 
 TIER_TITLE = {1: "第 1 級：基本 monitor of monitor", 2: "第 2 級：接近極限的預警", 3: "第 3 級：根因與容量"}
 USAGE_CHIP = {"tested": "實測", "code": "讀碼", "doc": "文件"}
@@ -177,7 +178,8 @@ def component_page(card: dict, sources: dict, contracts: dict) -> str:
     debug = (["[會安靜壞掉的方式](#silent-failures)"] if card.get("silent_failures") else []) + \
         [f"[{title['misuse']}](#misuse)"]
     usage_link = f"｜怎麼用與診斷 → [資料庫使用](../usage/{DB_PAGES[card['id']][1]})" if card["id"] in DB_PAGES else ""
-    out.append("依任務跳轉：了解它怎麼運作 → [架構](#architecture)｜要設定或升級 → [正確使用](#usage)｜"
+    inner = (f"、[內部元件地圖](../{CM.map_page(card)})" if CM.has_map(card) and card["map"].get("page") else "")
+    out.append(f"依任務跳轉：了解它怎麼運作 → [架構](#architecture){inner}｜要設定或升級 → [正確使用](#usage)｜"
                "該裝哪些告警 → [正確觀測](#observe)｜出事了在查 → " + "、".join(debug) +
                "｜查不到 → [目前無法觀測的痕跡](#blind)" + usage_link + "\n")
 
@@ -242,7 +244,7 @@ def component_page(card: dict, sources: dict, contracts: dict) -> str:
         out.append("| 寫法 | 看得到的訊號 | 看得到什麼 | exporter 看不到 |\n|---|---|---|---|")
         for q in bq:
             sig = "、".join(f"[`{sid}`](#{sid})" for sid in q.get("signals") or [])
-            out.append(f"| {esc(q.get('case', ''))}{marks(q)} | {sig} | {esc(codeify(' '.join(str(q.get('visible', '')).split())))} | "
+            out.append(f"| {query_case(card, q, 'components/' + card['id'] + '.md')}{marks(q)} | {sig} | {esc(codeify(' '.join(str(q.get('visible', '')).split())))} | "
                        f"{esc(codeify(' '.join(str(q.get('not_visible', '')).split())))} |")
         out.append("")
     else:
@@ -479,6 +481,129 @@ SIDE_UNSET_TITLE = "還沒有標是哪一側"
 NOT_TUNED = "還沒有寫怎麼調"
 TUNE_COLS = "| 做法 | 沒做到會怎樣 | 做了之後看哪個訊號 | 證據 |\n|---|---|---|---|"
 TUNE_NOTE = "<small>「做了之後看哪個訊號」由這筆做法避免的失效模式（`prevents`）帶出來：做完之後回頭看那些失效模式的訊號。</small>"
+# cards whose usage has bounds or reduces: the cell labels each kind and the note names all three
+TUNE_NOTE_SCOPED = ("<small>「做了之後看哪個訊號」由這筆做法避免（`prevents`）、限縮（`bounds`）或降低機會（`reduces`）的"
+                    "失效模式帶出來：做完之後回頭看那些失效模式的訊號。</small>")
+CONSEQUENCE_LABELS = (("prevents", "避免："), ("bounds", "限縮："), ("reduces", "降低機會："), ("related", "相關："))
+# usage fields printed in a detail block after the table (usage_details)
+USAGE_DETAIL = (("why", "為什麼有效"), ("limit", "上限"), ("then", "做了之後"), ("cost", "代價"))
+# usage[].after: the detail block's 調完看什麼, one sub-list per kind (titles in catalog.USAGE_AFTER_KINDS)
+AFTER_TITLE = "調完看什麼"
+AFTER_NONE = "沒有訊號"
+AFTER_TRIPS = "上限被觸發時："
+# added to the note above the small tables when some usage of the card has `after`
+TUNE_NOTE_AFTER = ("每個做法的細節另有逐項寫明的「調完看什麼」，分三種：設定有沒有生效、上限有沒有在被觸發、"
+                   "既有的訊號會怎麼變。")
+QUERIES_TITLE = "對各種查詢"
+
+
+def scoped(card: dict) -> bool:
+    """True when some usage of the card bounds or reduces a failure mode (not only prevents it)."""
+    return any(u.get("bounds") or u.get("reduces") for u in card.get("usage") or [])
+
+
+def has_details(u: dict) -> bool:
+    return any(u.get(k) for k, _ in USAGE_DETAIL) or any(bool(u.get(k)) for k in ("also", "versions", "after", "queries"))
+
+
+def usage_cell_id(card: dict, u: dict) -> str:
+    """The id in a usage table: to the detail block on this page when there is one, else to the card's usage."""
+    if has_details(u):
+        return f"[`{u['id']}`](#u-{u['id']})"
+    return f"[`{u['id']}`](../components/{card['id']}.md#usage-{u['id']})"
+
+
+def usage_details(card: dict, items: list[dict], indent: str = "") -> list[str]:
+    """One block per usage with why / limit / then / cost / also / versions: a title line (anchor, id, evidence,
+    link to the card) and a labelled list, `---` between blocks."""
+    out = []
+    for u in [u for u in items if has_details(u)]:
+        if out:
+            out += [indent + "---", ""]
+        out.append(indent + f"<span id=\"u-{u['id']}\"></span>**`{u['id']}`** "
+                   f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)}"
+                   f"（[元件卡](../components/{card['id']}.md#usage-{u['id']})）")
+        out.append("")
+        lines = [f"- **{label}：**{diag_text(u[k])}" for k, label in USAGE_DETAIL if u.get(k)]
+        lines += after_lines(card, u)
+        if u.get("queries"):
+            out += [indent + x for x in lines] + [""]
+            lines = []
+            out += [indent + x for x in query_effects(card, u)] + [""]
+        for a in u.get("also") or []:
+            lines.append(f"- **另外：**{entry_text(a)}")
+        if u.get("versions"):
+            v = u["versions"]
+            lines.append("- **版本：**" + ver_chip(v).strip() + (f" {diag_text(v['note'])}" if v.get("note") else "")
+                         + "".join(f"[^{k}]" for k in v.get("refs") or []))
+        out += [indent + x for x in lines] + [""]
+    return out
+
+
+def entry_text(a: dict) -> str:
+    """One also / after / queries sentence: text, 缺： for inferred, the evidence chip and footnotes."""
+    miss = f" 缺：{diag_text(a['missing'])}" if a.get("evidence") == "inferred" and a.get("missing") else ""
+    return f"{diag_text(a['text'])}{miss} {ev(a['evidence'])}{marks(a)}"
+
+
+def none_text(a: dict) -> str:
+    """「沒有訊號」 with the counters of the entry: 沒有訊號（`Aborted_clients`）."""
+    return AFTER_NONE + (f"（{'、'.join(f'`{c}`' for c in a['counters'])}）" if a.get("counters") else "")
+
+
+def after_target(card: dict, a: dict) -> str:
+    """What an after entry points at: the signal (linked to the card), 沒有訊號, or the metrics."""
+    if a.get("signal"):
+        return sig_links(card["id"], [a["signal"]])
+    if a.get("none"):
+        return none_text(a)
+    return "、".join(f"`{m}`" for m in a.get("metrics") or [])
+
+
+def after_lines(card: dict, u: dict) -> list[str]:
+    """調完看什麼: one sub-list per kind (setting, trips, effect), one line per entry."""
+    entries = [a for a in u.get("after") or [] if isinstance(a, dict)]
+    if not entries:
+        return []
+    out = [f"- **{AFTER_TITLE}：**"]
+    for kind, title in C.USAGE_AFTER_KINDS.items():
+        xs = [a for a in entries if a.get("kind") == kind]
+        if not xs:
+            continue
+        out.append(f"    - *{title}*")
+        out += [f"        - {after_target(card, a)}：{entry_text(a)}" for a in xs]
+    return out
+
+
+def query_effects(card: dict, u: dict) -> list[str]:
+    """對各種查詢: 查詢｜作用｜說明 for usage[].queries."""
+    qs = {q.get("id"): q for q in card.get("bad_queries") or [] if q.get("id")}
+    page = "usage/" + usage_slug(card) + ".md"
+    out = [f"**{QUERIES_TITLE}**", "", "| 查詢 | 作用 | 說明 |", "|---|---|---|"]
+    for x in u.get("queries") or []:
+        q = qs.get(x.get("query"), {"case": x.get("query")})
+        out.append(f"| {query_case(card, q, page)} | {esc(x['effect'])} | {esc(entry_text(x))} |")
+    return out
+
+
+def trips_cell(card: dict, u: dict) -> str:
+    """上限被觸發時：the signals of the trips entries, deduplicated; '' without trips. Several `none` entries print
+    沒有訊號 once (where the first one is), with the counters of all of them, deduplicated."""
+    trips = [a for a in u.get("after") or [] if isinstance(a, dict) and a.get("kind") == "trips"]
+    nones = [a for a in trips if not a.get("signal") and a.get("none")]
+    merged = {"none": True, "counters": list(dict.fromkeys(c for a in nones for c in a.get("counters") or []))}
+    bits = list(dict.fromkeys(none_text(merged) if a in nones else after_target(card, a) for a in trips))
+    return ("<br>" + AFTER_TRIPS + "、".join(bits)) if bits else ""
+
+
+def query_case(card: dict, q: dict, page_uri: str) -> str:
+    """The case of a bad query, linked to its section on the queries page when it has steps and the card a map."""
+    if q.get("steps") and q.get("id") and CM.has_map(card):
+        return f"[{esc(q['case'])}]({CM.rel(page_uri, CM.queries_page(card))}#query-{q['id']})"
+    if q.get("steps") and q.get("id") and card.get("id") in DB_PAGES:
+        # without a map the steps are printed on the usage page
+        return f"[{esc(q['case'])}]({CM.page_link(page_uri, 'usage/' + usage_slug(card) + '.md')}#query-{q['id']})"
+    return esc(q.get("case", ""))
 
 
 def side_title(card: dict, side: str | None) -> str:
@@ -494,14 +619,19 @@ def fm_links(ids) -> str:
 
 
 def prevented_ids(card: dict) -> set[str]:
-    return {x for u in card.get("usage") or [] for x in u.get("prevents") or []}
+    """Failure modes some usage prevents, bounds or reduces (the same judgement as check_trace.py G10)."""
+    return {x for u in card.get("usage") or [] for k in ("prevents", "bounds", "reduces") for x in u.get(k) or []}
 
 
-def consequence_cell(u: dict) -> str:
-    """沒做到會怎樣: if_not, then the failure modes it prevents (linked), then 相關：related; — when none."""
+def consequence_cell(u: dict, labelled: bool = False) -> str:
+    """沒做到會怎樣: if_not, then the failure modes it prevents (linked), then 相關：related; — when none.
+    labelled (a card with bounds / reduces): 避免：prevents, 限縮：bounds, 降低機會：reduces, 相關：related."""
     parts = []
     if u.get("if_not"):
         parts.append(one_line(u["if_not"]))
+    if labelled:
+        parts += [label + fm_links(u[k]) for k, label in CONSEQUENCE_LABELS if u.get(k)]
+        return "<br>".join(parts) or "—"
     if u.get("prevents"):
         parts.append(fm_links(u["prevents"]))
     if u.get("related"):
@@ -510,15 +640,17 @@ def consequence_cell(u: dict) -> str:
 
 
 def after_signals(card: dict, u: dict) -> str:
-    """做了之後看哪個訊號: detected_by.signals of the failure modes it prevents, deduplicated; — when none."""
+    """做了之後看哪個訊號: detected_by.signals of the failure modes it prevents, bounds or reduces, deduplicated;
+    — when none."""
     modes = {f.get("id"): f for f in card.get("failure_modes") or []}
-    sigs = list(dict.fromkeys(s for x in u.get("prevents") or [] for s in ((modes.get(x) or {}).get("detected_by") or {}).get("signals") or []))
+    ids = [x for k in ("prevents", "bounds", "reduces") for x in u.get(k) or []]
+    sigs = list(dict.fromkeys(s for x in ids for s in ((modes.get(x) or {}).get("detected_by") or {}).get("signals") or []))
     return sig_links(card["id"], sigs) or "—"
 
 
 def tune_tables(card: dict, items: list[dict], fms: list[dict]) -> list[str]:
     """怎麼優化、優化後看什麼 for one mechanism: 調資料庫 (db + ops), 調 SQL 與應用 (sql), 還沒有標是哪一側 (usage
-    without side); a 還沒有寫怎麼調 row per table for failure modes no usage prevents; those without side in one line."""
+    without side); a 還沒有寫怎麼調 row per table for failure modes no usage prevents, bounds or reduces; those without side in one line."""
     cid = card["id"]
     done = prevented_ids(card)
     groups = [("db", [u for u in items if u.get("side") in ("db", "ops")], [f for f in fms if f.get("side") in ("db", "ops")]),
@@ -532,18 +664,21 @@ def tune_tables(card: dict, items: list[dict], fms: list[dict]) -> list[str]:
         rows = [f"*{side_title(card, side)}*\n", TUNE_COLS]
         for u in us:
             ops = chip(SIDE_OPS_LABEL, SIDE_CHIP) + " " if u.get("side") == "ops" else ""
-            rows.append(f"| {ops}[`{u['id']}`](../components/{cid}.md#usage-{u['id']})：{one_line(u['text'])} | "
-                        f"{consequence_cell(u)} | {after_signals(card, u)} | "
+            rows.append(f"| {ops}{usage_cell_id(card, u)}：{one_line(u['text'])} | "
+                        f"{consequence_cell(u, scoped(card))} | {after_signals(card, u)}{trips_cell(card, u)} | "
                         f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)} |")
         if todo:
             rows.append(f"| {NOT_TUNED} | {fm_links(todo)} | — | — |")
-        tables += rows + [""]
+        tables += rows + [""] + usage_details(card, us)
     unset = [f["id"] for f in fms if f.get("side") not in C.SIDES and f.get("id") not in done]
     if not tables and not unset:
         return []
     out = ["**怎麼優化、優化後看什麼**\n"]
     if tables:
-        out += [TUNE_NOTE + "\n"] + tables
+        note = TUNE_NOTE_SCOPED if scoped(card) else TUNE_NOTE
+        if any(u.get("after") for u in card.get("usage") or []):
+            note = note.replace("</small>", TUNE_NOTE_AFTER + "</small>")
+        out += [note + "\n"] + tables
     if unset:
         out.append(f"成因在哪一側還沒有標、也還沒有寫怎麼調：{fm_links(unset)}\n")
     return out
@@ -645,16 +780,16 @@ def sig_links(cid: str, ids) -> str:
 
 
 def usage_table(card: dict, items: list[dict], indent: str = "") -> list[str]:
-    """#other / #monitoring-setup: 做法｜證據, plus 沒做到會怎樣 when some item has if_not, prevents or related."""
-    cid = card["id"]
-    cons = any(u.get("if_not") or u.get("prevents") or u.get("related") for u in items)
+    """#other / #monitoring-setup: 做法｜證據, plus 沒做到會怎樣 when some item has if_not, prevents, bounds, reduces
+    or related; the detail blocks (usage_details) after the table."""
+    cons = any(u.get(k) for u in items for k in ("if_not", "prevents", "bounds", "reduces", "related"))
     out = [indent + "| 做法 |" + (" 沒做到會怎樣 |" if cons else "") + " 證據 |", indent + "|---|" + ("---|" if cons else "") + "---|"]
     for u in items:
-        out.append(indent + f"| [`{u['id']}`](../components/{cid}.md#usage-{u['id']})："
+        out.append(indent + f"| {usage_cell_id(card, u)}："
                    f"{esc(codeify(' '.join(str(u['text']).split())))} | "
-                   + (f"{consequence_cell(u)} | " if cons else "")
+                   + (f"{consequence_cell(u, scoped(card))} | " if cons else "")
                    + f"{chip(USAGE_CHIP[u['evidence']], 'ev-' + u['evidence'])}{marks(u)} |")
-    return out + [""]
+    return out + [""] + usage_details(card, items, indent)
 
 
 def fm_detect(card: dict, f: dict, blind: dict) -> str:
@@ -761,9 +896,20 @@ def usage_page(card: dict) -> str:
     if bq:
         out.append("| 情況 | 看得到 | 看不到 | 訊號 |\n|---|---|---|---|")
         for q in bq:
-            out.append(f"| {esc(q.get('case', ''))}{marks(q)} | {esc(codeify(' '.join(str(q.get('visible', '')).split())))} | "
+            out.append(f"| {query_case(card, q, 'usage/' + usage_slug(card) + '.md')}{marks(q)} | {esc(codeify(' '.join(str(q.get('visible', '')).split())))} | "
                        f"{esc(codeify(' '.join(str(q.get('not_visible', '')).split())))} | {sig_links(cid, q.get('signals') or [])} |")
         out.append("")
+        if not CM.has_map(card):
+            # without a map the steps and spreads are printed here (on a card with a map: the queries page)
+            for q in CM.query_cases(card):
+                out.append(f"### {q['case']} {{#query-{q['id']}}}\n")
+                if q.get("definition"):
+                    out.append(" ".join(str(q["definition"]).split()) + "\n")
+                out += CM.query_md(card, q, 'usage/' + usage_slug(card) + '.md')
+                if q.get("order_note"):
+                    out.append(f"<small>順序：{' '.join(str(q['order_note']).split())}</small>\n")
+                out += CM.query_limits_md(card, q, 'usage/' + usage_slug(card) + '.md')
+        out += CM.not_covered_md(card, 'usage/' + usage_slug(card) + '.md')
     else:
         out.append("卡片還沒有整理寫得不好的查詢。\n")
 

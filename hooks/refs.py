@@ -1,7 +1,7 @@
 """MkDocs hook: turn [^key] markers into footnotes using catalog/refs.yaml and catalog/refs-code.yaml.
 
 Also: `name` links to the glossary, `<!-- figure: name -->` inline SVG, `<!-- map: plugins -->` and the
-component-map markers (`<!-- component-map: id -->`, `-parts`, `-cases`; tools/component_map.py).
+component-map markers (`<!-- component-map: id -->`, `-parts`, `-cases`, `-queries`; tools/component_map.py).
 
 Pages only write the marker; the full citation (pinned source line or experiment result) is appended here,
 so every page cites sources the same way and links are maintained in one place.
@@ -128,7 +128,7 @@ def map_plugins_table(markdown: str, src_uri: str) -> str:
 
 
 # ---------- component maps from the `map` field of a card ----------
-CM_MARKER = re.compile(r"^<!-- component-map(?:-parts|-cases)?: [a-z0-9_]+ -->$", re.M)
+CM_MARKER = re.compile(r"^<!-- component-map(?:-parts|-cases|-queries)?: [a-z0-9_]+ -->$", re.M)
 
 
 def component_maps(markdown: str, src_uri: str) -> str:

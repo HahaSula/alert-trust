@@ -339,6 +339,14 @@ class G9G10Test(unittest.TestCase):
         self.assertIn("| G8 | G9 | G10 |", text)
         self.assertIn("G10", T.P1_NOTE)
 
+    def test_bounds_and_reduces_count(self):
+        c = card(usage=[{"id": "bounds-only", "bounds": ["by-signal"], "limit": "x"},
+                        {"id": "reduces-only", "reduces": ["by-blind"]},
+                        {"id": "related-only", "related": ["by-plain-blind"]}])
+        t = T.trace_card(c, {}, {})
+        self.assertEqual([g["usage"] for g in t["G9"]], ["related-only"])
+        self.assertEqual([g["failure_mode"] for g in t["G10"]], ["by-plain-blind", "accepted"])
+
     def test_ratchet(self):
         for g in ("G9", "G10"):
             self.assertIn(g, T.RATCHET)
