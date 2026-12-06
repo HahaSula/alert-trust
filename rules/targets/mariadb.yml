@@ -511,6 +511,13 @@ groups:
         annotations:
           summary: "連線建立失敗（密碼錯、超過 MAX_USER_CONNECTIONS、握手逾時）每秒超過 1 次"
           runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#aborted-connects
+      - alert: MariaDBAbortedClients
+        expr: increase(mysql_global_status_aborted_clients{job="mariadb"}[5m]) > 0
+        for: 2m
+        labels: { severity: info, component: mariadb, tier: "3" }
+        annotations:
+          summary: "有連線沒有正常關閉就結束（逾時被關、用戶端沒關就斷、被 KILL CONNECTION、語句超過 max_allowed_packet 都算；計數分不出是哪一種）"
+          runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#aborted-clients
       - alert: MariaDBSlowQueries
         expr: increase(mysql_global_status_slow_queries{job="mariadb"}[5m]) > 0
         for: 2m

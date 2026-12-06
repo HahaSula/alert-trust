@@ -173,14 +173,19 @@ class Pages(unittest.TestCase):
         c = self.page_card(after=[SETTING, TRIPS, TRIPS_NONE, dict(TRIPS_NONE, counters=["Hidden_cnt"]), EFFECT])
         u = c["usage"][0]
         cell = B.trips_cell(c, u)
-        self.assertEqual(cell, "<br>上限被觸發時：[`s-b`](../components/mysql.md#s-b)、沒有訊號（`Hidden_cnt`）")
+        # a signal and none entries: only the signal (none entries print in the detail block)
+        self.assertEqual(cell, "<br>上限被觸發時：[`s-b`](../components/mysql.md#s-b)")
         self.assertEqual(B.trips_cell(c, dict(u, after=[SETTING, EFFECT])), "")
         bare = {k: v for k, v in TRIPS_NONE.items() if k != "counters"}
+        # only none entries: 沒有訊號 once, with the counters of all of them
         self.assertEqual(B.trips_cell(c, dict(u, after=[TRIPS_NONE, bare])), "<br>上限被觸發時：沒有訊號（`Hidden_cnt`）")
         self.assertEqual(B.trips_cell(c, dict(u, after=[bare, TRIPS, dict(TRIPS_NONE, counters=["Other_cnt", "Hidden_cnt"]),
                                                         TRIPS_NONE])),
-                         "<br>上限被觸發時：沒有訊號（`Other_cnt`、`Hidden_cnt`）、[`s-b`](../components/mysql.md#s-b)")
+                         "<br>上限被觸發時：[`s-b`](../components/mysql.md#s-b)")
         self.assertEqual(B.trips_cell(c, dict(u, after=[bare, dict(bare, text="另一筆")])), "<br>上限被觸發時：沒有訊號")
+        # only signals
+        self.assertEqual(B.trips_cell(c, dict(u, after=[TRIPS, dict(TRIPS, text="另一筆")])),
+                         "<br>上限被觸發時：[`s-b`](../components/mysql.md#s-b)")
         u["mechanism"] = "m-lock"
         table = "\n".join(B.tune_tables(c, [u], c["failure_modes"]))
         self.assertIn("[`s-a`](../components/mysql.md#s-a)<br>上限被觸發時：", table)
@@ -279,9 +284,29 @@ class MariaDBCard(unittest.TestCase):
         self.assertIn("statement-timeouts", parts["sql"]["signals"])
         self.assertNotIn("statement-timeouts", {x for q in self.card["bad_queries"] for x in q.get("signals") or []})
 
+    def test_aborted_clients(self):
+        sig = {s["id"]: s for s in self.card["signals"]}["aborted-clients"]
+        self.assertEqual(sig["rules"], ["rules/targets/mariadb.yml#MariaDBAbortedClients"])
+        self.assertEqual(sig["metrics"], ["mysql_global_status_aborted_clients"])
+        self.assertEqual(sig["section"], "misuse")
+        self.assertEqual(len(sig["tested_by"]), 15)
+        usages = {u["id"]: u for u in self.card["usage"]}
+        for uid in ("idle-transaction-timeout", "wait-timeout-idle-connection"):
+            trips = [a for a in usages[uid]["after"] if a["kind"] == "trips"]
+            self.assertEqual([a for a in trips if a.get("signal") == "aborted-clients"][0]["counters"], ["Aborted_clients"], uid)
+            self.assertFalse(any(a.get("none") and a.get("counters") == ["Aborted_clients"] for a in trips), uid)
+        # the error log entry of wait_timeout stays none; the table cell lists only the signal
+        self.assertEqual(B.trips_cell(self.card, usages["wait-timeout-idle-connection"]),
+                         "<br>上限被觸發時：[`aborted-clients`](../components/mariadb.md#aborted-clients)")
+        parts = {p["id"]: p for p in self.card["map"]["parts"]}
+        self.assertIn("aborted-clients", parts["conn"]["signals"])
+        step = next(st for q in self.card["bad_queries"] if q.get("id") == "large-result-set"
+                    for st in q["steps"] if st.get("counters") == ["Aborted_clients"])
+        self.assertEqual(step["signals"], ["aborted-clients"])
+
     def test_g11(self):
         t = next(t for t in T.trace() if t["card"] == "mariadb")
-        self.assertEqual(sorted(g["usage"] for g in t["G11"]), ["idle-transaction-timeout", "wait-timeout-idle-connection"])
+        self.assertEqual(t["G11"], [])
 
 
 if __name__ == "__main__":

@@ -1142,6 +1142,7 @@ cards:
     - tmp-tables
     - table-open-cache
     - aborted-connects
+    - aborted-clients
     - throughput-drop
     - metadata-locks
     - slow-sql-visibility
@@ -1298,6 +1299,7 @@ cards:
         - connection-headroom
         - thread-cache
         - aborted-connects
+        - aborted-clients
         counters:
         - Connection_errors_max_connections
         - Threads_created

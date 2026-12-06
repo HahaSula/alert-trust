@@ -73,7 +73,7 @@
 | `sql` | SQL 與應用：語句、交易寫法、schema、index、資料模型、連線方式。MongoDB、Valkey 指查詢、指令的用法與 key／文件的設計 |
 | `ops` | 操作與版本：操作程序（什麼時候做 DDL、備份與重啟的順序）、升級到修正的版本 |
 
-使用頁每個機制的「怎麼優化、優化後看什麼」依 `usage[].side` 分成「調資料庫」（`db`、`ops`）與「調 SQL 與應用」（`sql`）兩個小表；沒有任何用法 `prevents` 指到的失效模式，依它的 `side` 在對應的小表列一行「還沒有寫怎麼調」。「做了之後看哪個訊號」由 `prevents` 指到的失效模式的 `detected_by.signals` 帶出來；做法有 `after` 的 `trips` 時，同一格接著列「上限被觸發時：」與那些訊號（`none: true` 的印「沒有訊號」與它的 `counters`）。做法的細節塊在「另外」之前印「調完看什麼」（依 `setting`、`trips`、`effect` 分三小段）與「對各種查詢」（`queries` 的小表）。
+使用頁每個機制的「怎麼優化、優化後看什麼」依 `usage[].side` 分成「調資料庫」（`db`、`ops`）與「調 SQL 與應用」（`sql`）兩個小表；沒有任何用法 `prevents` 指到的失效模式，依它的 `side` 在對應的小表列一行「還沒有寫怎麼調」。「做了之後看哪個訊號」由 `prevents` 指到的失效模式的 `detected_by.signals` 帶出來；做法有 `after` 的 `trips` 時，同一格接著列「上限被觸發時：」與那些訊號（全部都是 `none: true` 時印「沒有訊號」與它們的 `counters`；只要有一筆帶 `signal`，這一格只列訊號，`none: true` 的那幾筆只印在細節塊）。做法的細節塊在「另外」之前印「調完看什麼」（依 `setting`、`trips`、`effect` 分三小段）與「對各種查詢」（`queries` 的小表）。
 
 寫 `after` 的目的是把上限的另一面寫出來：上限會把看得到的症狀變成安靜的症狀（例如設了 `max_statement_time` 之後，鎖等待不再堆積、錯誤 1205 不再出現，只剩 `Max_statement_time_exceeded` 在動）。上限被觸發時有沒有訊號看得到，`trips` 要明寫：有就寫 `signal`，沒有就寫 `none: true` 並在 `counters` 列出會動的計數。
 

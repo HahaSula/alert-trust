@@ -437,13 +437,13 @@ usage:
         refs: [exp-mariadb-settings]
         tested_by: [exp-mariadb-settings#s1-numeric-variables-exported]
       - kind: trips
-        none: true
+        signal: aborted-clients
         counters: [Aborted_clients]
         metrics: [mysql_global_status_aborted_clients]
-        text: 閒置交易被關掉時，用戶端下一句回 ERROR 2006，`Aborted_clients` 由 0 變 1。`aborted-connects` 的 metric 清單列了 `mysql_global_status_aborted_clients`，但那個訊號問的是連線建立失敗，規則用的是 `aborted_connects` 的速率，沒有用它，所以沒有訊號在看。語句錯誤計數不動（`idle_transaction_timeout`=2 的實驗：`mysql_perf_schema_events_statements_sum_errors` 淨 +0，`Aborted_clients` +1）。
+        text: 閒置交易被關掉時，用戶端下一句回 ERROR 2006，`Aborted_clients` 由 0 變 1。語句錯誤計數不動（`idle_transaction_timeout`=2 的實驗：`mysql_perf_schema_events_statements_sum_errors` 淨 +0，`Aborted_clients` +1）。`Aborted_clients` 在用戶端沒關就斷、`KILL CONNECTION`、語句大到被 `max_allowed_packet` 擋下時也會加，只看它分不出是不是逾時。
         evidence: tested
-        refs: [exp-mariadb-badsql, exp-mariadb-timeouts, exp-mariadb-settings, exp-mariadb-trips]
-        tested_by: [exp-mariadb-badsql#b8-idle-transaction-timeout, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported, exp-mariadb-trips#p6-idle-transaction-timeout-not-counted]
+        refs: [exp-mariadb-badsql, exp-mariadb-timeouts, exp-mariadb-settings, exp-mariadb-trips, exp-mariadb-aborted]
+        tested_by: [exp-mariadb-badsql#b8-idle-transaction-timeout, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported, exp-mariadb-trips#p6-idle-transaction-timeout-not-counted, exp-mariadb-aborted#a3-killed-idle-client, exp-mariadb-aborted#a5-kill-connection-counts-without-log, exp-mariadb-aborted#a7-packet-too-large-20kb]
       - kind: effect
         signal: undo-history
         text: 預期（推論，沒有實驗）：交易被 rollback 之後，原本被它擋住的 purge 可以前進，`Innodb_history_list_length` 不再因這種交易增長；read view 擋 purge 的前提取自既有機制，這裡原始碼只顯示交易被 rollback。
@@ -585,13 +585,13 @@ usage:
         refs: [exp-mariadb-settings]
         tested_by: [exp-mariadb-settings#s1-numeric-variables-exported, exp-mariadb-settings#s2-metric-follows-set-global, exp-mariadb-settings#s3-metric-is-global-only]
       - kind: trips
-        none: true
+        signal: aborted-clients
         counters: [Aborted_clients]
         metrics: [mysql_global_status_aborted_clients]
-        text: 連線因 `wait_timeout` 到期被關時，`Aborted_clients` 加 1、`Aborted_connects` 不動，用戶端之後每一句是 ERROR 2006。`aborted-connects` 的 metric 清單列了 `mysql_global_status_aborted_clients`，但那個訊號問的是連線建立失敗，規則用的是 `aborted_connects` 的速率，沒有用它，所以沒有訊號在看。
+        text: 連線因 `wait_timeout` 到期被關時，`Aborted_clients` 加 1、`Aborted_connects` 不動，用戶端之後每一句是 ERROR 2006。`Aborted_clients` 在用戶端沒關就斷、`KILL CONNECTION`、語句大到被 `max_allowed_packet` 擋下時也會加，只看它分不出是不是逾時。
         evidence: tested
-        refs: [exp-mariadb-timeouts, exp-mariadb-settings]
-        tested_by: [exp-mariadb-timeouts#t1-wait-timeout-closes-connection, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported]
+        refs: [exp-mariadb-timeouts, exp-mariadb-settings, exp-mariadb-aborted]
+        tested_by: [exp-mariadb-timeouts#t1-wait-timeout-closes-connection, exp-mariadb-timeouts#t4-exporter-default-names, exp-mariadb-settings#s4-status-counters-exported, exp-mariadb-aborted#a3-killed-idle-client, exp-mariadb-aborted#a5-kill-connection-counts-without-log, exp-mariadb-aborted#a7-packet-too-large-20kb]
       - kind: trips
         none: true
         text: '到期時 error log（`log_warnings` 是預設的 2）新增 1 行 `[Warning] Aborted connection <id> to db: … (Got timeout reading communication packets)`；`SET GLOBAL log_warnings=1` 後新增 0 行，但 `Aborted_clients` 照樣加 1。這是 log，不是計數；這張卡的訊號沒有讀 error log 的這一行。'
@@ -1454,14 +1454,54 @@ signals:
     question: 連線建立失敗變多了嗎
     signal: >-
       rate(aborted_connects) > 1；包含密碼錯、超過 MAX_USER_CONNECTIONS、握手逾時。
-      被 max_connections 拒絕的連線在 MariaDB 也加 Aborted_connects（連線風暴實驗：connection_errors +1,840、aborted_connects +2,169），原因細分看 connection_errors_total{error}
+      被 max_connections 拒絕的連線在 MariaDB 也加 Aborted_connects（連線風暴實驗：connection_errors +1,840、aborted_connects +2,169），原因細分看 connection_errors_total{error}。實驗（MariaDB 11.4.13）：對 3306 只做 TCP 連線、不握手就關也算（3 次 +3，Aborted_clients 不動）
     metrics: [mysql_global_status_aborted_connects, mysql_global_status_aborted_clients, mysql_global_status_connection_errors_total]
     evaluate_on: self
     evidence: tested
     source: art-mysql-ha
-    refs: [exp-mysql-ha, exp-mysql-perf, mariadb-conn-errors, my-asp-mdb-aborted-connects]
+    refs: [exp-mysql-ha, exp-mysql-perf, mariadb-conn-errors, my-asp-mdb-aborted-connects, exp-mariadb-aborted]
     upstream: { status: no }
     rules: [rules/targets/mariadb.yml#MariaDBAbortedConnects]
+
+  - id: aborted-clients
+    aspect: workload
+    section: misuse
+    tier: 3
+    question: 有連線沒有正常關閉就結束嗎
+    signal: >-
+      increase(aborted_clients[5m]) > 0。連線結束時 thd->killed 為真、或 net->error 不為 0 且 vio 還在，Aborted_clients 就加 1（原始碼的 end_connection）。
+      實驗裡會加的：wait_timeout 到期（+1）、idle_transaction_timeout 到期（+1）、用戶端閒置中被 SIGKILL（2 次 +2）、KILL CONNECTION（+1）、
+      語句大到被 max_allowed_packet 擋下（上限 1024 時 20 KB 的語句，ERROR 1153，+1；4 KB 的語句沒有被擋，不動）；
+      用戶端在語句執行中被 SIGKILL 也加 1，但伺服器要等那一句做完才發現（SELECT SLEEP(8)：第 2 秒那一句還在 processlist、計數沒動，第 10 秒才 +1）。
+      實驗裡不會加的：用戶端正常關閉（5 次 +0）、exporter 讀 /metrics（10 次 +0）、KILL QUERY（+0，連線還能用）、
+      max_statement_time 切掉語句、只做 TCP 連線不握手就關（3 次，加的是 Aborted_connects）。
+      這個計數分不出是哪一種原因。log_warnings 是 2 時 error log 的 Aborted connection 行分得出一部分：
+      逾時是 Got timeout reading communication packets，用戶端閒置中死掉是 Got an error reading communication packets，
+      語句執行中死掉是 Got an error writing communication packets；KILL CONNECTION 沒有留下任何一行。
+      mysqld_exporter v0.21.0 的預設 collector 輸出這個計數，值與 SHOW GLOBAL STATUS 相同
+    metrics: [mysql_global_status_aborted_clients]
+    evaluate_on: self
+    evidence: tested
+    source: mariadb-server-src
+    refs: [exp-mariadb-aborted, exp-mariadb-timeouts, exp-mariadb-trips, mdb114-bq-if-unlikely, mdb114-bq-statistic-increment, mdb114-st-aborted-clients]
+    tested_by:
+      - "exp-mariadb-timeouts#t1-wait-timeout-closes-connection"
+      - "exp-mariadb-trips#p6-idle-transaction-timeout-not-counted"
+      - "exp-mariadb-aborted#a3-killed-idle-client"
+      - "exp-mariadb-aborted#a5-kill-connection-counts-without-log"
+      - "exp-mariadb-aborted#a7-packet-too-large-20kb"
+      - "exp-mariadb-aborted#a7-packet-4kb-under-net-buffer"
+      - "exp-mariadb-aborted#a4-killed-during-statement-detected-after"
+      - "exp-mariadb-aborted#a2-normal-close-no-count"
+      - "exp-mariadb-aborted#a1-no-noise-from-idle-or-scrapes"
+      - "exp-mariadb-aborted#a6-kill-query-no-count"
+      - "exp-mariadb-timeouts#t3-max-statement-time-interrupts-query"
+      - "exp-mariadb-aborted#a8-no-handshake-counts-aborted-connects"
+      - "exp-mariadb-aborted#a9-wait-timeout-log-text"
+      - "exp-mariadb-aborted#a0-defaults-and-metric-names"
+      - "exp-mariadb-aborted#a0-metric-tracks-status"
+    upstream: { status: no }
+    rules: [rules/targets/mariadb.yml#MariaDBAbortedClients]
 
   # ---------- 效能情境（lab/targets/mysql/perf）----------
   - id: throughput-drop
@@ -3020,7 +3060,7 @@ bad_queries:
       - part: conn
         text: 連線結束時 `end_connection` 檢查 `thd->killed` 或「`net->error` 不為 0 且 vio 還在」，成立就加 `aborted_threads`，對外是 status `Aborted_clients`。
         counters: [Aborted_clients]
-        signals: [aborted-connects]
+        signals: [aborted-clients]
         evidence: code
         refs: [mdb114-bq-if-unlikely, mdb114-bq-statistic-increment, mdb114-st-aborted-clients]
       - part: mdl
@@ -3530,7 +3570,7 @@ map:
       scope: per-connection
       params: [max_connections, wait_timeout]
       counters: [Connection_errors_max_connections, Threads_created, Aborted_clients, Threads_connected]
-      signals: [connections, connection-headroom, thread-cache, aborted-connects]
+      signals: [connections, connection-headroom, thread-cache, aborted-connects, aborted-clients]
       cites: [connections]
       also:
         - text: 連線閒置超過 `wait_timeout` 時，連線 thread 的讀取逾時使 `do_command` 關掉連線：`Aborted_clients` 加 1、`Threads_connected` 減 1。

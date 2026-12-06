@@ -266,10 +266,12 @@ MariaDB 的 semi-sync 是內建的，名稱只有 `Rpl_semi_sync_master_*`（五
 | 語句錯誤 | 同一張表加總 | `mysql_perf_schema_events_statements_sum_errors`（perf_schema.eventsstatementssum） | 關 | SELECT；要開 performance_schema | 實測[^my-perf-ex-stmtsum-query] |
 | Deadlock | `Innodb_deadlocks` | `mysql_global_status_innodb_deadlocks` | 開 | — | 實測[^exp-mysql-ha][^mariadb-innodb-deadlocks] |
 | 連線建立失敗 | `Aborted_connects` | `mysql_global_status_aborted_connects` | 開 | — | 實測[^exp-mysql-ha] |
+| 連線沒有正常關閉就結束 | `Aborted_clients` | `mysql_global_status_aborted_clients` | 開 | — | 實測[^exp-mariadb-aborted][^mdb114-st-aborted-clients] |
 | 此刻在做事的 session | `PROCESSLIST` 的 command、state | `mysql_info_schema_processlist_threads{command,state}`（info_schema.processlist） | 關 | PROCESS | 實測[^my-asp-exp-ash][^my-processlist-query] |
 
 - **Slow_queries 不管 slow log 有沒有開都會計數**，門檻是 `long_query_time`（預設 10 秒）。要知道是哪個查詢，開 `perf_schema.eventsstatements`（要先開 performance_schema）或讀 slow log，見[找慢 SQL](#perf-slow-sql)。
 - **Max_statement_time_exceeded 有設 `max_statement_time` 才會動**：預設是 0（不限制），值是 0 時不設計時器，而計數是在計時器的 callback 裡加的。語句被中斷時用戶端收到 ERROR 1969；等 row lock 時到期也加 1，這時用戶端收到的是 1969 而不是 1205。這是全域的累計值，看不出是哪一句、是在執行還是在等鎖。<span class="at-chip at-ev-tested">實測</span>[^exp-mariadb-timeouts][^mdb114-to-mst-set-timer-skip][^mdb114-to-mst-callback-incr]
+- **Aborted_clients 分不出是哪一種原因**：實驗裡會加的有 `wait_timeout` 到期、`idle_transaction_timeout` 到期、用戶端閒置中被 SIGKILL、`KILL CONNECTION`、語句大到被 `max_allowed_packet` 擋下（ERROR 1153）；用戶端在語句執行中被 SIGKILL 也加 1，但伺服器要等那一句做完才發現。不會加的有用戶端正常關閉、exporter 讀 /metrics、`KILL QUERY`、`max_statement_time` 切掉語句、只做 TCP 連線不握手就關（加的是 `Aborted_connects`）。`log_warnings` 是 2 時 error log 的 Aborted connection 行分得出一部分：逾時是 Got timeout reading communication packets，用戶端閒置中死掉是 Got an error reading communication packets，語句執行中死掉是 Got an error writing communication packets；`KILL CONNECTION` 沒有留下任何一行。<span class="at-chip at-ev-tested">實測</span>[^exp-mariadb-aborted]
 - **吞吐量掉下來本身不說原因**，先動的通常是 `threads_running`，見[效能與故障情境](#performance)。
 - **processlist collector 是一個以 scrape 間隔取樣的簡化 ASH**：只有 command 與 state 兩個維度，等 row lock 的 session 是 `updating`、看不出在等鎖。MariaDB 缺 digest 的 quantile 與 CPU 時間，執行中的語句也沒有 digest；每秒取樣的取樣器原型與它怎麼接到這些訊號，見 [MariaDB 的 ASH 缺口](mariadb-ash.md)。<span class="at-chip at-ev-tested">實測</span>[^my-asp-exp-ash]
 
@@ -282,6 +284,7 @@ MariaDB 的 semi-sync 是內建的，名稱只有 `Rpl_semi_sync_master_*`（五
 | `MariaDBStatementErrors` | 同上 | 同上（`SUM_ERRORS` 加總） | `SUM(SUM_ERRORS)`[^my-perf-ex-stmtsum-query][^my-perf-ex-stmtsum-errors] | `mysql_perf_schema_events_statements_sum_errors` |
 | `MariaDBDeadlocks` | [^my-trace-mdb-deadlock-inc][^mariadb-innodb-deadlocks] | `Innodb_deadlocks` | `SHOW GLOBAL STATUS` | `mysql_global_status_innodb_deadlocks` |
 | `MariaDBAbortedConnects` | [^my-asp-mdb-aborted-connects] | `Aborted_connects` | `SHOW GLOBAL STATUS`[^my-trace-ex-gs-query] | `mysql_global_status_aborted_connects` |
+| `MariaDBAbortedClients` | [^mdb114-st-aborted-clients] | `Aborted_clients` | `SHOW GLOBAL STATUS`[^my-trace-ex-gs-query] | `mysql_global_status_aborted_clients` |
 
 ## 資料維護與完整性 {#maintenance}
 

@@ -588,8 +588,11 @@ def query_effects(card: dict, u: dict) -> list[str]:
 
 def trips_cell(card: dict, u: dict) -> str:
     """上限被觸發時：the signals of the trips entries, deduplicated; '' without trips. Several `none` entries print
-    沒有訊號 once (where the first one is), with the counters of all of them, deduplicated."""
+    沒有訊號 once (where the first one is), with the counters of all of them, deduplicated. When any trips entry has
+    a signal, only the signals are listed (the `none` entries still print in the detail block)."""
     trips = [a for a in u.get("after") or [] if isinstance(a, dict) and a.get("kind") == "trips"]
+    if any(a.get("signal") for a in trips):
+        trips = [a for a in trips if a.get("signal")]
     nones = [a for a in trips if not a.get("signal") and a.get("none")]
     merged = {"none": True, "counters": list(dict.fromkeys(c for a in nones for c in a.get("counters") or []))}
     bits = list(dict.fromkeys(none_text(merged) if a in nones else after_target(card, a) for a in trips))
