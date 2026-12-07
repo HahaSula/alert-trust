@@ -1,0 +1,8 @@
+# vmalert-main 的 log，輪 a：共 35 行，只留含 restor|remote|error|warn|fail（不分大小寫）的 7 行；IPv4 位址換成 <ip>。
+2026-12-06T16:02:43.370Z	info	VictoriaMetrics/lib/logger/flag.go:20	  -remoteRead.url="secret"
+2026-12-06T16:02:43.370Z	info	VictoriaMetrics/lib/logger/flag.go:20	  -remoteWrite.url="secret"
+2026-12-06T16:06:27.904Z	info	VictoriaMetrics/app/vmalert/remotewrite/client.go:173	shutting down remote write client: flushing remained series
+2026-12-06T16:06:27.904Z	info	VictoriaMetrics/app/vmalert/remotewrite/client.go:176	shutting down remote write client: finished in 175.143µs
+2026-12-06T16:06:48.408Z	info	VictoriaMetrics/lib/logger/flag.go:20	  -remoteRead.url="secret"
+2026-12-06T16:06:48.408Z	info	VictoriaMetrics/lib/logger/flag.go:20	  -remoteWrite.url="secret"
+2026-12-06T16:07:02.847Z	info	VictoriaMetrics/app/vmalert/rule/alerting.go:866	alert "LabAlways" (17164354865922952858) restored to state at 2026-12-06 16:03:00 +0000 UTC

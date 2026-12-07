@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+scrape_configs:
+  - job_name: lab
+    static_configs: [{ targets: ["target:8000"] }]
+  - job_name: vmalert            # 被測的 vmalert-main
+    static_configs: [{ targets: ["vmalert-main:8880"] }]
+  - job_name: vmalert-observer
+    static_configs: [{ targets: ["vmalert-observer:8880"] }]
+  - job_name: alertmanager
+    static_configs: [{ targets: ["alertmanager:9093"] }]
+  - job_name: victoriametrics
+    static_configs: [{ targets: ["vm:8428"] }]
+  - job_name: vmagent
+    static_configs: [{ targets: ["localhost:8429"] }]

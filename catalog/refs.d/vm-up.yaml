@@ -1,0 +1,123 @@
+# vmagent、VictoriaMetrics single 自己停掉時，up 與資料新鮮度從被測的一組與觀測端各看得到什麼（lab/vm/up）。
+# 兩輪：u1 停 vmagent 300 秒、u2 停 vm 240 秒，各帶一段 U0 暖機。每個情境只做一次。
+# 每個假設的字串都取自 results/run-20261207.md；秒數是牆上時間、每 5 秒取樣、約 ±5 秒，會隨執行變動。
+refs:
+  exp-vm-up:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：被測的 vmagent 停 300 秒、被測的 VictoriaMetrics single 停 240 秒時，被測的一組（同一個 VictoriaMetrics 與 vmalert）與另一組觀測端（自己的 vmagent、VictoriaMetrics、vmalert）各看到的 up、time() - max(timestamp(up)) 心跳規則、MetaTargetDown，與停機那段的原始樣本數（VM single、vmagent、vmalert v1.155.0，Alertmanager v0.27.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/up/results/run-20261207.md"
+    hypotheses:
+      - id: u0-start-state
+        claim: "兩輪的起始狀態：各元件版本是 v1.155.0 與 Alertmanager 0.27.0；被測一組的 SelfFreshLab、SelfFreshAgent（time() - max(timestamp(up{job=…})) < 120、for 1m）暖機結束時 firing 並在 Alertmanager，SelfTargetDown 沒有響；被測的 VictoriaMetrics 查得到 job lab、victoriametrics、vmagent 的 up，觀測端查得到 victoriametrics、vmagent、vmagent-obs，都是 1；觀測端載入 meta.yml 的 3 個 group、20 條 rule，health 都是 ok；輪 u1 暖機時 MetaVMAgentRemoteWriteRetries{job=\"vmagent\"} 曾經 pending，輪 u2 沒有任何 Meta…"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "U0：compose 起來後每 5 秒取樣 150 秒；結束時讀各元件 /metrics 的 vm_app_version、alertmanager_build_info 與觀測端的 /api/v1/rules"
+        expect:
+          appear:
+            - "| vmalert-self | v1.155.0 |"
+            - "| vmagent-obs | v1.155.0 |"
+            - "| alertmanager | 0.27.0 |"
+            - "| U0 | 輪 u1 | SelfTargetDown 暖機期間 pending／firing | 沒有發生（觀察約 148 秒） |"
+            - "| U0 | 輪 u2 | SelfTargetDown 暖機期間 pending／firing | 沒有發生（觀察約 143 秒） |"
+            - "| U0 | 輪 u1 | 暖機結束時 Alertmanager active | SelfFreshAgent|、SelfFreshLab| |"
+            - "| U0 | 輪 u2 | 暖機結束時 Alertmanager active | SelfFreshAgent|、SelfFreshLab| |"
+            - "| U0 | 輪 u1 | 暖機結束時 vm 的 `up` | lab=1、victoriametrics=1、vmagent=1 |"
+            - "| U0 | 輪 u1 | 暖機結束時 vm-obs 的 `up` | victoriametrics=1、vmagent=1、vmagent-obs=1 |"
+            - "| U0 | 輪 u1 | observer 載入 3 個 group、20 條 rule（vm-meta 14 條、vm-meta-health 3 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+            - "| U0 | 輪 u2 | observer 載入 3 個 group、20 條 rule（vm-meta 14 條、vm-meta-health 3 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+            - "| U0 | 輪 u1 | 暖機 150 秒內曾經 pending／firing 的 Meta… | MetaVMAgentRemoteWriteRetries{job=\"vmagent\"} |"
+            - "| U0 | 輪 u2 | 暖機 150 秒內曾經 pending／firing 的 Meta… | 沒有 |"
+        result: pass
+        limits: "沒有 cluster 元件與 VictoriaLogs，meta.yml 裡依賴它們的規則沒有資料；輪 u1 暖機時 MetaVMAgentRemoteWriteRetries pending 的原因沒有查（推論是啟動時 vm 還沒準備好）"
+      - id: u1-self-up-stays-one
+        claim: "被測的 vmagent 停機後，它寫進的 VictoriaMetrics 裡 up{job=\"vmagent\"}、up{job=\"lab\"}、up{job=\"victoriametrics\"} 在停機約 292 秒內 54／54 筆取樣都是 1，沒有變 0、也沒有查不到；time() - max(timestamp(up{job=\"lab\"})) 一路長到約 271.9 秒；被測一組自己評估的 SelfTargetDown（up == 0）在停機約 292 秒與啟動後約 148 秒內都沒有響；停機那 300 秒的 up{job=\"lab\"} 原始樣本 0 筆"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0"]
+        method: "U1：docker compose stop vmagent，停 300 秒，每 5 秒對被測的 VictoriaMetrics 做 instant 查詢並看 vmalert-self 的 /api/v1/alerts；輪末用 /api/v1/export 讀原始樣本時間戳"
+        expect:
+          appear:
+            - "| U1 | (a) 停機期間 vm 的 up{job=\"vmagent\"} | 1：54 筆（共 54 筆）；第一次是 0：沒有發生；第一次查不到：沒有發生（觀察約 292 秒） |"
+            - "| U1 | (a) 停機期間 vm 的 up{job=\"lab\"} | 1：54 筆（共 54 筆）；第一次是 0：沒有發生；第一次查不到：沒有發生（觀察約 292 秒） |"
+            - "| U1 | (a) 停機期間 vm 的 up{job=\"victoriametrics\"} | 1：54 筆（共 54 筆）；第一次是 0：沒有發生；第一次查不到：沒有發生（觀察約 292 秒） |"
+            - "停機期間的最大值約 271.9 秒"
+            - "| U1 | (b) SelfTargetDown pending／firing | 沒有發生（停機約 292 秒＋啟動後約 148 秒） |"
+            - "時間戳在停機那 300 秒內 | 0 筆（`scrape_interval` 15s 的預期約 20 筆）"
+        result: pass
+        limits: "只用 docker compose stop（正常結束）；停機 300 秒，比查詢回看視窗短，更長的停機沒有測；一直回最後一筆的原因（推論是預設的查詢回看視窗）沒有驗證"
+      - id: u1-self-heartbeat-stops
+        claim: "被測的 vmagent 停機後，被測一組自己評估的心跳 SelfFreshLab 約 143 秒、SelfFreshAgent 約 158 秒不再 firing（直接沒有 alert，不經過 pending），同一筆取樣裡也從 Alertmanager 的 active 清單消失"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "U1：同上，看 vmalert-self 的 /api/v1/alerts 與 Alertmanager /api/v2/alerts?active=true"
+        expect:
+          appear:
+            - "| U1 | (c) SelfFreshLab 不再 firing | 停機後約 143 秒（那一筆的 state：沒有） |"
+            - "| U1 | (c) Alertmanager 上的 SelfFreshLab 消失 | 停機後約 143 秒 |"
+            - "| U1 | (c) SelfFreshAgent 不再 firing | 停機後約 158 秒（那一筆的 state：沒有） |"
+            - "| U1 | (c) Alertmanager 上的 SelfFreshAgent 消失 | 停機後約 158 秒 |"
+        result: pass
+        limits: "心跳消失要靠 Alertmanager 以外的接收端判斷「沒收到」，這個 lab 的 receiver 是空的，外部判斷沒有測；比 120 秒晚的原因（推論是查詢的 latency offset 與評估延遲）沒有驗證"
+      - id: u1-observer-sees-down
+        claim: "被測的 vmagent 停機後，另一個 vmagent（觀測端）抓到的 up{job=\"vmagent\"} 約 43 秒變 0，觀測端的 MetaTargetDown{job=\"vmagent\"} 約 72 秒 pending、約 105 秒 firing，同時出現在 Alertmanager"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "U1：觀測端的 vmagent-obs 用 job vmagent 抓被測的 vmagent，寫進 vm-obs；每 5 秒查 vm-obs 的 up 與 observer 的 /api/v1/alerts"
+        expect:
+          appear:
+            - "| U1 | (d) vm-obs 的 up{job=\"vmagent\"} 第一次是 0 | 停機後約 43 秒；停機期間 0：46 筆、1：8 筆（共 54 筆） |"
+            - "| U1 | (e) MetaTargetDown{job=\"vmagent\"} pending／firing | 停機後約 72 秒／約 105 秒；Alertmanager 上第一次出現：停機後約 105 秒 |"
+        result: pass
+        limits: "觀測端和被測的一組在同一台機器、同一個 docker 網路；觀測端自己停掉的情況沒有測"
+      - id: u1-after-start
+        claim: "被測的 vmagent 啟動後，被測的 VictoriaMetrics 裡 up{job=\"lab\"}、up{job=\"vmagent\"} 約 20 秒查不到（空）、約 38 秒回到 1（up{job=\"victoriametrics\"} 約 15 秒查不到、約 33 秒回到 1）；SelfFreshLab、SelfFreshAgent 約 58 秒 pending、約 125 秒 firing 並回到 Alertmanager；觀測端的 up{job=\"vmagent\"} 約 43 秒回到 1，MetaTargetDown{job=\"vmagent\"} 約 72 秒解除"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "U1：docker compose start vmagent 後觀察 150 秒"
+        expect:
+          appear:
+            - "| U1 | (f) 啟動後 vm 的 up{job=\"lab\"} | 停機期間每一筆都是 1；啟動後第一次不是 1：約 20 秒（空），之後回到 1：啟動後約 38 秒 |"
+            - "| U1 | (f) 啟動後 vm 的 up{job=\"victoriametrics\"} | 停機期間每一筆都是 1；啟動後第一次不是 1：約 15 秒（空），之後回到 1：啟動後約 33 秒 |"
+            - "| U1 | (f) 啟動後 SelfFreshLab 第一次出現（state pending）／firing／回到 Alertmanager | 啟動後約 58 秒／約 125 秒／約 125 秒 |"
+            - "| U1 | (f) 啟動後 vm-obs 的 up{job=\"vmagent\"} 回到 1 | 啟動後約 43 秒 |"
+            - "| U1 | (f) 啟動後 MetaTargetDown{job=\"vmagent\"} 解除 | 啟動後約 72 秒 |"
+        result: pass
+        limits: "啟動後短暫查不到是停機 300 秒加上啟動時間超過查詢回看視窗造成的（推論，沒有驗證）；停機長度不同時不一定出現"
+      - id: u2-self-blind-while-vm-down
+        claim: "被測的 VictoriaMetrics single 停機時，對它的查詢 44／44 筆都失敗（Connection refused）；vmalert-self 三條規則約 10–20 秒起 health 變 err，lastError 是 error getting response from http://vm:8428/api/v1/query…；SelfFreshLab、SelfFreshAgent 的 state 44／44 筆仍是 firing，但約 48 秒從 Alertmanager 的 active 清單消失；SelfTargetDown 停機期間 44／44 筆沒有 alert"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "U2：docker compose stop vm，停 240 秒，每 5 秒查 vm、vmalert-self 的 /api/v1/alerts 與 /api/v1/rules、Alertmanager"
+        expect:
+          appear:
+            - "| U2 | (a) 停機期間對 vm 查 `up` | 查詢失敗：44 筆（共 44 筆）；第一次失敗：停機後約 0 秒 |"
+            - "| U2 | (a) 第一筆失敗的錯誤（截短） | connect: <urlopen error [Errno 111] Connection refused> |"
+            - "| U2 | (a) 停機期間 vmalert-self 的 SelfFreshLab health | err：42 筆、ok：2 筆（共 44 筆）；第一次不是 ok：停機後約 10 秒 |"
+            - "| U2 | (a) 停機期間 vmalert-self 的 SelfTargetDown health | err：40 筆、ok：4 筆（共 44 筆）；第一次不是 ok：停機後約 20 秒 |"
+            - "| U2 | (a) SelfFreshLab 第一個 lastError（截短） | error getting response from http://vm:8428/api/v1/query"
+            - "| U2 | (a) 停機期間 vmalert-self 的 SelfFreshLab state | firing：44 筆（共 44 筆） |"
+            - "| U2 | (a) 停機期間 vmalert-self 的 SelfTargetDown state | 沒有：44 筆（共 44 筆） |"
+            - "| U2 | (a) Alertmanager 上的 SelfFreshLab 消失 | 停機後約 48 秒 |"
+            - "| U2 | (a) Alertmanager 上的 SelfFreshAgent 消失 | 停機後約 48 秒 |"
+        result: pass
+        limits: "只測連不上（DNS 查不到／拒絕連線）；連得到但回 5xx 或很慢沒有測；Alertmanager 上消失的原因沒有查（推論是查詢失敗時不續送）"
+      - id: u2-observer-sees-down
+        claim: "被測的 VictoriaMetrics single 停機後，觀測端抓到的 up{job=\"victoriametrics\"} 約 33 秒變 0，觀測端的 MetaTargetDown{job=\"victoriametrics\"} 約 53 秒 pending、約 87 秒 firing，同時出現在 Alertmanager；啟動後 up 約 38 秒回到 1，MetaTargetDown 約 62 秒解除"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "U2：觀測端的 vmagent-obs 用 job victoriametrics 抓被測的 vm，寫進 vm-obs；每 5 秒查 vm-obs 的 up 與 observer 的 /api/v1/alerts"
+        expect:
+          appear:
+            - "| U2 | (b) vm-obs 的 up{job=\"victoriametrics\"} 第一次是 0 | 停機後約 33 秒；停機期間 0：38 筆、1：6 筆（共 44 筆） |"
+            - "| U2 | (c) MetaTargetDown{job=\"victoriametrics\"} pending／firing | 停機後約 53 秒／約 87 秒；Alertmanager 上第一次出現：停機後約 87 秒 |"
+            - "| U2 | (d) 啟動後 vm-obs 的 up{job=\"victoriametrics\"} 回到 1 | 啟動後約 38 秒 |"
+            - "| U2 | (d) 啟動後 MetaTargetDown{job=\"victoriametrics\"} 解除 | 啟動後約 62 秒 |"
+        result: pass
+        limits: "只測 single；cluster 的 vminsert、vmselect、vmstorage 各自的 up 沒有測"
+      - id: u2-backfill-and-late-target-down
+        claim: "被測的 VictoriaMetrics 啟動後約 5 秒查詢恢復，vmalert-self 三條規則約 15 秒 health 都是 ok；SelfFreshLab、SelfFreshAgent 啟動後每一筆都是 firing，約 15 秒回到 Alertmanager；停機那 244 秒的 up{job=\"lab\"} 原始樣本補回 15 筆（預期約 16 筆）；補回的資料裡有停機期間抓不到 vm 的 up{job=\"victoriametrics\"} = 0，被測的 VictoriaMetrics 自己的 up{job=\"victoriametrics\"} 啟動後約 10 秒是 0、約 38 秒回到 1，SelfTargetDown 在啟動後約 15 秒 pending、約 48 秒 firing、約 67 秒解除"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "U2：docker compose start vm 後觀察 150 秒；輪末用 /api/v1/export 讀 up{job=\"lab\"} 的原始樣本時間戳；被測 vmagent 的 /metrics 看 vmagent_remotewrite_pending_data_bytes"
+        expect:
+          appear:
+            - "| U2 | (d) 啟動後對 vm 的查詢第一次成功 | 啟動後約 5 秒 |"
+            - "| U2 | (d) 啟動後 vmalert-self 三條規則 health 都是 ok | 啟動後約 15 秒 |"
+            - "| U2 | (d) 啟動後 SelfFreshLab | 啟動後每一筆都是 firing（28 筆）；Alertmanager 上有它：啟動後約 15 秒 |"
+            - "時間戳在停機那 244 秒內 | 15 筆（`scrape_interval` 15s 的預期約 16 筆）"
+            - "| U2 | (d) 啟動後 vm 自己的 up{job=\"victoriametrics\"} 是 0 | 啟動後約 10 秒第一次是 0，之後回到 1：啟動後約 38 秒；啟動後是 0 的取樣 5 筆 |"
+            - "| U2 | (d) 啟動後 SelfTargetDown pending／firing／解除 | 啟動後約 15 秒／約 48 秒／約 67 秒；Alertmanager 上 SelfTargetDown{job=\"victoriametrics\"} 第一次出現：啟動後約 48 秒 |"
+            - "第一次大於 0：停機後約 177 秒；啟動 mark 之後第一次回到 0：啟動後約 5 秒"
+        result: pass
+        limits: "vmagent 的磁碟 buffer 只累積了約 72927 bytes，buffer 滿或停機更久的情況沒有測；補回的 up{job=\"victoriametrics\"} = 0 樣本數沒有用 export 數；pending bytes 前約 3 分鐘是 0 的原因沒有查"

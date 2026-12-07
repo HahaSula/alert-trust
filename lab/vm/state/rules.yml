@@ -1,0 +1,10 @@
+# vmalert-main 載入的 rule：一條永遠成立、for 2m 的 alert，加一條 recording rule 讓寫回隨時有資料。
+groups:
+  - name: lab
+    interval: 15s
+    rules:
+      - alert: LabAlways
+        expr: lab_m > 0
+        for: 2m
+      - record: lab:m:copy
+        expr: lab_m

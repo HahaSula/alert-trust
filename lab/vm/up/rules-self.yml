@@ -1,0 +1,15 @@
+# vmalert-self 載入的 rule：被測的一組自己評估（查 vm）。
+# SelfFreshLab／SelfFreshAgent 是 vmagent 卡 job-freshness 的寫法，正常時 firing（心跳）；SelfTargetDown 和 MetaTargetDown 同一個算式。
+groups:
+  - name: self
+    interval: 15s
+    rules:
+      - alert: SelfFreshLab
+        expr: time() - max(timestamp(up{job="lab"})) < 120
+        for: 1m
+      - alert: SelfFreshAgent
+        expr: time() - max(timestamp(up{job="vmagent"})) < 120
+        for: 1m
+      - alert: SelfTargetDown
+        expr: up == 0
+        for: 30s

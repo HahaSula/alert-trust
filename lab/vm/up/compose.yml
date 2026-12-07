@@ -1,0 +1,57 @@
+# vmagent／VictoriaMetrics 自己停掉時 up 與資料新鮮度從哪裡看得到。
+# 被測的一組：vm（儲存）、vmagent（採集，寫進 vm）、vmalert-self（查 vm，載入 rules-self.yml）。
+# 觀測的一組：vm-obs、vmagent-obs（抓 vmagent 與 vm，寫進 vm-obs）、vmalert-observer（查 vm-obs，唯讀掛 repo 的 rules/victoriametrics/meta.yml）。
+# 兩個 vmalert 都送同一個 Alertmanager。Host port 20090–20097。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20090:8428"]
+  vm-obs:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20091:8428"]
+  vmagent:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20092:8429"]
+  vmagent-obs:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-obs:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape-obs.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20093:8429"]
+  vmalert-self:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm:8428, -notifier.url=http://alertmanager:9093, -rule=/etc/rules.yml]
+    volumes: [./rules-self.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20094:8880"]
+  vmalert-observer:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm-obs:8428, -notifier.url=http://alertmanager:9093, -rule=/etc/meta.yml]
+    volumes: [../../../rules/victoriametrics/meta.yml:/etc/meta.yml:ro]
+    mem_limit: 256m
+    ports: ["20095:8880"]
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    volumes: [./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    mem_limit: 256m
+    ports: ["20096:9093"]
+  target:
+    image: python:3.12.7-alpine
+    command: [python, -u, /app/target.py]
+    volumes: [./target.py:/app/target.py:ro]
+    mem_limit: 256m
+    ports: ["20097:8000"]

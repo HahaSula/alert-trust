@@ -1,0 +1,52 @@
+# vmalert 的狀態寫回與重啟還原：兩個 VM single（vm-data 放資料、vm-state 只當被測 vmalert 的 remoteWrite／remoteRead）、
+# vmagent、兩個 vmalert（被測的 main、觀測端 observer）、Alertmanager、假 target。
+# Host port 20080–20086。observer 唯讀掛 repo 的 rules/victoriametrics/meta.yml。
+services:
+  vm-data:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20080:8428"]
+  vm-state:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20081:8428"]
+  vmagent:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-data:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20082:8429"]
+  vmalert-main:
+    image: victoriametrics/vmalert:v1.155.0
+    command:
+      - -datasource.url=http://vm-data:8428
+      - -remoteWrite.url=http://vm-state:8428
+      - -remoteRead.url=http://vm-state:8428
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/rules.yml
+    volumes: [./rules.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20083:8880"]
+  vmalert-observer:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm-data:8428, -notifier.url=http://alertmanager:9093, -rule=/etc/meta.yml]
+    volumes: [../../../rules/victoriametrics/meta.yml:/etc/meta.yml:ro]
+    mem_limit: 256m
+    ports: ["20084:8880"]
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    volumes: [./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    mem_limit: 256m
+    ports: ["20085:9093"]
+  target:
+    image: python:3.12.7-alpine
+    command: [python, -u, /app/target.py]
+    volumes: [./target.py:/app/target.py:ro]
+    mem_limit: 256m
+    ports: ["20086:8000"]

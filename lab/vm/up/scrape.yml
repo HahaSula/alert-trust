@@ -1,0 +1,11 @@
+# 被測的 vmagent：假 target、它自己、vm；寫進 vm。
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+scrape_configs:
+  - job_name: lab
+    static_configs: [{ targets: ["target:8000"] }]
+  - job_name: vmagent
+    static_configs: [{ targets: ["localhost:8429"] }]
+  - job_name: victoriametrics
+    static_configs: [{ targets: ["vm:8428"] }]

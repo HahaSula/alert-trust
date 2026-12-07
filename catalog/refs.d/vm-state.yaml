@@ -1,0 +1,105 @@
+# vmalert 的狀態寫回（-remoteWrite.url）與重啟還原（-remoteRead.url）（lab/vm/state）。
+# 三輪：a 是 R0＋R1（狀態用的 VictoriaMetrics 正常時重啟 vmalert）、b 是 R0＋R2（停狀態用的 VictoriaMetrics 150 秒）、
+# c 是 R0＋R3（狀態用的 VictoriaMetrics 停著時重啟 vmalert）。每個情境只做一次。
+# 每個假設的字串都取自 results/run-20261207.md；秒數是牆上時間、每 5 秒取樣、約 ±5 秒，會隨執行變動。
+refs:
+  exp-vm-state:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：vmalert 設了 -remoteWrite.url 與 -remoteRead.url（都指向另一台只放狀態的 VictoriaMetrics）時，重啟後 for 的還原、狀態寫回失敗時 vmalert_remotewrite_errors_total／dropped_rows_total 與 MetaNoRuleWrites 的反應、狀態用的 VictoriaMetrics 停著時重啟的結果（VM single、vmagent、vmalert v1.155.0，Alertmanager v0.27.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/state/results/run-20261207.md"
+    hypotheses:
+      - id: r0-start-state
+        claim: "三輪的起始狀態相同：各元件版本是 v1.155.0 與 Alertmanager 0.27.0；被測的 vmalert 把 LabAlways 的 ALERTS_FOR_STATE 寫進狀態用的 VictoriaMetrics，值等於 /api/v1/alerts 的 activeAt（epoch 秒）；暖機期間 vmalert_remotewrite_errors_total 是 0、沒有任何 Meta… pending 或 firing；vmalert 的 /metrics 沒有名稱含 restore 的 metric"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "R0：compose 起來後每 5 秒取樣，到 LabAlways（for: 2m）firing 之後再 30 秒；對狀態用的 VictoriaMetrics 即時查 ALERTS_FOR_STATE；結束時讀各元件 /metrics 的版本與觀測端的 /api/v1/rules"
+        expect:
+          appear:
+            - "| vmalert-main | v1.155.0 |"
+            - "| vm-state | v1.155.0 |"
+            - "| alertmanager | 0.27.0 |"
+            - "| R0 | 輪 a | 暖機結束時 ALERTS_FOR_STATE 的 series 數與值 | 1 條；值等於 activeAt 的 epoch 秒：是 |"
+            - "| R0 | 輪 b | 暖機結束時 ALERTS_FOR_STATE 的 series 數與值 | 1 條；值等於 activeAt 的 epoch 秒：是 |"
+            - "| R0 | 輪 c | 暖機結束時 ALERTS_FOR_STATE 的 series 數與值 | 1 條；值等於 activeAt 的 epoch 秒：是 |"
+            - "| R0 | 輪 a | 暖機結束時 vmalert_remotewrite_errors_total | 0 |"
+            - "| R0 | 輪 b | 暖機結束時 vmalert_remotewrite_errors_total | 0 |"
+            - "| R0 | 輪 c | 暖機結束時 vmalert_remotewrite_errors_total | 0 |"
+            - "| R0 | 輪 a | 暖機期間曾經 pending／firing 的 Meta… | 沒有 |"
+            - "| R0 | 輪 b | 暖機期間曾經 pending／firing 的 Meta… | 沒有 |"
+            - "| R0 | 輪 c | 暖機期間曾經 pending／firing 的 Meta… | 沒有 |"
+            - "| R0 | 輪 a | vmalert-main 名稱含 restore 的 metric | 沒有 |"
+        result: pass
+        limits: "沒有 cluster 元件與 VictoriaLogs，meta.yml 裡依賴它們的規則沒有資料，所以不響；activeAt 比第一筆看到 pending 的取樣早約 53–56 秒，原因沒有查（推論是評估時間比牆上時間晚，見 r2-down-gap-not-backfilled 的 limits）"
+      - id: r1-restore-firing
+        claim: "狀態用的 VictoriaMetrics 正常時重啟被測的 vmalert（停 20 秒），啟動後約 18 秒 LabAlways 第一次出現就是 firing，activeAt 和重啟前相同；log 有一行 restored to state at；Alertmanager 的 active 清單在重啟前後一直有 LabAlways，startsAt 沒有變：for 沒有從頭算"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "R1（輪 a）：docker compose stop vmalert-main，等 20 秒，start，之後觀察 150 秒；比較重啟前後 /api/v1/alerts 的 activeAt，讀 vmalert 的 log"
+        expect:
+          appear:
+            - "| R1 | 啟動後 LabAlways 第一次出現（state firing） | 啟動後約 18 秒 |"
+            - "（和重啟前相同：是；觀察期間出現過的 activeAt：1 個） |"
+            - "| R1 | Alertmanager 的 LabAlways 在重啟前後消失過 | 沒有 |"
+            - "restored to state at"
+        result: pass
+        limits: "只停 20 秒，遠小於 -remoteRead.lookback 預設 1h；停機超過 lookback、hot reload、kill -9 沒有測"
+      - id: r2-write-errors-eval-continues
+        claim: "狀態用的 VictoriaMetrics 停 150 秒時，被測 vmalert 的 vmalert_remotewrite_errors_total 與 vmalert_remotewrite_dropped_rows_total 各 +18，停機後約 53 秒才第一次增加；log 先寫 attempt 1 to send request failed，約 33 秒後才寫 dropping 1 time series。同一段時間 vmalert_iteration_total +10、LabAlways 28／28 筆都是 firing：評估照常。兩個 counter 到狀態用的 VictoriaMetrics 啟動前最後一筆是 +18，啟動標記後第一筆是 21，之後沒有再增加"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "R2（輪 b）：docker compose stop vm-state，停 150 秒（不重啟 vmalert），取停機前最後一筆與啟動前最後一筆 /metrics 的差，啟動後觀察 150 秒"
+        expect:
+          appear:
+            - "| R2 | vmalert_remotewrite_errors_total | 停機前最後一筆 0 → vm-state 啟動標記前最後一筆 18（停機期間 +18，停機後約 53 秒第一次增加）→ vm-state 啟動標記後第一筆 21（啟動後約 0 秒）；之後沒有再增加 |"
+            - "| R2 | vmalert_remotewrite_dropped_rows_total | 停機前最後一筆 0 → vm-state 啟動標記前最後一筆 18（停機期間 +18，停機後約 53 秒第一次增加）→ vm-state 啟動標記後第一筆 21（啟動後約 0 秒）；之後沒有再增加 |"
+            - "| R2 | 停機期間 vmalert-main 的 LabAlways 是 firing 的取樣 | 28／28 筆 |"
+            - "| R2 | 停機期間 vmalert_iteration_total | 停機前 13 → vm-state 啟動前 23（+10） |"
+            - "attempt 1 to send request failed"
+            - "attempts to send remote-write request failed - dropping 1 time series"
+        result: pass
+        limits: "停機用 docker compose stop，連線錯誤是 DNS 查不到主機；連得到但回 5xx、寫入很慢的情況沒有測；計數的絕對值會隨執行變動"
+      - id: r2-no-rule-writes-fires
+        claim: "狀態用的 VictoriaMetrics 停機後，觀測端的 MetaNoRuleWrites（sum(rate(vmalert_remotewrite_errors_total[2m])) > 0、for: 30s）約 110 秒 pending、約 143 秒 firing；啟動後觀察約 147 秒內沒有解除"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0"]
+        method: "R2（輪 b）：每 5 秒看觀測端 /api/v1/alerts，並對資料用的 VictoriaMetrics 查 sum by (job) (rate(vmalert_remotewrite_errors_total[2m]))"
+        expect:
+          appear:
+            - "| R2 | MetaNoRuleWrites pending | 停機後約 110 秒 |"
+            - "| R2 | MetaNoRuleWrites firing | 停機後約 143 秒 |"
+            - "| R2 | MetaNoRuleWrites 解除 | 沒有解除（啟動後觀察約 147 秒） |"
+            - "| R2 | rate(vmalert_remotewrite_errors_total[2m]) 各 job 的最大值 | vmalert=0.1775、vmalert-observer=0 |"
+        result: pass
+        limits: "實際解除的秒數沒有量到（觀察時間不夠）；同一段時間 MetaTargetDown{job=\"vm-state\"} 也響，因為 vmagent 也抓狀態用的 VictoriaMetrics"
+      - id: r2-down-gap-not-backfilled
+        claim: "狀態用的 VictoriaMetrics 啟動後，停機那段沒有被補寫：ALERTS_FOR_STATE、ALERTS、lab:m:copy 的原始樣本都有約 135 秒的空洞（時間戳在停機前約 55 秒到停機後約 80 秒之間）；只有最後一段（重試時間內的）在啟動後寫進去"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "R2（輪 b）：輪末用 /api/v1/export 讀狀態用的 VictoriaMetrics 的原始樣本時間戳，找最長間隔"
+        expect:
+          appear:
+            - "| R2 | vm-state 的 ALERTS_FOR_STATE{alertname=\"LabAlways\"} 原始樣本（時間戳在停機那 154 秒內／停機前同長度） | 5 筆／6 筆；最長間隔 約 135 秒（停機後 -55 秒到 80 秒之間沒有樣本） |"
+            - "| R2 | vm-state 的 lab:m:copy 原始樣本（時間戳在停機那 154 秒內／停機前同長度） | 5 筆／6 筆；最長間隔 約 135 秒（停機後 -55 秒到 80 秒之間沒有樣本） |"
+            - "| R2 | 輪末 export 時，最新一筆樣本的時間戳比牆上時間早 | 約 60 秒 |"
+        result: pass
+        limits: "樣本的時間戳是評估時間，比牆上時間早約 60 秒（推論是預設 -rule.evalDelay 30s 加上取整與寫回延遲，沒有分開驗證），所以空洞的位置相對停機時間往前移；停機前同長度那段也只有 6 筆（不是約 10 筆），原因沒有查"
+      - id: r3-restore-fails-for-from-zero
+        claim: "狀態用的 VictoriaMetrics 停著時重啟被測的 vmalert：vmalert 照常啟動（/api/v1/alerts 啟動後約 0 秒就有回應），log 寫 error while restoring ruleState，評估照常；LabAlways 約 10 秒先是 pending、約 143 秒才 firing，activeAt 是新的：for 從頭算。狀態用的 VictoriaMetrics 回來之後 activeAt 沒有變回去"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "R3（輪 c）：docker compose stop vm-state；約 35 秒後 stop vmalert-main、約 59 秒 start；vm-state 約 241 秒才 start，之後觀察 120 秒"
+        expect:
+          appear:
+            - "| R3 | 啟動後 /api/v1/alerts 第一次有回應 | vmalert-main 啟動後約 0 秒 |"
+            - "| R3 | 啟動後 LabAlways 第一次出現（state pending） | vmalert-main 啟動後約 10 秒 |"
+            - "| R3 | 啟動後 LabAlways firing | vmalert-main 啟動後約 143 秒 |"
+            - "（和重啟前相同：否） |"
+            - "（變回重啟前的值：否） |"
+            - "error while restoring ruleState for group"
+        result: pass
+        limits: "連線錯誤是 DNS 查不到主機；連得到但查詢逾時的情況沒有測；還原只在啟動時做一次，狀態用的 VictoriaMetrics 回來之後也不會再做"
+      - id: r3-alertmanager-gap
+        claim: "R3 裡 Alertmanager 的 LabAlways 在狀態用的 VictoriaMetrics 停機後約 92 秒（被測 vmalert 重啟後約 33 秒）從 active 清單消失，約 202 秒（重新 firing 時）才回來，消失約 110 秒，雖然條件一直成立；觀測端的 MetaNoRuleWrites 約 179 秒 pending、約 212 秒 firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "R3（輪 c）：同上，每 5 秒看 Alertmanager /api/v2/alerts?active=true 與觀測端 /api/v1/alerts"
+        expect:
+          appear:
+            - "| R3 | Alertmanager 的 LabAlways 消失 | vm-state 停機後約 92 秒 |"
+            - "| R3 | Alertmanager 的 LabAlways 回來 | vm-state 停機後約 202 秒（消失約 110 秒） |"
+            - "| R3 | MetaNoRuleWrites pending／firing | vm-state 停機後約 179 秒／約 212 秒 |"
+        result: pass
+        limits: "消失的原因沒有查（推論是重啟後 alert 是 pending、不再送，原本送出的 alert 到期）；MetaNoRuleWrites 比 R2 晚，推論是 vmalert 重啟讓 counter 歸零、rate 要重新累積，沒有驗證"

@@ -1,0 +1,8 @@
+# vmalert-main 載入的 rule：一條永遠成立的 alert。
+groups:
+  - name: lab
+    interval: 15s
+    rules:
+      - alert: LabAlways
+        expr: lab_m > 0
+        for: 30s

@@ -1,0 +1,41 @@
+# vmalert／Alertmanager 停機：VM single、vmagent、兩個 vmalert（被測的 main、觀測端 observer）、Alertmanager、假 target。
+# Host port 20070–20075。observer 唯讀掛 repo 的 rules/victoriametrics/meta.yml。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20070:8428"]
+  vmagent:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20071:8429"]
+  vmalert-main:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm:8428, -notifier.url=http://alertmanager:9093, -rule=/etc/rules.yml]
+    volumes: [./rules.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20072:8880"]
+  vmalert-observer:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm:8428, -notifier.url=http://alertmanager:9093, -rule=/etc/meta.yml]
+    volumes: [../../../rules/victoriametrics/meta.yml:/etc/meta.yml:ro]
+    mem_limit: 256m
+    ports: ["20073:8880"]
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    volumes: [./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    mem_limit: 256m
+    ports: ["20074:9093"]
+  target:
+    image: python:3.12.7-alpine
+    command: [python, -u, /app/target.py]
+    volumes: [./target.py:/app/target.py:ro]
+    mem_limit: 256m
+    ports: ["20075:8000"]

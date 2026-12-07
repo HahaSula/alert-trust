@@ -1,0 +1,108 @@
+# vmalert、Alertmanager 停機時兩個第 1 級訊號（vmalert-down、notifier-errors）看不看得到（lab/vm/stops）。
+# 兩輪：s1 停 vmalert-main、s2 停 Alertmanager，各帶一段 S0 暖機。每個停機只做一次。
+# 每個假設的字串都取自 results/run-20261206.md；秒數是牆上時間、每 5 秒取樣、約 ±5 秒，會隨執行變動。
+refs:
+  exp-vm-stops:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：被測的 vmalert 停 240 秒、Alertmanager 停 240 秒時，觀測端 vmalert 的 MetaTargetDown、MetaNotifierErrors 第幾秒 pending／firing，Alertmanager 上的 alert 何時消失與回來，vmalert_alerts_send_errors_total、vmalert_alerts_sent_total、vmalert_iteration_total 的差（VM single、vmagent、vmalert v1.155.0，Alertmanager v0.27.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/stops/results/run-20261206.md"
+    hypotheses:
+      - id: s0-start-state
+        claim: "兩輪的起始狀態相同：各元件版本是 v1.155.0 與 Alertmanager 0.27.0；觀測端載入 rules/victoriametrics/meta.yml 的 3 個 group、20 條 rule，health 都是 ok；這個 lab 只有 VM single、vmagent、vmalert、Alertmanager，暖機 150 秒內沒有任何 Meta… pending 或 firing；被測 vmalert 的 LabAlways 已經 firing，Alertmanager 的 active 清單有它"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "S0：compose 起來後每 5 秒取樣 150 秒；結束時讀各元件 /metrics 的 vm_app_version、alertmanager_build_info 與觀測端的 /api/v1/rules"
+        expect:
+          appear:
+            - "| vmalert-main | v1.155.0 |"
+            - "| vmalert-observer | v1.155.0 |"
+            - "| alertmanager | 0.27.0 |"
+            - "| S0 | 輪 s1 | observer 載入 3 個 group、20 條 rule（vm-meta 14 條、vm-meta-health 3 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+            - "| S0 | 輪 s2 | observer 載入 3 個 group、20 條 rule（vm-meta 14 條、vm-meta-health 3 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+            - "| S0 | 輪 s1 | 暖機 150 秒內曾經 pending／firing 的 Meta…：沒有 |"
+            - "| S0 | 輪 s2 | 暖機 150 秒內曾經 pending／firing 的 Meta…：沒有 |"
+            - "| S0 | 輪 s1 | 暖機結束時 vmalert-main 的 LabAlways：firing | Alertmanager active 有 LabAlways：有 |"
+            - "| S0 | 輪 s2 | 暖機結束時 vmalert-main 的 LabAlways：firing | Alertmanager active 有 LabAlways：有 |"
+        result: pass
+        limits: "沒有 cluster 元件與 VictoriaLogs，meta.yml 裡依賴它們的規則沒有資料，所以不響；這不代表那些規則在有資料時正確"
+      - id: s1-vmalert-down-detected
+        claim: "被測的 vmalert（job vmalert）停機後約 43 秒，VictoriaMetrics 查到 up{job=\"vmalert\"} 是 0；觀測端的 MetaTargetDown{job=\"vmalert\"} 約 77 秒 pending、約 110 秒 firing，並送到 Alertmanager"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "S1：docker compose stop vmalert-main，停 240 秒，每 5 秒查 VictoriaMetrics 的 up、觀測端 /api/v1/alerts、Alertmanager /api/v2/alerts"
+        expect:
+          appear:
+            - "| S1 | (a) up{job=\"vmalert\"} 第一次是 0 | 停機後約 43 秒 |"
+            - "| S1 | (b) MetaTargetDown{job=\"vmalert\"} pending | 停機後約 77 秒 |"
+            - "| S1 | (b) MetaTargetDown{job=\"vmalert\"} firing | 停機後約 110 秒 |"
+            - "停機+ 110s  main=n/a | AM=MetaTargetDown|vmalert |"
+        result: pass
+        limits: "只用 docker compose stop（正常結束）；行程還在但連不到、OOM 沒有測；up 晚於 scrape_interval 的原因（推論是查詢的 latency offset）沒有驗證"
+      - id: s1-alert-dropped-from-alertmanager
+        claim: "被測的 vmalert 停機後，它原本 firing 的 LabAlways 約 53 秒從 Alertmanager 的 active 清單消失，雖然條件（lab_m > 0）仍成立"
+        versions: ["vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "S1：同上，看 Alertmanager /api/v2/alerts?active=true 裡 LabAlways 第一次不見的取樣"
+        expect:
+          appear:
+            - "| S1 | (c) Alertmanager 的 LabAlways 從 active 清單消失 | 停機後約 53 秒 |"
+        result: pass
+        limits: "原因沒有查（推論是 vmalert 送出的 alert 帶結束時間、沒人續送就到期）；只有預設 -rule.resendDelay 0 與 group interval 15s 一組"
+      - id: s1-restart-for-from-zero
+        claim: "被測的 vmalert 重新啟動後（沒有 -remoteWrite.url／-remoteRead.url），LabAlways 約 10 秒先是 pending、約 43 秒才 firing 並回到 Alertmanager：for 從頭算；up{job=\"vmalert\"} 約 33 秒回到 1，MetaTargetDown{job=\"vmalert\"} 約 67 秒解除"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "S1：docker compose start vmalert-main 後觀察 180 秒"
+        expect:
+          appear:
+            - "| S1 | (d) 重新啟動後 LabAlways 第一次出現在 vmalert-main（state pending） | 啟動後約 10 秒 |"
+            - "| S1 | (d) 重新啟動後 LabAlways firing | 啟動後約 43 秒 |"
+            - "| S1 | (d) 重新啟動後 Alertmanager 又有 LabAlways | 啟動後約 43 秒 |"
+            - "| S1 | (d) 重新啟動後 up{job=\"vmalert\"} 回到 1 | 啟動後約 33 秒 |"
+            - "| S1 | (d) 重新啟動後 MetaTargetDown{job=\"vmalert\"} 解除 | 啟動後約 67 秒 |"
+        result: pass
+        limits: "沒有設 -remoteRead.url，重啟後還原 alert 狀態的情況沒有測"
+      - id: s2-send-errors-rules-keep-running
+        claim: "Alertmanager 停 240 秒時，被測 vmalert 的 vmalert_alerts_send_errors_total +14（停機後約 15 秒第一次增加）、vmalert_alerts_sent_total +15（送失敗也加）、vmalert_iteration_total +15；LabAlways 44／44 筆取樣都是 firing：rule 照常評估"
+        versions: ["vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "S2：docker compose stop alertmanager，停 240 秒，取停機前最後一筆與啟動前最後一筆 /metrics 的差"
+        expect:
+          appear:
+            - "| S2 | (a) vmalert-main 的 vmalert_alerts_send_errors_total | 停機前 0 → 啟動前 14（停機期間 +14）；輪末 14 |"
+            - "| S2 | (a) vmalert-main 的 vmalert_alerts_sent_total | 停機前 3 → 啟動前 18（停機期間 +15）；輪末 29 |"
+            - "| S2 | (a) vmalert-main 的 vmalert_alerts_send_errors_total 第一次增加 | 停機後約 15 秒 |"
+            - "| S2 | (b) 停機期間 vmalert-main 的 LabAlways 是 firing 的取樣 | 44／44 筆 |"
+            - "| S2 | (b) vmalert-main 的 vmalert_iteration_total | 停機前 9 → 啟動前 24（停機期間 +15） |"
+        result: pass
+        limits: "只有一條 firing 的 alert；計數的絕對值會隨執行變動；Alertmanager 有多個實例時只有部分失敗的情況沒有測"
+      - id: s2-notifier-errors-fires
+        claim: "Alertmanager 停機後，觀測端的 MetaNotifierErrors 約 100 秒 pending、約 133 秒 firing。firing 那一筆各 job 的 rate(vmalert_alerts_send_errors_total[2m]) 是 vmalert=0.0435、vmalert-observer=0.0：觀測端約 92 秒才有第一條 firing 的 alert，約 100 秒才第一次送失敗"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "S2：同上，每 5 秒看觀測端 /api/v1/alerts，並對 VictoriaMetrics 查 sum by (job) (rate(vmalert_alerts_send_errors_total[2m]))"
+        expect:
+          appear:
+            - "| S2 | (c) MetaNotifierErrors pending | 停機後約 100 秒 |"
+            - "| S2 | (c) MetaNotifierErrors firing | 停機後約 133 秒 |"
+            - "| S2 | (c) firing 那一筆 rate(vmalert_alerts_send_errors_total[2m]) 各 job | vmalert=0.0435、vmalert-observer=0.0 |"
+            - "| S2 | (a) observer 的 vmalert_alerts_send_errors_total 第一次增加 | 停機後約 100 秒（observer 第一次有 firing 的 Meta…：停機後約 92 秒） |"
+        result: pass
+        limits: "觀測端的通知也送往同一個 Alertmanager，停機期間 MetaNotifierErrors 只在觀測端 firing、送不到任何人；dead man's switch 沒有測"
+      - id: s2-alertmanager-target-down
+        claim: "Alertmanager 停機後約 38 秒 up{job=\"alertmanager\"} 是 0，觀測端的 MetaTargetDown{job=\"alertmanager\"} 約 58 秒 pending、約 92 秒 firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "S2：vmagent 用 job alertmanager 抓 Alertmanager；看觀測端 /api/v1/alerts"
+        expect:
+          appear:
+            - "| S2 | up{job=\"alertmanager\"} 第一次是 0 | 停機後約 38 秒 |"
+            - "| S2 | (e) MetaTargetDown{job=\"alertmanager\"} pending | 停機後約 58 秒 |"
+            - "| S2 | (e) MetaTargetDown{job=\"alertmanager\"} firing | 停機後約 92 秒 |"
+        result: pass
+        limits: "這條 alert 也送往停掉的 Alertmanager，停機期間送不到"
+      - id: s2-after-alertmanager-restart
+        claim: "Alertmanager 重新啟動後約 5 秒 active 清單又有 LabAlways；MetaTargetDown{job=\"alertmanager\"} 約 67 秒解除；MetaNotifierErrors 在啟動後觀察約 177 秒內沒有解除，各 job 的 rate(vmalert_alerts_send_errors_total[2m]) 約 162 秒才都回到 0"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "S2：docker compose start alertmanager 後觀察 180 秒"
+        expect:
+          appear:
+            - "| S2 | (d) Alertmanager 重新啟動後 active 清單又有 LabAlways | 啟動後約 5 秒 |"
+            - "| S2 | (d) MetaTargetDown{job=\"alertmanager\"} 解除 | 啟動後約 67 秒 |"
+            - "| S2 | (d) MetaNotifierErrors 解除 | 沒有解除（啟動後觀察約 177 秒） |"
+            - "| S2 | (d) 重新啟動後 rate(vmalert_alerts_send_errors_total[2m]) 各 job 都回到 0 | 啟動後約 162 秒 |"
+        result: pass
+        limits: "MetaNotifierErrors 實際解除的秒數沒有量到（觀察時間不夠）"
