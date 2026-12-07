@@ -47,13 +47,13 @@ python3 transitions.py faults/results/faults-rf1.jsonl   # 把取樣轉成「故
 - 每個故障只跑一次，持續 3–7 分鐘，比原始研究短；只能說明機制與量級，不是統計。
 - 流量極低（30 條 series、10 秒 scrape）。和流量有關的現象（例如 vmagent 的 pending bytes）不能外推。
 - log 產生器被拒絕（429）時不重送，真正的 shipper 通常會重送。
-- 沒有測：查詢飽和（429）、磁碟真的寫滿時的 panic、vmalert／Alertmanager 本身掛掉、VL `allow_partial_response`、operator。
+- 沒有測：查詢飽和（429）、磁碟真的寫滿時的 panic、VL `allow_partial_response`、operator。vmalert、Alertmanager、vmagent、VM single 本身停機與 vmalert 的狀態寫回／還原另見文末「其他小實驗」。
 
 ## 結果：延遲矩陣（`matrix/`）
 
 條件：永遠成立的 `rate(lab_m[2m]) > 0`（R = 120s），group `interval` 30s，`-rule.evalDelay` 30s（D）。I ∈ {30, 60, 120}s，L ∈ {0, 60, 120, 180}s，共 12 格；對照組 `rate(lab_m[5m])`。原始資料：`matrix/results/`。
 
-**逐次 evaluation 比對**（`TAG=debug`，`matrix-debug-check.json`）：61 次 evaluation，用每筆 sample 的實際寫入時間預測「視窗 (ts − R, ts] 內有沒有已寫入的 sample」，與 vmalert 回傳筆數 **0 次不符**（另有 9 次寫入時間與 evaluation 相差不到 2 秒，不計）。Rule 回空的原因就是視窗內還沒有寫入的 sample。
+**逐次 evaluation 比對**（`TAG=debug`，`matrix-debug-check.json`）：61 次 evaluation，用每筆 sample 的實際寫入時間預測「視窗 (ts − R, ts] 內有沒有已寫入的 sample」，與 vmalert 回傳筆數 **0 次不符**（另有 6 次寫入時間與 evaluation 相差不到 2 秒，不計）。Rule 回空的原因就是視窗內還沒有寫入的 sample。
 
 **第一次 firing 的秒數**（從資料開始產生算起；— 表示整輪沒有 firing，括號是 pending 被清掉的次數）：
 
@@ -98,9 +98,9 @@ python3 transitions.py faults/results/faults-rf1.jsonl   # 把取樣轉成「故
 
 補充：
 
-- 寫入故障後資料會補回、rule 不補判：vminsert 停 400 秒後查同一段時間，`lab_item{id="0"}` 有 36 筆（scrape 10s，容器時鐘偏慢，約等於全部）；vmagent 停的那段是 0 筆，vmagent 自己停就沒有資料可補。
+- 寫入故障後資料會補回、rule 不補判：vminsert 停 400 秒後查同一段時間，`lab_item{id="0"}` 有 36 筆（scrape 10s，容器時鐘偏慢，約等於全部）；vmagent 停的那段，這裡的查詢沒有回傳筆數（查詢失敗與空結果在取樣裡分不出來）；`up/` 的實驗另外量到那段的原始樣本是 0 筆。
 - 「數量太低」的 `increase()` 規則在資料完全停止時先觸發，約 4 分鐘後因為視窗內沒有 sample 而回空、自動 resolved（vmagent 停 +196s firing、+229s resolved）。
-- `-rule.resendDelay=3m` 的副作用：條件消失後，有 5／23 次 Alertmanager 晚了 134–200 秒才把 alert 標成 resolved；預設值 0／23 次。推論是 vmalert 用對齊後的查詢時間當 `ResolvedAt`（[alerting.go#L585](https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.155.0/app/vmalert/rule/alerting.go#L585)），只有比上次送出時間晚才立即送 resolved（[alerting.go#L883](https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.155.0/app/vmalert/rule/alerting.go#L883)），否則要等下一次續送。這台機器查詢時間落後較多，比例可能偏高。
+- `-rule.resendDelay=3m` 的副作用：條件消失後，有 5／27 次 Alertmanager 晚了約 134–200 秒才把 alert 標成 resolved；預設值 0／27 次。分母是三輪（rf1、rf1b、rf2）裡每台 vmalert 自己的 alert（不含 Watchdog）由 firing 變成不是 firing 的次數，含暖機階段；不含暖機時是 `resendDelay=3m` 4／18 次（約 167–200 秒）、預設值 0／18 次。重算：`python3 lab/vm/faults/resend_lag.py`（定義在腳本檔頭，輸出存在 `faults/results/resend-lag.md`）。推論是 vmalert 用對齊後的查詢時間當 `ResolvedAt`（[alerting.go#L585](https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.155.0/app/vmalert/rule/alerting.go#L585)），只有比上次送出時間晚才立即送 resolved（[alerting.go#L883](https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.155.0/app/vmalert/rule/alerting.go#L883)），否則要等下一次續送。這台機器查詢時間落後較多，比例可能偏高。
 - `vmalert_iteration_missed_total` 在健康階段也每 6–7 分鐘增加 4（每個 group 1 次），是這台機器的時鐘修正造成，不是故障訊號。這次沒有測查詢飽和。
 
 ## 結果：VictoriaLogs（`vl/`）
@@ -157,3 +157,13 @@ Log rule 視窗（`vl-logdelay.json`，唯讀前 11.7 分鐘）：
 | `application/stream+json` | 200 | +1 | +5 | 5 |
 
 `vl_http_errors_total` 三次都是 +0。請求數在讀 body 之前就累加（[jsonline.go#L29](https://github.com/VictoriaMetrics/VictoriaLogs/blob/v1.53.0/app/vlinsert/jsonline/jsonline.go#L29)），所以「有請求、沒收進」可以當規則（`MetaVLRowsNotIngested`）。
+
+## 其他小實驗
+
+各自一個 compose project，VM single、一個假 target、`scrape_interval` 15s，每個情境只跑一次。
+
+| 目錄 | 回答什麼 | 說明 |
+|---|---|---|
+| `stops/` | vmalert、Alertmanager 自己停機時，`up{job="vmalert"}`／`MetaTargetDown`、`vmalert_alerts_send_errors_total`／`MetaNotifierErrors` 第幾秒看得到；vmalert 停機時 Alertmanager 上的 alert 何時消失、重啟後 `for` 是否從頭算（實驗參考 `exp-vm-stops`） | [stops/README.md](stops/README.md) |
+| `state/` | vmalert 設了 `-remoteWrite.url` 與 `-remoteRead.url` 時，重啟後 `for` 有沒有還原、狀態寫回失敗時 `vmalert_remotewrite_errors_total`／`MetaNoRuleWrites` 的反應、狀態用的 VictoriaMetrics 停著時重啟的結果（`exp-vm-state`） | [state/README.md](state/README.md) |
+| `up/` | vmagent 或 VM single 自己停機時，同一組資料上的 `up` 與資料新鮮度心跳看不看得到、另一個觀測端第幾秒看到、停機那段的資料補不補得回（`exp-vm-up`） | [up/README.md](up/README.md) |

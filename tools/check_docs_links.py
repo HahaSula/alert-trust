@@ -154,7 +154,7 @@ def main() -> int:
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import catalog as C
     import component_map as CM
-    cards = {c.get("id"): c for c in C.load_components()}
+    cards = CM.marker_cards(C.load_components(), C.load_systems())
     for p, t in texts.items():
         anchors[p] |= CM.marker_anchors(t, cards)
     refs = load_refs()

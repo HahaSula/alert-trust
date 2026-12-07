@@ -2,6 +2,8 @@
 
 vmalert 只負責評估，不存資料。它從 VictoriaMetrics 或 VictoriaLogs 查詢，把 recording 結果和 alert 狀態寫回 VictoriaMetrics，再把 alert 送到 Alertmanager。**每一個依賴都走網路**，所以它不會和儲存層搶 CPU，但每條網路路徑都可能讓 rule 結果出錯。
 
+這個元件在整個系統裡的位置，見 [VictoriaMetrics 系統地圖](vm-system.md)。
+
 以 v1.155.0 原始碼為準。<span class="at-chip at-ev-code">讀碼</span>
 
 ```mermaid
@@ -42,6 +44,8 @@ vmalert 不用「現在」查詢。實際的查詢時間是：
 - 同一批同時送給所有 Alertmanager，逾時是 `-notifier.sendTimeout`（預設 10s）[^vma-notify-timeout]。
 - 因為是在 group 的 goroutine 裡同步送，一台 Alertmanager 變慢，同 group 的評估時間就跟著拉長，可能開始跳過 evaluation。Prometheus 3.10 以後每台 Alertmanager 各一條 queue，不會這樣。
 - 送出的 alert 帶 `EndsAt = now + 4 × max(interval, -rule.resendDelay)`。**查詢失敗時不續送**，約 2 分鐘後 Alertmanager 把 alert 標成 resolved，連 Watchdog 也一樣。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults][^vma-resend] 見[續送契約](../contracts.md#resend-endsat)。
+- vmalert 自己停掉時也沒有人續送：lab 中停機後約 53 秒，它原本 firing 的 alert 就從 Alertmanager 消失，條件其實仍成立。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-stops]
+- Alertmanager 停掉時 rule 照常評估；`vmalert_alerts_send_errors_total` 約 15 秒後開始增加，`vmalert_alerts_sent_total` 送失敗也會加，不能當成功數。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-stops]
 - 送到之後 Alertmanager 怎麼分組、等多久，見[從觸發到通知](alert-delivery.md)。
 
 ## 寫回 VictoriaMetrics {#remote-write}
@@ -49,6 +53,7 @@ vmalert 不用「現在」查詢。實際的查詢時間是：
 Recording 結果與 `ALERTS`、`ALERTS_FOR_STATE` 先進記憶體裡的 queue（`-remoteWrite.maxQueueSize`，預設 100000）[^vma-rw-queue]，再送到 `-remoteWrite.url`。
 
 - 重試超過 `-remoteWrite.retryMaxTime`（預設 30s）就丟棄[^vma-rw-retry]，`vmalert_remotewrite_dropped_rows_total` 增加。
+- lab 中狀態用的 VictoriaMetrics 停機後約 53 秒，`vmalert_remotewrite_errors_total` 與 `vmalert_remotewrite_dropped_rows_total` 才第一次增加（重試用完才算），這段時間評估照常；停機那段的資料事後沒有補寫。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-state]
 - 這個 queue 在記憶體，不是 vmagent 那種磁碟 buffer。vmalert 重啟時 queue 裡的資料會遺失。
 
 ## 重啟與還原 {#restore}
@@ -57,7 +62,8 @@ Recording 結果與 `ALERTS`、`ALERTS_FOR_STATE` 先進記憶體裡的 queue（
 
 - 只在程序啟動時還原一次，只針對 `for > 0` 的 rule；hot reload 不會觸發。
 - 往回找的範圍是 `-remoteRead.lookback`（預設 1h）[^vma-rr-lookback]。
-- 還原失敗只寫 log，評估照常繼續。狀態用的 VictoriaMetrics 掛掉時 vmalert 重啟，`for` 會從頭計時。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-vl]
+- 兩個都設、狀態用的 VictoriaMetrics 正常時重啟 vmalert（lab 停 20 秒）：alert 啟動後約 18 秒第一次出現就是 firing，`activeAt` 不變，Alertmanager 上沒有消失過；兩個都沒設時重啟，`for` 從頭算。只設其中一個的情況沒有測。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-state][^exp-vm-stops]
+- 還原失敗只寫 log，評估照常繼續。狀態用的 VictoriaMetrics 掛掉時 vmalert 重啟，`for` 會從頭計時。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-state] lab 中 `for: 2m` 的 alert 重啟後約 143 秒才再 firing，它在 Alertmanager 上消失約 110 秒。
 
 ## 和 Prometheus 的差別
 

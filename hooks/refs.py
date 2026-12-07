@@ -1,7 +1,8 @@
 """MkDocs hook: turn [^key] markers into footnotes using catalog/refs.yaml and catalog/refs-code.yaml.
 
 Also: `name` links to the glossary, `<!-- figure: name -->` inline SVG, `<!-- map: plugins -->` and the
-component-map markers (`<!-- component-map: id -->`, `-parts`, `-cases`, `-queries`; tools/component_map.py).
+component-map markers (`<!-- component-map: id -->`, `-parts`, `-cases`, `-queries`; tools/component_map.py; the id
+is a card or a system map in catalog/systems/).
 
 Pages only write the marker; the full citation (pinned source line or experiment result) is appended here,
 so every page cites sources the same way and links are maintained in one place.
@@ -128,7 +129,7 @@ def map_plugins_table(markdown: str, src_uri: str) -> str:
 
 
 # ---------- component maps from the `map` field of a card ----------
-CM_MARKER = re.compile(r"^<!-- component-map(?:-parts|-cases|-queries)?: [a-z0-9_]+ -->$", re.M)
+CM_MARKER = re.compile(r"^<!-- component-map(?:-parts|-cases|-queries)?: [a-z0-9_-]+ -->$", re.M)
 
 
 def component_maps(markdown: str, src_uri: str) -> str:
@@ -148,7 +149,7 @@ def component_maps(markdown: str, src_uri: str) -> str:
         sys.modules[name] = mod
         spec.loader.exec_module(mod)
         mods[name] = mod
-    cards = {c["id"]: c for c in mods["catalog"].load_components(ROOT)}
+    cards = mods["component_map"].marker_cards(mods["catalog"].load_components(ROOT), mods["catalog"].load_systems(ROOT))
     return mods["component_map"].expand(markdown, src_uri, cards, ROOT)
 
 

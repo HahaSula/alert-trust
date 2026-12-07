@@ -2,6 +2,8 @@
 
 vmagent 負責採集，再把資料寫到一個或多個遠端。採集的模型和 Prometheus 很像，差別在寫入：它中間有一層磁碟 buffer，遠端斷線時先存在本地，恢復後補送。
 
+這個元件在整個系統裡的位置，見 [VictoriaMetrics 系統地圖](vm-system.md)。
+
 以 v1.155.0 原始碼為準。<span class="at-chip at-ev-code">讀碼</span>
 
 ```mermaid
@@ -37,8 +39,9 @@ flowchart LR
 
 ## 這對 rule 代表什麼
 
-- **資料會補回，rule 不會補判。**vminsert 停 400 秒時資料留在 vmagent 的 buffer，事後查同一段時間幾乎沒有缺口，但 rule 當下確實看不到資料，事後看圖會以為不該漏報。vmagent 自己停的那段則是 0 筆，沒有資料可補。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults]
+- **資料會補回，rule 不會補判。**vminsert 停 400 秒時資料留在 vmagent 的 buffer，事後查同一段時間幾乎沒有缺口，但 rule 當下確實看不到資料，事後看圖會以為不該漏報。vmagent 自己停的那段則是 0 筆，沒有資料可補。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults][^exp-vm-up]
 - **資料停止時 rule 不報錯。**條件型 alert 還會繼續 firing 約 6 分鐘才 resolved，因為 vmalert 的 instant 查詢會往回找 5 分鐘。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults][^vma-querystep]
 - **`vmagent_remotewrite_pending_data_bytes` 會反映積壓**：lab 中 vminsert 停機時升到 1366 bytes（30 條 series，低流量）；門檻要依流量設定。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults]
+- vmagent 停掉後，它寫進 VictoriaMetrics 的 `up` 不會變 0——lab 中停 300 秒，同一個 VictoriaMetrics 查到的 `up` 一直是最後一筆的 1，`up == 0` 沒有響；另一個 vmagent 抓它，約 43 秒看到 0。資料新鮮度的 heartbeat 約 143 秒不再 firing。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-up]
 
 所以 vmagent 卡片的第 1 級訊號是每個關鍵 job 一條資料新鮮度 heartbeat，而不是 vmagent 自己的 metric。

@@ -1,0 +1,517 @@
+# VictoriaMetrics 系統地圖（vmagent、VictoriaMetrics、vmalert 三張卡畫在同一張圖；格式見 docs/contributing.md#system-map）。
+# 每條線重述三個架構頁或 VictoriaMetrics Rule 信任邊際報告已有的一句話，等級與註腳照原句；只出現在架構頁流程圖裡、或原句沒有註腳的線是 inferred。修改時照 docs/contributing.md 的畫線規則。
+id: vm-system
+name: VictoriaMetrics 系統
+members:
+- vmagent
+- victoriametrics
+- vmalert
+map:
+  basis: VictoriaMetrics v1.155.0
+  page: architecture/vm-system.md
+  views:
+  - id: write
+    title: 資料怎麼寫進儲存
+  - id: query
+    title: rule 怎麼查資料、資料壞了會看到什麼
+  - id: notify
+    title: 通知與重啟還原
+  rows:
+  - id: vmagent
+    title: vmagent｜採集與送出
+    label: vmagent
+    parts:
+    - ext-target
+    - vmagent-scrape
+    - vmagent-queue
+    - vmagent-disk-buffer
+    - vmagent-sender
+    - vmagent-process
+  - id: storage
+    title: 儲存與查詢｜vminsert／vmstorage／vmselect（single 是同一個行程）
+    label: 儲存與查詢
+    parts:
+    - ~
+    - vminsert
+    - vminsert-overload
+    - vmstorage
+    - vmstorage-disk-readonly
+    - vmselect
+    - vmselect-concurrency
+    - vmselect-latency-offset
+  - id: vmalert
+    title: vmalert｜rule 評估與通知
+    label: vmalert
+    parts:
+    - ext-alertmanager
+    - vmalert-group
+    - vmalert-query
+    - vmalert-notify
+    - vmalert-remote-write
+    - vmalert-state-restore
+    - vmalert-process
+  - id: cross
+    title: 橫跨各段
+    parts:
+    - ~
+    - vm-process
+    - vmalert-cross
+  parts:
+  - id: vmagent-scrape
+    name: Scrape
+    title: Scrape（每個 target 一條 scrape loop）
+    card: vmagent
+    anchor: scrape
+    signals:
+    - job-freshness
+    - scrape-health
+    - scrape-ratio
+  - id: vmagent-queue
+    name: Queue
+    title: 每個 -remoteWrite.url 的記憶體 queue
+    card: vmagent
+    anchor: remote-write
+  - id: vmagent-disk-buffer
+    name: 磁碟 buffer
+    title: 磁碟 buffer（-remoteWrite.tmpDataPath）
+    card: vmagent
+    anchor: remote-write
+    signals:
+    - data-dropped
+    - buffer-time-to-full
+    silent_failures:
+    - backfill-hides-gap
+    blind_spots:
+    - backfill-not-rejudged
+    - buffer-dropped-range
+  - id: vmagent-sender
+    name: Worker 送出
+    title: worker 送出（HTTP 到遠端）
+    card: vmagent
+    anchor: remote-write
+    signals:
+    - remote-write-retries
+  - id: vmagent-process
+    name: 行程與設定
+    title: vmagent 行程與設定
+    card: vmagent
+    signals:
+    - vmagent-down
+    silent_failures:
+    - down-keeps-firing
+    - self-up-stays-one
+  - id: vminsert
+    name: vminsert
+    title: vminsert：依 series 分片、複寫、改送健康節點（也代表整個 vminsert）
+    card: victoriametrics
+    anchor: vminsert
+  - id: vminsert-overload
+    name: 過載丟資料
+    title: vminsert：過載丟資料（-dropSamplesOnOverload）
+    card: victoriametrics
+    anchor: vminsert
+    signals:
+    - rows-dropped
+  - id: vmstorage
+    name: vmstorage
+    title: vmstorage 整個角色（停了或連不上）
+    card: victoriametrics
+    anchor: vmstorage
+    signals:
+    - storage-reachable
+  - id: vmstorage-disk-readonly
+    name: 唯讀與磁碟
+    title: vmstorage：可用空間與唯讀
+    card: victoriametrics
+    anchor: vmstorage
+    signals:
+    - read-only
+    - disk-space
+    silent_failures:
+    - readonly-no-error
+    - disk-zero-panic
+  - id: vmselect
+    name: vmselect
+    title: vmselect：同時問所有 vmstorage、合併結果、partial response（也代表整個 vmselect）
+    card: victoriametrics
+    anchor: vmselect
+    signals:
+    - partial-results
+    silent_failures:
+    - partial-false-low
+    - deny-partial-param-name
+    blind_spots:
+    - partial-missing-series
+  - id: vmselect-concurrency
+    name: 併發上限
+    title: vmselect：併發上限與排隊（429）
+    card: victoriametrics
+    anchor: vmselect
+    signals:
+    - query-saturation
+    blind_spots:
+    - which-query-saturates
+  - id: vmselect-latency-offset
+    name: latencyOffset
+    title: vmselect：最新資料的 -search.latencyOffset
+    card: victoriametrics
+    anchor: vmselect
+  - id: vmalert-group
+    name: Group
+    title: Group（每個 group 一條 goroutine）
+    card: vmalert
+    anchor: group
+    signals:
+    - rules-loaded
+    - group-ratio
+    - results-limit
+    silent_failures:
+    - saturation-missed-zero
+  - id: vmalert-query
+    name: 查詢
+    title: 查詢（查詢時間、資料源 HTTP 查詢）
+    card: vmalert
+    anchor: query-time
+    signals:
+    - rule-errors
+    silent_failures:
+    - write-path-keeps-firing
+    blind_spots:
+    - which-rule-saturates
+    - window-too-short-empty
+  - id: vmalert-notify
+    name: 送通知
+    title: 送通知（同步送所有 Alertmanager、EndsAt）
+    card: vmalert
+    anchor: notify
+    signals:
+    - notifier-errors
+    - resolve-settings
+    silent_failures:
+    - query-fail-false-resolved
+    - resend-delay-late-resolved
+  - id: vmalert-remote-write
+    name: 寫回 VM
+    title: 寫回 VictoriaMetrics（記憶體 queue）
+    card: vmalert
+    anchor: remote-write
+    signals:
+    - state-write
+  - id: vmalert-state-restore
+    name: 重啟與還原
+    title: 重啟與還原（ALERTS_FOR_STATE）
+    card: vmalert
+    anchor: restore
+    blind_spots:
+    - for-restore-result
+  - id: vmalert-process
+    name: 行程與設定
+    title: vmalert 行程與設定
+    card: vmalert
+    signals:
+    - vmalert-down
+    - config-reload
+    silent_failures:
+    - down-drops-alerts
+  - id: vm-process
+    name: 儲存的行程
+    title: 行程與設定（vminsert、vmselect、vmstorage、single 共用）
+    card: victoriametrics
+    signals:
+    - components-up
+    - restarts
+  - id: vmalert-cross
+    name: 跨段的檢查
+    title: 跨段的檢查（從 rule 評估一路到通知）
+    card: vmalert
+    signals:
+    - watchdog
+  - id: ext-target
+    name: Target
+    title: 被抓的 target
+    external: true
+  - id: ext-alertmanager
+    name: Alertmanager
+    external: true
+  flows:
+  - from: vminsert
+    to: vmagent-disk-buffer
+    kind: blocks
+    view: write
+    text: vminsert 停 400 秒時資料留在 vmagent 的 buffer，事後查同一段時間幾乎沒有缺口，但 rule 當下確實看不到資料
+    evidence: tested
+    refs:
+    - exp-vm-faults
+  - from: vminsert
+    to: vmagent-queue
+    kind: blocks
+    view: write
+    text: 關掉磁碟 buffer（-remoteWrite.disableOnDiskQueue）時：遠端跟不上，資料直接消失
+    evidence: code
+    refs:
+    - vmag-nodisk
+  - from: vmagent-process
+    to: vmstorage
+    kind: blocks
+    view: write
+    text: vmagent 自己停的那段則是 0 筆，沒有資料可補
+    evidence: tested
+    refs:
+    - exp-vm-up
+  - from: vmstorage
+    to: vminsert
+    kind: blocks
+    view: write
+    text: 節點無法連線時，資料改送到健康的節點
+    evidence: code
+    refs:
+    - vmi-reroute-unavail
+  - from: vmstorage
+    to: vminsert-overload
+    kind: blocks
+    view: write
+    text: 開了 -dropSamplesOnOverload 之後節點過載就直接丟資料，而且發生在複製之前
+    evidence: code
+    refs:
+    - vmi-drop
+  - from: vmstorage-disk-readonly
+    to: vminsert
+    kind: blocks
+    view: write
+    text: 可用空間低於 -storage.minFreeDiskSpaceBytes（預設 100MB）時切成唯讀；vminsert 把資料轉到其他節點
+    evidence: code
+    refs:
+    - vst-minfree
+    - vst-readonly
+  - from: vmalert-group
+    to: vmalert-remote-write
+    kind: handoff
+    view: write
+    text: Recording 結果與 ALERTS、ALERTS_FOR_STATE 先進記憶體裡的 queue（-remoteWrite.maxQueueSize，預設 100000），再送到 -remoteWrite.url
+    evidence: code
+    refs:
+    - vma-rw-queue
+  - from: vminsert
+    to: vmalert-remote-write
+    kind: blocks
+    view: write
+    text: 重試超過 -remoteWrite.retryMaxTime（預設 30s）就丟棄，vmalert_remotewrite_dropped_rows_total 增加
+    evidence: code
+    refs:
+    - vma-rw-retry
+  - from: vmalert-process
+    to: vmalert-remote-write
+    kind: blocks
+    view: write
+    text: 這個 queue 在記憶體，不是 vmagent 那種磁碟 buffer。vmalert 重啟時 queue 裡的資料會遺失
+    evidence: inferred
+  - from: ext-target
+    to: vmagent-scrape
+    kind: handoff
+    view: write
+    text: Target 經 scrape 進到 scrape loop（頁面的流程圖）
+    evidence: inferred
+  - from: vmagent-scrape
+    to: vmagent-queue
+    kind: handoff
+    view: write
+    text: scrape loop 把資料交給每個 URL 的 queue（頁面的流程圖）
+    evidence: inferred
+  - from: vmagent-queue
+    to: vmagent-disk-buffer
+    kind: handoff
+    view: write
+    text: queue 記憶體滿了時，交給磁碟 buffer（頁面的流程圖）
+    evidence: inferred
+  - from: vmagent-queue
+    to: vmagent-sender
+    kind: handoff
+    view: write
+    text: queue 交給 worker（頁面的流程圖）
+    evidence: inferred
+  - from: vmagent-disk-buffer
+    to: vmagent-sender
+    kind: handoff
+    view: write
+    text: 磁碟 buffer 交給 worker（頁面的流程圖）
+    evidence: inferred
+  - from: vmagent-sender
+    to: vminsert
+    kind: handoff
+    view: write
+    text: worker 以 HTTP 送到 VictoriaMetrics（頁面的流程圖）
+    evidence: inferred
+  - from: vminsert
+    to: vmstorage
+    kind: handoff
+    view: write
+    text: vminsert 把資料交給 vmstorage（頁面的流程圖）
+    evidence: inferred
+  - from: vmalert-remote-write
+    to: vminsert
+    kind: handoff
+    view: write
+    text: remote write queue 把資料交給 VictoriaMetrics（頁面的流程圖）
+    evidence: inferred
+  - from: vmagent-process
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: 資料停止時 rule 不報錯：條件型 alert 還會繼續 firing 約 6 分鐘才 resolved，因為 vmalert 的 instant 查詢會往回找 5 分鐘
+    evidence: tested
+    refs:
+    - exp-vm-faults
+    - vma-querystep
+  - from: vmstorage
+    to: vmselect
+    kind: blocks
+    view: query
+    text: 有節點失敗時，預設回 partial response，HTTP 200；vm_partial_results_total 增加
+    evidence: tested
+    refs:
+    - vms-partial
+    - exp-vm-faults
+  - from: vmselect-concurrency
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: Rule 和 dashboard 共用同一組併發上限，所以 dashboard 的重查詢會讓 vmalert 收到 429
+    evidence: inferred
+  - from: vmstorage-disk-readonly
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: 所有節點都唯讀時，資料寫不進去，rule 不報錯，只會看到資料變舊
+    evidence: tested
+    refs:
+    - exp-vm-faults
+  - from: vmstorage
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: RF=1 時一台 vmstorage 掛：結果少一部分，increase 類的「數量太低」規則假觸發（lab：4 分鐘故障中持續 66 秒）
+    evidence: tested
+    refs:
+    - exp-vm-faults
+  - from: vminsert
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: vminsert 全掛：不報錯，資料變舊；條件 alert 繼續 firing 約 6 分鐘
+    evidence: tested
+    refs:
+    - exp-vm-faults
+  - from: vmalert-query
+    to: vmselect
+    kind: handoff
+    view: query
+    text: vmalert 從 VictoriaMetrics 查詢
+    evidence: inferred
+  - from: vmalert-query
+    to: vmalert-group
+    kind: blocks
+    view: query
+    text: 查詢失敗會很快返回，所以查詢飽和（429）時 iteration_missed 仍是 0
+    evidence: inferred
+  - from: vmalert-query
+    to: vmselect-latency-offset
+    kind: handoff
+    view: query
+    text: vmselect 另有 -search.latencyOffset（預設 30s），查詢時間比它新時會被改成 now - 30s，只把 eval_delay 調小拿不到更新的資料
+    evidence: code
+    refs:
+    - vms-latency
+  - from: vm-process
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: VictoriaMetrics single 停：查它的 vmalert 約 10–20 秒起 rule 的 health 是 err；原本 firing 的 alert 約 48 秒從 Alertmanager 消失
+    evidence: tested
+    refs:
+    - exp-vm-up
+  - from: vmselect
+    to: vmstorage
+    kind: handoff
+    view: query
+    text: vmselect（同時問所有節點）連到 vmstorage（頁面的流程圖）
+    evidence: inferred
+  - from: vmselect
+    to: vmalert-notify
+    kind: blocks
+    view: notify
+    text: vmselect 全掛：查詢失敗，約 2 分鐘後假 resolved
+    evidence: tested
+    refs:
+    - exp-vm-faults
+  - from: vmalert-group
+    to: vmalert-notify
+    kind: handoff
+    view: notify
+    text: 每條 alerting rule 評估完，立刻同步送通知，等每一台 Alertmanager 都回應（或逾時）才換下一條 rule
+    evidence: code
+    refs:
+    - vma-exec-send
+    - vma-notify-send
+  - from: vmalert-notify
+    to: ext-alertmanager
+    kind: handoff
+    view: notify
+    text: 立刻同步送給所有 Alertmanager，等每一台都回應（或逾時）才換下一條 rule
+    evidence: code
+    refs:
+    - vma-exec-send
+    - vma-notify-send
+  - from: ext-alertmanager
+    to: vmalert-group
+    kind: blocks
+    view: notify
+    text: 因為是在 group 的 goroutine 裡同步送，一台 Alertmanager 變慢，同 group 的評估時間就跟著拉長，可能開始跳過 evaluation
+    evidence: inferred
+  - from: vmalert-query
+    to: vmalert-notify
+    kind: blocks
+    view: notify
+    text: 查詢失敗時不續送，約 2 分鐘後 Alertmanager 把 alert 標成 resolved，連 Watchdog 也一樣
+    evidence: tested
+    refs:
+    - exp-vm-faults
+    - vma-resend
+  - from: vmselect
+    to: vmalert-state-restore
+    kind: handoff
+    view: notify
+    text: 要同時設 -remoteWrite.url 和 -remoteRead.url，重啟時才會從 ALERTS_FOR_STATE 還原 for 的計時
+    evidence: inferred
+  - from: vmselect
+    to: vmalert-state-restore
+    kind: blocks
+    view: notify
+    text: 狀態用的 VictoriaMetrics 掛掉時 vmalert 重啟，for 會從頭計時
+    evidence: tested
+    refs:
+    - exp-vm-state
+  - from: ext-alertmanager
+    to: vmalert-notify
+    kind: blocks
+    view: notify
+    text: Alertmanager 停掉時 rule 照常評估；vmalert_alerts_send_errors_total 約 15 秒後開始增加
+    evidence: tested
+    refs:
+    - exp-vm-stops
+  - from: vmalert-process
+    to: vmalert-state-restore
+    kind: blocks
+    view: notify
+    text: 兩個都設、狀態用的 VictoriaMetrics 正常時重啟 vmalert：alert 啟動後約 18 秒第一次出現就是 firing，activeAt 不變；兩個都沒設時重啟，for 從頭算
+    evidence: tested
+    refs:
+    - exp-vm-state
+    - exp-vm-stops
+  - from: vmalert-process
+    to: vmalert-notify
+    kind: blocks
+    view: notify
+    text: vmalert 自己停掉時也沒有人續送：停機後約 53 秒，它原本 firing 的 alert 就從 Alertmanager 消失，條件其實仍成立
+    evidence: tested
+    refs:
+    - exp-vm-stops

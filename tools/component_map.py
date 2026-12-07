@@ -21,6 +21,11 @@ Cards with map.views get the second drawing (ViewLayout): the boxes sit at the s
 card, each picture draws only its own flows and fades the boxes no drawn line touches; blanks (`~`) in
 rows[].parts keep a cell empty. Cards without views keep the first drawing (Layout) unchanged.
 
+System maps (catalog/systems/*.yaml; tools/catalog.py check_system_map) draw several cards in one picture. They go
+through system_card, which gives them the shape of a card with views (parts carry `card` or `external: true`), so
+they use the second drawing; only component-map and component-map-parts apply, the latter printed by
+render_system_parts. marker_cards builds the {id: card} lookup the markers use, cards and system maps together.
+
 No JavaScript: the SVG is generated here and every node is an `<a href>` to the part's section on the same page.
 Nothing here is specific to one card. tools/build_map.py puts index() into catalog/map.yaml.
 """
@@ -36,7 +41,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 
-MARKER = re.compile(r"^<!-- (component-map|component-map-parts|component-map-cases|component-map-queries): ([a-z0-9_]+) -->$",
+MARKER = re.compile(r"^<!-- (component-map|component-map-parts|component-map-cases|component-map-queries): ([a-z0-9_-]+) -->$",
                     re.M)
 EXTERNAL = "external"
 # anchors the markers add to the page on a card without views and without part text (besides #part-<id> and
@@ -83,6 +88,8 @@ def assignments(card: dict) -> dict[str, dict[str, list]]:
     """{part id: {"signals": [...], "silent": [...], "blind": [...]}} in card order.
     Signals come from map.parts[].signals (part order, a signal may sit on several parts) when the card uses that
     form, otherwise from signals[].part (one part per signal)."""
+    if is_system(card):
+        return system_assignments(card)
     out = {p["id"]: {"signals": [], "silent": [], "blind": []} for p in parts(card)}
     fields = [("silent", "silent_failures"), ("blind", "blind_spots")]
     if signals_on_parts(card):
@@ -96,6 +103,81 @@ def assignments(card: dict) -> dict[str, dict[str, list]]:
             if isinstance(x, dict) and x.get("part") in out:
                 out[x["part"]][key].append(x)
     return out
+
+
+# ---------- system maps (catalog/systems/*.yaml): several cards in one picture ----------
+def system_card(system: dict, cards: dict[str, dict]) -> dict:
+    """A system map as a card the drawing functions take: id, name and map from the system file, `members` the
+    member cards ({id: card}; a missing card counts as empty). The parts carry `card` (or `external: true`) and
+    the ids of their signals, silent failures and blind spots in that card (system_assignments)."""
+    return {"id": system["id"], "name": system["name"], "map": system["map"], "_path": system.get("_path"),
+            "members": {cid: cards.get(cid) or {} for cid in system.get("members") or []}}
+
+
+def is_system(card: dict) -> bool:
+    return "members" in card
+
+
+def is_external(p: dict) -> bool:
+    return p.get("external") is True
+
+
+def system_assignments(card: dict) -> dict[str, dict[str, list]]:
+    """{part id: {"signals", "silent", "blind"}} of a system map: the items of the part's own card, in part order."""
+    out = {}
+    for p in parts(card):
+        member = card["members"].get(p.get("card")) or {}
+        a = {}
+        for key, field in (("signals", "signals"), ("silent", "silent_failures"), ("blind", "blind_spots")):
+            by_id = {x.get("id"): x for x in member.get(field) or [] if isinstance(x, dict) and x.get("id")}
+            a[key] = [by_id[i] for i in p.get(field) or [] if i in by_id]
+        out[p["id"]] = a
+    return out
+
+
+def marker_cards(cards, systems: list[dict] | None = None) -> dict[str, dict]:
+    """{id: card} for the page markers: every card (list or {id: card}) and every system map (as system_card).
+    hooks/refs.py, check_docs_links.py, validate.py and main() all build the lookup here."""
+    by_id = dict(cards) if isinstance(cards, dict) else {c.get("id"): c for c in cards}
+    out = dict(by_id)
+    for s in systems or []:
+        if isinstance(s, dict) and s.get("id") and isinstance(s.get("map"), dict) and s["id"] not in by_id:
+            out[s["id"]] = system_card(s, by_id)
+    return out
+
+
+def system_index(system: dict, cards: dict[str, dict]) -> dict:
+    """A system map in catalog/map.yaml (tools/build_map.py): what a skill reads instead of the picture."""
+    card = system_card(system, cards)
+    m = system["map"]
+    out_parts = []
+    for p in parts(card):
+        e = {"id": p["id"], "name": p["name"]}
+        if is_external(p):
+            e["external"] = True
+        else:
+            e["card"] = p.get("card")
+            if p.get("anchor"):
+                e["anchor"] = p["anchor"]
+            e["signals"] = list(p.get("signals") or [])
+            e["silent_failures"] = list(p.get("silent_failures") or [])
+            e["blind_spots"] = list(p.get("blind_spots") or [])
+        out_parts.append(e)
+    out = {"name": system["name"], "members": list(system.get("members") or []), "page": m.get("page")}
+    if m.get("basis"):
+        out["basis"] = m["basis"]
+    out.update({"views": [{"id": v["id"], "title": v["title"]} for v in m.get("views") or []],
+                "rows": [{"id": r["id"], "title": r["title"], "parts": row_parts(r)} for r in m.get("rows") or []],
+                "parts": out_parts,
+                "flows": [{k: f[k] for k in ("from", "to", "kind", "view", "evidence") if k in f}
+                          for f in m.get("flows") or []]})
+    return out
+
+
+def row_label(row: dict) -> str:
+    """What the band of a row shows in the second drawing: `label` (system maps, a short name when the title is too
+    long for the band header) or the title."""
+    return row.get("label") or row["title"]
 
 
 def row_parts(row: dict) -> list[str]:
@@ -442,6 +524,8 @@ COUNT2_Y = 50       # the count line under a name on two lines
 
 def view_count_texts(card: dict, p: dict, a: dict) -> list[str]:
     """The second line of a box (signals of this card, status counters), the usual form first, shorter forms after."""
+    if is_external(p):
+        return ["行程外"]
     ns, nc = len(a["signals"]), len(p.get("counters") or [])
     if ns and nc:
         return [f"訊號 {ns}｜計數 {nc}", f"訊號{ns}｜計數{nc}"]
@@ -488,7 +572,7 @@ class ViewLayout:
             n.w, n.x = self.nw, self.col_x(n.col)
         self.flows = list(flows)
         self.badges = badges or {}
-        self.title_end = {r: M + PAD + text_width(row["title"], TITLE_SIZE, True) for r, row in enumerate(self.rows)}
+        self.title_end = {r: M + PAD + text_width(row_label(row), TITLE_SIZE, True) for r, row in enumerate(self.rows)}
         self.fixed_gap_h = gap_h
         self._route()
 
@@ -945,6 +1029,7 @@ LEGEND = {
     "step": "強調色＋數字：這種查詢經過的元件，數字是步驟",
     "spread": "框線：被波及的元件，見下方的表",
     "dim-query": "淡色：這種查詢沒有碰到的元件",
+    "ext": "虛線框：行程外，不可點",
 }
 
 
@@ -1020,6 +1105,8 @@ def _legend(items: list[tuple[str, str]], y0: float, uid: str) -> tuple[list[str
             out.append(f'<rect class="cm-node cm-node-step" x="{x:.1f}" y="{y - 7:.1f}" width="28" height="14" rx="3"/>')
         elif kind == "spread":
             out.append(f'<rect class="cm-node cm-node-spread" x="{x:.1f}" y="{y - 7:.1f}" width="28" height="14" rx="3"/>')
+        elif kind == "ext":
+            out.append(f'<rect class="cm-node-ext" x="{x:.1f}" y="{y - 7:.1f}" width="28" height="14" rx="3"/>')
         else:
             out.append(f'<rect class="cm-node cm-dim" x="{x:.1f}" y="{y - 7:.1f}" width="28" height="14" rx="3"/>')
         out.append(f'<text class="cm-legend" x="{x + 36:.1f}" y="{y + 4:.1f}">{esc(label)}</text>')
@@ -1072,7 +1159,7 @@ def svg_view(card: dict, view: str | None = None, query: dict | None = None, uid
     for r, row in enumerate(L.rows):
         by = L.band_y[r]
         out.append(f'<rect class="cm-band" x="{M}" y="{by:.1f}" width="{W - 2 * M}" height="{HEAD + NH + BPAD}" rx="6"/>')
-        out.append(f'<text class="cm-row" x="{M + PAD}" y="{by + 19:.1f}">{esc(row["title"])}</text>')
+        out.append(f'<text class="cm-row" x="{M + PAD}" y="{by + 19:.1f}">{esc(row_label(row))}</text>')
     for e in L.edges:
         f = e["flow"]
         d = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in L.points(e))
@@ -1083,6 +1170,11 @@ def svg_view(card: dict, view: str | None = None, query: dict | None = None, uid
                    f'<path class="{cls}" d="{d}" marker-end="url(#{uid}-{"bar" if blocks else "ah"})"/></g>')
     for n in L.nodes.values():
         p = pmap[n.key]
+        if is_external(p):   # a system map's end outside the processes: dashed, grey, not a link
+            out.append(f'<g class="cm-ext{"" if n.key in lit else " cm-dim"}"><title>{esc(p.get("title") or n.name)}（行程外）</title>'
+                       f'<rect class="cm-node-ext" x="{n.x:.1f}" y="{n.y:.1f}" width="{n.w:.1f}" height="{NH}" rx="6"/>'
+                       + _box_text(card, n, p, asg[n.key]) + "</g>")
+            continue
         cls = "cm-node" + (" cm-node-step" if n.key in steps else " cm-node-spread" if n.key in spread else "")
         link_cls = "cm-link" + ("" if n.key in lit else " cm-dim")
         out.append(f'<a class="{link_cls}" href="{link}#part-{n.key}"><title>{esc(p.get("title") or n.name)}</title>'
@@ -1108,6 +1200,8 @@ def svg_view(card: dict, view: str | None = None, query: dict | None = None, uid
             items.append(("spread", LEGEND["spread"]))
     if any(k not in lit for k in L.nodes):
         items.append(("dim", LEGEND["dim-query" if query else "dim-view"]))
+    if any(is_external(pmap[k]) for k in L.nodes):
+        items.append(("ext", LEGEND["ext"]))
     leg, bottom = _legend(items, L.legend_y, uid)
     out += leg
     out.append("</svg>")
@@ -1430,6 +1524,12 @@ def render_queries(card: dict, page_uri: str) -> str:
     return "\n".join(out)
 
 
+def view_end(card: dict, names: dict, pid: str) -> str:
+    """One end in a view's flow table: a link to #part-<id>; an external end of a system map adds （行程外）."""
+    ext = is_system(card) and any(is_external(p) and p["id"] == pid for p in parts(card))
+    return f"[{names[pid]}](#part-{pid})" + ("（行程外）" if ext else "")
+
+
 def render_views(card: dict, page_uri: str) -> str:
     """component-map on a card with views: the basis, then per view the picture and the table of its flows."""
     names = part_names(card)
@@ -1440,7 +1540,7 @@ def render_views(card: dict, page_uri: str) -> str:
         out += [f"### {v['title']} {{#view-{v['id']}}}", "", figure_view(card, view=v["id"]), "",
                 "| 從 → 到 | 種類 | 說明 | 依據 |", "|---|---|---|---|"]
         for f in figure_flows(card, view=v["id"]):
-            out.append(f"| [{names[f['from']]}](#part-{f['from']}) → [{names[f['to']]}](#part-{f['to']}) | "
+            out.append(f"| {view_end(card, names, f['from'])} → {view_end(card, names, f['to'])} | "
                        f"{KIND_TEXT.get(f.get('kind'), '—')} | {cell(sentence(f))} | {basis(card, f, page_uri)} |")
         out.append("")
     return "\n".join(out)
@@ -1537,6 +1637,59 @@ def render_parts_text(card: dict, page_uri: str) -> str:
     return "\n".join(out)
 
 
+def render_system_parts(card: dict, page_uri: str) -> str:
+    """component-map-parts of a system map: one section per row (#row-<id>), a table per row (段落｜行程｜訊號｜
+    靜默失效｜盲區; every part has #part-<id>), then the gaps: parts without signals, parts no picture draws a line
+    to, and the silent failures / blind spots of the member cards no part names."""
+    asg = assignments(card)
+    pmap = {p["id"]: p for p in parts(card)}
+    members = card["members"]
+    out = ['<span id="map-parts"></span>', ""]
+    for row in card["map"]["rows"]:
+        out += [f"### {row['title']} {{#row-{row['id']}}}", "",
+                "| 段落 | 行程 | 訊號 | 靜默失效 | 盲區 |", "|---|---|---|---|---|"]
+        for pid in row_parts(row):
+            p = pmap[pid]
+            name = cell(p["name"])
+            member = members.get(p.get("card")) or {}
+            arch = (member.get("architecture") or "").partition("#")[0]
+            if p.get("anchor") and arch:
+                name = f"[{name}]({rel(page_uri, arch)}#{p['anchor']})"
+            head = f'<span id="part-{pid}"></span>{name}'
+            if p.get("title") and p["title"] != p["name"]:
+                head += f"<br>{cell(p['title'])}"
+            if is_external(p):
+                out.append(f"| {head} | 行程外 | — | — | — |")
+                continue
+            comp = rel(page_uri, f"components/{p['card']}.md")
+            a = asg[pid]
+            sig = "<br>".join(f"[`{x['id']}`]({comp}#{x['id']}) {cell(x.get('question', ''))}" for x in a["signals"]) or "—"
+            sil = "<br>".join(cell(x.get("text", "")) for x in a["silent"]) or "—"
+            bl = "<br>".join(cell(x.get("what", "")) for x in a["blind"]) or "—"
+            out.append(f"| {head} | [{cell(member.get('name', p['card']))}]({comp}) | {sig} | {sil} | {bl} |")
+        out.append("")
+    link = lambda p: f"[{p['name']}](#part-{p['id']})"  # noqa: E731
+    no_sig = [link(p) for p in parts(card) if not is_external(p) and not asg[p["id"]]["signals"]]
+    if no_sig:
+        out += ["沒有訊號的段：" + "、".join(no_sig) + "。", ""]
+    ends = {x for f in card["map"].get("flows") or [] for x in (f["from"], f["to"])}
+    no_line = [link(p) for p in parts(card) if p["id"] not in ends]
+    if no_line:
+        out += ["任何一張圖都沒有線的段：" + "、".join(no_line) + "。", ""]
+    used = {(p.get("card"), field, i) for p in parts(card) for field in ("silent_failures", "blind_spots")
+            for i in p.get(field) or []}
+    loose = []
+    for cid, member in members.items():
+        comp = rel(page_uri, f"components/{cid}.md")
+        for field, label, key in (("silent_failures", "靜默失效", "text"), ("blind_spots", "盲區", "what")):
+            for x in member.get(field) or []:
+                if isinstance(x, dict) and (cid, field, x.get("id")) not in used:
+                    loose.append(f"- [{member.get('name', cid)}]({comp}) {label}：{' '.join(str(x.get(key, '')).split())}")
+    if loose:
+        out += ["沒有掛到任何一段的項目：", ""] + loose + [""]
+    return "\n".join(out)
+
+
 def expand(markdown: str, page_uri: str, cards: dict[str, dict], root: str = C.ROOT) -> str:
     """Replace the four markers. An unknown card or a card without `map` raises (validate reports it first)."""
     def repl(m):
@@ -1544,6 +1697,12 @@ def expand(markdown: str, page_uri: str, cards: dict[str, dict], root: str = C.R
         card = cards.get(cid)
         if not card or not has_map(card):
             raise ValueError(f"{page_uri}: <!-- {kind}: {cid} --> 的卡片不存在或沒有 map")
+        if is_system(card):
+            if kind == "component-map":
+                return render_views(card, page_uri)
+            if kind == "component-map-parts":
+                return render_system_parts(card, page_uri)
+            raise ValueError(f"{page_uri}: <!-- {kind}: {cid} --> 系統地圖只有 component-map 與 component-map-parts")
         if kind == "component-map":
             return render_views(card, page_uri) if has_views(card) else render_map(card, page_uri)
         if kind == "component-map-parts":
@@ -1564,6 +1723,13 @@ def marker_anchors(text: str, cards: dict[str, dict]) -> set[str]:
         kind, card = m.group(1), cards.get(m.group(2))
         if not card or not has_map(card):
             ids |= set(MAP_ANCHORS[kind])
+            continue
+        if is_system(card):
+            if kind == "component-map":
+                ids |= {f"view-{v['id']}" for v in card["map"].get("views") or []}
+            elif kind == "component-map-parts":
+                ids |= {"map-parts"} | {f"part-{p['id']}" for p in parts(card)} | \
+                    {f"row-{r['id']}" for r in card["map"].get("rows") or []}
             continue
         if kind == "component-map":
             ids |= {f"view-{v['id']}" for v in card["map"]["views"]} if has_views(card) else set(MAP_ANCHORS[kind])
@@ -1592,6 +1758,8 @@ def marker_problems(page: str, text: str, cards: dict[str, dict]) -> list[str]:
         card = cards.get(cid)
         if not card or not has_map(card):
             out.append(f"<!-- {kind}: {cid} --> 的卡片不存在或沒有 map")
+        elif is_system(card) and kind not in ("component-map", "component-map-parts"):
+            out.append(f"<!-- {kind}: {cid} --> 系統地圖只有 component-map 與 component-map-parts")
         elif kind == "component-map-queries":
             if queries_page(card) != page:
                 out.append(f"<!-- {kind}: {cid} --> 要放在卡片的 map.queries_page（{queries_page(card)}）")
@@ -1606,12 +1774,12 @@ def marker_problems(page: str, text: str, cards: dict[str, dict]) -> list[str]:
 def main() -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("card")
+    ap.add_argument("card", help="a card id or a system map id")
     ap.add_argument("--case")
     ap.add_argument("--view")
     ap.add_argument("--query")
     a = ap.parse_args()
-    cards = {c["id"]: c for c in C.load_components()}
+    cards = marker_cards(C.load_components(), C.load_systems())
     card = cards[a.card]
     case = next(c for c in card["map"]["cases"] if c["id"] == a.case) if a.case else None
     query = next(q for q in query_cases(card) if q["id"] == a.query) if a.query else None

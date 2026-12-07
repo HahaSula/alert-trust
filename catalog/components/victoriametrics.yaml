@@ -4,25 +4,33 @@ kind: infra
 family: victoriametrics
 status: draft
 stages: [store, query]
-versions_checked: ["v1.155.0"]
+versions_checked: ["VictoriaMetrics v1.155.0"]
 architecture: architecture/victoriametrics.md
 role: >-
   儲存與查詢。Cluster 版多了「部分節點故障」這種狀態，預設回傳不完整的答案、HTTP 200。
 
 silent_failures:
-  - text: Cluster RF=1 時一台 vmstorage 掛掉會 partial response，increase 類的「數量太低」規則假觸發（lab 中 4 分鐘的故障裡持續 66 秒）。
+  - id: partial-false-low
+    text: Cluster RF=1 時一台 vmstorage 掛掉會 partial response，increase 類的「數量太低」規則假觸發（lab 中 4 分鐘的故障裡持續 66 秒）。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults, vms-partial]
-  - text: vmstorage 唯讀時 rule 不報錯；官方規則沒有引用 vm_storage_is_read_only。
+  - id: readonly-no-error
+    text: vmstorage 唯讀時 rule 不報錯。
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults, vst-readonly]
-  - text: 官方文件寫的 denyPartialResponse 參數名稱沒有作用，vmselect 只認 deny_partial_response。
+    refs: [exp-vm-faults]
+    also:
+      - text: 官方規則沒有引用 vm_storage_is_read_only
+        evidence: code
+        refs: [vst-readonly]
+  - id: deny-partial-param-name
+    text: 官方文件寫的 denyPartialResponse 參數名稱沒有作用，vmselect 只認 deny_partial_response。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults, vms-denypartial]
-  - text: 磁碟突然 0 byte 時先切唯讀，之後可能因 flush 失敗而 panic（lab 未重測）。
+  - id: disk-zero-panic
+    text: 磁碟突然 0 byte 時先切唯讀，之後可能因 flush 失敗而 panic（lab 未重測）。
     evidence: inferred
     source: art-vm
 
@@ -36,9 +44,13 @@ usage:
     refs: [exp-vm-faults, vmi-rf]
   - id: deny-partial-response
     text: 需要完整資料的 rule 在 vmalert group 的 `params` 加 `deny_partial_response=1`；官方文件寫的 `denyPartialResponse` 沒有作用
-    if_not: 全域 `-search.denyPartialResponse` 會讓 dashboard 一起報錯
+    if_not: 沒加時，RF=1 一台 vmstorage 掛掉，「數量太低」這類 rule 會假觸發（lab：故障後 +86 秒到 +152 秒）
     evidence: tested
     refs: [vms-denypartial, vms-partial, exp-vm-faults]
+    also:
+      - text: "改用全域的 `-search.denyPartialResponse` 會連 dashboard 的查詢一起拒絕"
+        evidence: code
+        refs: [vms-partial]
   - id: skip-slow-replicas
     text: '`-search.skipSlowReplicas` 保持關閉'
     if_not: 開了會跳過較慢的副本，RF=2 的保護打折
@@ -61,10 +73,14 @@ usage:
     evidence: code
     refs: [vms-maxconc, vms-queue]
   - id: min-free-disk
-    text: 可用空間低於 `-storage.minFreeDiskSpaceBytes`（預設 100MB）時 vmstorage 切唯讀
+    text: 可用空間低於 `-storage.minFreeDiskSpaceBytes` 時 vmstorage 切唯讀
     if_not: 全部唯讀時 rule 不報錯，只會看到資料變舊
     evidence: tested
     refs: [vst-minfree, vst-readonly, exp-vm-faults]
+    also:
+      - text: 預設值是 100MB
+        evidence: code
+        refs: [vst-minfree]
 
 signals:
   - id: components-up
@@ -76,7 +92,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults]
+    refs: [exp-vm-up, exp-vm-matrix]
+    tested_by: ["exp-vm-up#u2-observer-sees-down"]
     upstream: { status: partial, note: "lab 的 job 名稱是 vm，官方 ServiceDown 的選擇器對到 0 條（只查選擇器，沒有讓 VM 停機）" }
     rules: [rules/victoriametrics/meta.yml#MetaTargetDown]
 
@@ -184,7 +201,8 @@ bad_queries:
     refs: [vms-queue, vms-maxconc]
 
 blind_spots:
-  - what: 哪一條查詢佔滿 vmselect 的併發、或觸發 -search.max* 上限
+  - id: which-query-saturates
+    what: 哪一條查詢佔滿 vmselect 的併發、或觸發 -search.max* 上限
     category: exporter
     why: >-
       本 repo 只核對到總數 `vm_concurrent_select_limit_timeout_total`；`-search.maxQueryDuration`、`-search.maxUniqueTimeseries`、
@@ -192,7 +210,8 @@ blind_spots:
     workaround: 看 vmalert /api/v1/rules 的 lastError
     options: "建議：開 vmselect 的 slow query log（-search.logSlowQueryDuration，預設 5s），對照 vmalert 的錯誤時間"
     section: architecture/victoriametrics.md#vmselect
-  - what: Partial response 少的是哪些 series
+  - id: partial-missing-series
+    what: Partial response 少的是哪些 series
     category: exporter
     why: "`vm_partial_results_total` 只計次數，結果裡沒有標記少了哪一台 vmstorage 的資料"
     workaround: 對照 `vm_rpc_vmstorage_is_reachable` 找出失聯的節點

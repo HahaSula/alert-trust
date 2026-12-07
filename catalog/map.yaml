@@ -2,6 +2,7 @@
 # Skill 讀這份決定元件屬於哪個 plugin、每段有哪些項目；tools/validate.py 會檢查它是否過期。
 # 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。
 # cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。
+# systems.<id>：系統地圖（catalog/systems，幾張卡畫在同一張圖），parts 的 card 是成員卡、anchor 在那張卡的 architecture 頁；圖在 page 的 #part-<id>。
 sections:
 - id: architecture
   title: 架構
@@ -620,12 +621,13 @@ cards:
       why: vmalert 是獨立行程，查詢、寫回狀態、通知各走一條網路路徑。查的是 vmselect 時，一台 vmstorage 掛掉會拿到不完整的答案（HTTP 200）； 沒有同時設 `-remoteWrite.url` 與 `-remoteRead.url` 時，重啟後 `for` 從頭計時
       refs:
       - vma-rr-lookback
-      - exp-vm-vl
       - exp-vm-faults
       - vms-partial
+      - exp-vm-state
+      - exp-vm-stops
     - id: data-latency
       question: 資料從 scrape 到 VictoriaMetrics 查得到，尖峰延遲 L 多久？（例如 vmagent remote write 的佇列延遲；不知道就說不知道，工具會用 L = S）
-      why: vm-range-window 與通知時間都用 max(L, D)：L 大於 eval_delay D 時視窗要更長、偵測更晚；用假設值 L = S 算出的時間可能少算
+      why: vm-range-window 與通知時間的估算都用 max(L, D)：L 大於 eval_delay D 時視窗要更長、偵測更晚（lab 量到的是 vmalert 的 firing 時間，沒有接 Alertmanager）；用假設值 L = S 算出的時間可能少算
       refs:
       - exp-vm-matrix
       - vma-evaldelay
@@ -2853,3 +2855,432 @@ cards:
     - 時鐘同步本身
     - TLS 憑證到期
     - master leader 抓不到時的叢集狀態
+systems:
+  vm-system:
+    name: VictoriaMetrics 系統
+    members:
+    - vmagent
+    - victoriametrics
+    - vmalert
+    page: architecture/vm-system.md
+    basis: VictoriaMetrics v1.155.0
+    views:
+    - id: write
+      title: 資料怎麼寫進儲存
+    - id: query
+      title: rule 怎麼查資料、資料壞了會看到什麼
+    - id: notify
+      title: 通知與重啟還原
+    rows:
+    - id: vmagent
+      title: vmagent｜採集與送出
+      parts:
+      - ext-target
+      - vmagent-scrape
+      - vmagent-queue
+      - vmagent-disk-buffer
+      - vmagent-sender
+      - vmagent-process
+    - id: storage
+      title: 儲存與查詢｜vminsert／vmstorage／vmselect（single 是同一個行程）
+      parts:
+      - vminsert
+      - vminsert-overload
+      - vmstorage
+      - vmstorage-disk-readonly
+      - vmselect
+      - vmselect-concurrency
+      - vmselect-latency-offset
+    - id: vmalert
+      title: vmalert｜rule 評估與通知
+      parts:
+      - ext-alertmanager
+      - vmalert-group
+      - vmalert-query
+      - vmalert-notify
+      - vmalert-remote-write
+      - vmalert-state-restore
+      - vmalert-process
+    - id: cross
+      title: 橫跨各段
+      parts:
+      - vm-process
+      - vmalert-cross
+    parts:
+    - id: vmagent-scrape
+      name: Scrape
+      card: vmagent
+      anchor: scrape
+      signals:
+      - job-freshness
+      - scrape-health
+      - scrape-ratio
+      silent_failures: []
+      blind_spots: []
+    - id: vmagent-queue
+      name: Queue
+      card: vmagent
+      anchor: remote-write
+      signals: []
+      silent_failures: []
+      blind_spots: []
+    - id: vmagent-disk-buffer
+      name: 磁碟 buffer
+      card: vmagent
+      anchor: remote-write
+      signals:
+      - data-dropped
+      - buffer-time-to-full
+      silent_failures:
+      - backfill-hides-gap
+      blind_spots:
+      - backfill-not-rejudged
+      - buffer-dropped-range
+    - id: vmagent-sender
+      name: Worker 送出
+      card: vmagent
+      anchor: remote-write
+      signals:
+      - remote-write-retries
+      silent_failures: []
+      blind_spots: []
+    - id: vmagent-process
+      name: 行程與設定
+      card: vmagent
+      signals:
+      - vmagent-down
+      silent_failures:
+      - down-keeps-firing
+      - self-up-stays-one
+      blind_spots: []
+    - id: vminsert
+      name: vminsert
+      card: victoriametrics
+      anchor: vminsert
+      signals: []
+      silent_failures: []
+      blind_spots: []
+    - id: vminsert-overload
+      name: 過載丟資料
+      card: victoriametrics
+      anchor: vminsert
+      signals:
+      - rows-dropped
+      silent_failures: []
+      blind_spots: []
+    - id: vmstorage
+      name: vmstorage
+      card: victoriametrics
+      anchor: vmstorage
+      signals:
+      - storage-reachable
+      silent_failures: []
+      blind_spots: []
+    - id: vmstorage-disk-readonly
+      name: 唯讀與磁碟
+      card: victoriametrics
+      anchor: vmstorage
+      signals:
+      - read-only
+      - disk-space
+      silent_failures:
+      - readonly-no-error
+      - disk-zero-panic
+      blind_spots: []
+    - id: vmselect
+      name: vmselect
+      card: victoriametrics
+      anchor: vmselect
+      signals:
+      - partial-results
+      silent_failures:
+      - partial-false-low
+      - deny-partial-param-name
+      blind_spots:
+      - partial-missing-series
+    - id: vmselect-concurrency
+      name: 併發上限
+      card: victoriametrics
+      anchor: vmselect
+      signals:
+      - query-saturation
+      silent_failures: []
+      blind_spots:
+      - which-query-saturates
+    - id: vmselect-latency-offset
+      name: latencyOffset
+      card: victoriametrics
+      anchor: vmselect
+      signals: []
+      silent_failures: []
+      blind_spots: []
+    - id: vmalert-group
+      name: Group
+      card: vmalert
+      anchor: group
+      signals:
+      - rules-loaded
+      - group-ratio
+      - results-limit
+      silent_failures:
+      - saturation-missed-zero
+      blind_spots: []
+    - id: vmalert-query
+      name: 查詢
+      card: vmalert
+      anchor: query-time
+      signals:
+      - rule-errors
+      silent_failures:
+      - write-path-keeps-firing
+      blind_spots:
+      - which-rule-saturates
+      - window-too-short-empty
+    - id: vmalert-notify
+      name: 送通知
+      card: vmalert
+      anchor: notify
+      signals:
+      - notifier-errors
+      - resolve-settings
+      silent_failures:
+      - query-fail-false-resolved
+      - resend-delay-late-resolved
+      blind_spots: []
+    - id: vmalert-remote-write
+      name: 寫回 VM
+      card: vmalert
+      anchor: remote-write
+      signals:
+      - state-write
+      silent_failures: []
+      blind_spots: []
+    - id: vmalert-state-restore
+      name: 重啟與還原
+      card: vmalert
+      anchor: restore
+      signals: []
+      silent_failures: []
+      blind_spots:
+      - for-restore-result
+    - id: vmalert-process
+      name: 行程與設定
+      card: vmalert
+      signals:
+      - vmalert-down
+      - config-reload
+      silent_failures:
+      - down-drops-alerts
+      blind_spots: []
+    - id: vm-process
+      name: 儲存的行程
+      card: victoriametrics
+      signals:
+      - components-up
+      - restarts
+      silent_failures: []
+      blind_spots: []
+    - id: vmalert-cross
+      name: 跨段的檢查
+      card: vmalert
+      signals:
+      - watchdog
+      silent_failures: []
+      blind_spots: []
+    - id: ext-target
+      name: Target
+      external: true
+    - id: ext-alertmanager
+      name: Alertmanager
+      external: true
+    flows:
+    - from: vminsert
+      to: vmagent-disk-buffer
+      kind: blocks
+      view: write
+      evidence: tested
+    - from: vminsert
+      to: vmagent-queue
+      kind: blocks
+      view: write
+      evidence: code
+    - from: vmagent-process
+      to: vmstorage
+      kind: blocks
+      view: write
+      evidence: tested
+    - from: vmstorage
+      to: vminsert
+      kind: blocks
+      view: write
+      evidence: code
+    - from: vmstorage
+      to: vminsert-overload
+      kind: blocks
+      view: write
+      evidence: code
+    - from: vmstorage-disk-readonly
+      to: vminsert
+      kind: blocks
+      view: write
+      evidence: code
+    - from: vmalert-group
+      to: vmalert-remote-write
+      kind: handoff
+      view: write
+      evidence: code
+    - from: vminsert
+      to: vmalert-remote-write
+      kind: blocks
+      view: write
+      evidence: code
+    - from: vmalert-process
+      to: vmalert-remote-write
+      kind: blocks
+      view: write
+      evidence: inferred
+    - from: ext-target
+      to: vmagent-scrape
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmagent-scrape
+      to: vmagent-queue
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmagent-queue
+      to: vmagent-disk-buffer
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmagent-queue
+      to: vmagent-sender
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmagent-disk-buffer
+      to: vmagent-sender
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmagent-sender
+      to: vminsert
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vminsert
+      to: vmstorage
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmalert-remote-write
+      to: vminsert
+      kind: handoff
+      view: write
+      evidence: inferred
+    - from: vmagent-process
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmstorage
+      to: vmselect
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmselect-concurrency
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: inferred
+    - from: vmstorage-disk-readonly
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmstorage
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vminsert
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmalert-query
+      to: vmselect
+      kind: handoff
+      view: query
+      evidence: inferred
+    - from: vmalert-query
+      to: vmalert-group
+      kind: blocks
+      view: query
+      evidence: inferred
+    - from: vmalert-query
+      to: vmselect-latency-offset
+      kind: handoff
+      view: query
+      evidence: code
+    - from: vm-process
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmselect
+      to: vmstorage
+      kind: handoff
+      view: query
+      evidence: inferred
+    - from: vmselect
+      to: vmalert-notify
+      kind: blocks
+      view: notify
+      evidence: tested
+    - from: vmalert-group
+      to: vmalert-notify
+      kind: handoff
+      view: notify
+      evidence: code
+    - from: vmalert-notify
+      to: ext-alertmanager
+      kind: handoff
+      view: notify
+      evidence: code
+    - from: ext-alertmanager
+      to: vmalert-group
+      kind: blocks
+      view: notify
+      evidence: inferred
+    - from: vmalert-query
+      to: vmalert-notify
+      kind: blocks
+      view: notify
+      evidence: tested
+    - from: vmselect
+      to: vmalert-state-restore
+      kind: handoff
+      view: notify
+      evidence: inferred
+    - from: vmselect
+      to: vmalert-state-restore
+      kind: blocks
+      view: notify
+      evidence: tested
+    - from: ext-alertmanager
+      to: vmalert-notify
+      kind: blocks
+      view: notify
+      evidence: tested
+    - from: vmalert-process
+      to: vmalert-state-restore
+      kind: blocks
+      view: notify
+      evidence: tested
+    - from: vmalert-process
+      to: vmalert-notify
+      kind: blocks
+      view: notify
+      evidence: tested

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate catalog/map.yaml: which plugin owns each card and what each card says in the five sections.
+"""Generate catalog/map.yaml: which plugin owns each card and what each card says in the five sections, plus the
+system maps (catalog/systems/*.yaml) as data.
 
   python3 tools/build_map.py          # writes catalog/map.yaml (tools/build_pages.py also calls this)
 
@@ -63,7 +64,8 @@ GUIDES = {"mysql": "targets/mysql.md", "mariadb": "targets/mariadb.md", "postgre
 HEADER = ("# 產生的檔案，不要手改：由 tools/build_map.py（tools/build_pages.py 會呼叫）從 catalog/components、catalog/targets 產生。\n"
           "# Skill 讀這份決定元件屬於哪個 plugin、每段有哪些項目；tools/validate.py 會檢查它是否過期。\n"
           "# 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。\n"
-          "# cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。\n")
+          "# cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。\n"
+          "# systems.<id>：系統地圖（catalog/systems，幾張卡畫在同一張圖），parts 的 card 是成員卡、anchor 在那張卡的 architecture 頁；圖在 page 的 #part-<id>。\n")
 
 
 def plugin_of(card_id: str) -> str | None:
@@ -106,7 +108,8 @@ def card_entry(card: dict) -> dict:
     return e
 
 
-def build_map(cards: list[dict]) -> dict:
+def build_map(cards: list[dict], systems: list[dict] | None = None) -> dict:
+    """systems: the system maps (default catalog/systems/*.yaml); the `systems` key is left out when there is none."""
     plugins = {}
     for p, info in PLUGINS.items():
         d = {"title": info["title"], "dir": f"plugins/{info['dir']}", "cards": list(info["cards"]),
@@ -114,11 +117,16 @@ def build_map(cards: list[dict]) -> dict:
         if p != CORE:
             d["depends"] = [CORE]
         plugins[p] = d
-    return {
+    out = {
         "sections": [dict(s) for s in SECTIONS],
         "plugins": plugins,
         "cards": {c["id"]: card_entry(c) for c in cards},
     }
+    systems = C.load_systems() if systems is None else systems
+    if systems:
+        by_id = {c["id"]: c for c in cards}
+        out["systems"] = {s["id"]: CM.system_index(s, by_id) for s in systems}
+    return out
 
 
 def render(m: dict) -> str:
@@ -126,7 +134,7 @@ def render(m: dict) -> str:
     return HEADER + body
 
 
-def check_map(cards: list[dict], path: str = MAP_PATH) -> list[str]:
+def check_map(cards: list[dict], path: str = MAP_PATH, systems: list[dict] | None = None) -> list[str]:
     """Errors: card without a plugin, plugin listing an unknown card, reserved anchors, stale or missing map."""
     errors = []
     ids = {c["id"] for c in cards}
@@ -147,14 +155,14 @@ def check_map(cards: list[dict], path: str = MAP_PATH) -> list[str]:
     rel = os.path.relpath(path, C.ROOT)
     if not os.path.exists(path):
         errors.append(f"{rel} 不存在：執行 python3 tools/build_pages.py")
-    elif open(path, encoding="utf-8").read() != render(build_map(cards)):
+    elif open(path, encoding="utf-8").read() != render(build_map(cards, systems)):
         errors.append(f"{rel} 過期（卡片改過）：執行 python3 tools/build_pages.py 再 commit")
     return errors
 
 
-def write_map(cards: list[dict], path: str = MAP_PATH) -> None:
+def write_map(cards: list[dict], path: str = MAP_PATH, systems: list[dict] | None = None) -> None:
     with open(path, "w", encoding="utf-8") as f:
-        f.write(render(build_map(cards)))
+        f.write(render(build_map(cards, systems)))
 
 
 def main() -> int:

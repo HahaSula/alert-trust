@@ -2,6 +2,8 @@
 
 Single 和 cluster 跑的是同一套儲存與查詢引擎，rule 語法也相同。對 rule 來說，差別在於 cluster 多了「部分節點故障」這種狀態，而且**預設會回傳不完整的答案，HTTP 200**。
 
+這個元件在整個系統裡的位置，見 [VictoriaMetrics 系統地圖](vm-system.md)。
+
 以 v1.155.0（cluster 版 v1.155.0-cluster）原始碼為準。<span class="at-chip at-ev-code">讀碼</span>
 
 ```mermaid
@@ -59,7 +61,9 @@ Rule 和 dashboard 共用同一組併發上限，所以 dashboard 的重查詢�
 |---|---|---|
 | RF=1，一台 vmstorage 掛 | 結果少一部分，`increase` 類的「數量太低」規則假觸發（lab：4 分鐘故障中持續 66 秒） | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
 | RF=2，一台 vmstorage 掛 | 完全不受影響 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
-| vmselect 全掛或飽和 | 查詢失敗，約 2 分鐘後假 resolved | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
-| vminsert 全掛或全部唯讀 | 不報錯，資料變舊；條件 alert 繼續 firing 約 6 分鐘 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
+| vmselect 全掛 | 查詢失敗，約 2 分鐘後假 resolved | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
+| vmselect 飽和（429） | 預期和全掛走同一條查詢失敗路徑；lab 沒有測 | <span class="at-chip at-ev-inferred">推論</span>[^vms-queue][^vma-exec-send] |
+| vminsert 全掛 | 不報錯，資料變舊；條件 alert 繼續 firing 約 6 分鐘 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
+| 全部 vmstorage 唯讀 | 不報錯，資料變舊；lab 的 240 秒內條件 alert 一直 firing | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
 
 建議 cluster 用 RF=2，vmstorage 至少 3 台。

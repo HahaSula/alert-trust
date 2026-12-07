@@ -104,7 +104,7 @@
 
 ## 實驗的假設（試點） {#hypotheses}
 
-「實測」原本只指到整個實驗。一個實驗有很多情境，為了說清楚是哪個情境證明了哪句話，實驗參考可以列出假設，卡片項目再用 `tested_by` 指過去。目前只有 MariaDB 卡與它的兩個 lab 有。
+「實測」原本只指到整個實驗。一個實驗有很多情境，為了說清楚是哪個情境證明了哪句話，實驗參考可以列出假設，卡片項目再用 `tested_by` 指過去。目前用到的卡：target 卡 MariaDB、MySQL、PostgreSQL、MongoDB、Valkey（`redis_exporter`），元件卡 vmalert、vmagent、VictoriaMetrics。
 
 | 欄位 | 位置 | 內容 |
 |---|---|---|
@@ -161,6 +161,26 @@
 **依據這一格**：有 `evidence` 的印證據標籤與註腳（`tested` 也是標籤加實驗的註腳）；用 `cites` 的寫「同」加上那個機制或失效模式在資料庫使用頁的連結；有 `versions` 的加版本標籤與 `note`；`also` 每句各自帶標籤與註腳；`inferred` 的句子後面印「缺：」加 `missing`。沒有 `map` 的卡，`bad_queries` 的步驟與波及印在資料庫使用頁「寫得不好的查詢」表下面（`steps[].part` 是純文字，不畫圖）。
 
 `hooks/refs.py` 在其他處理之前替換標記，所以表裡的 `[^key]` 會變成註腳。`tools/validate.py` 檢查欄位（`tools/catalog.py` 的 `check_component_map`）與標記；`tools/check_docs_links.py` 把標記產生的錨點算進頁面，並檢查標記產生的連結與註腳。`catalog/map.yaml` 的 `cards.<id>.map` 是同一份資料的文字版（parts 的訊號與筆數、flows 的起訖與證據、cases 的步驟順序與訊號；有新欄位時另有 `basis`、`views`、每條線的 `kind`／`view`／`cites`、元件的 `scope`、`counters`，以及有 `steps` 的查詢 `queries: [{id, case, steps, spreads: [{via, to}], continues}]`；`rows` 不含空位），給 skill 與 AI 讀，不用讀圖。`map` 的元件、線、`other_versions` 與它們的 `also` 都經過 E1／E2 檢查；`cases` 不檢查。G7 不算 `cases` 與 `flows`（Prometheus 卡的線與案例重述既有頁面的句子）。檢查版面：`python3 tools/component_map.py <卡片 id> [--case <案例 id> | --view <view id> | --query <查詢 id>]` 印出 SVG；有 `views` 的卡，`tests/test_component_map_views.py` 對每張圖檢查線段不穿過方框與列標題、同一邊的落點至少隔 8、沒有兩條線段重疊、字級不小於 10。
+
+### 系統地圖（跨卡） {#system-map}
+
+系統地圖把幾張卡畫在同一張圖上：一列一個行程，方框是行程裡的一段，線是段與段的關係，每張卡的訊號掛在各自的段上。它不是任何一張卡的 `map`（成員卡之後還可以有自己的內部地圖），是獨立的檔案 `catalog/systems/<名稱>.yaml`。目前有一張：[VictoriaMetrics 系統地圖](architecture/vm-system.md)（`catalog/systems/vm.yaml`，成員是 vmagent、VictoriaMetrics、vmalert）。
+
+| 欄位 | 內容 |
+|---|---|
+| `id`、`name` | `id` 是 kebab-case，不能和卡片 id 或另一個系統地圖相同，頁面上的標記用它；`name` 是圖的標題 |
+| `members: [卡片 id, ...]` | 畫進這張圖的卡 |
+| `map.basis`、`map.page` | `basis` 選填（依據的版本）；`page` 必填，那一頁要有 `<!-- component-map: <id> -->` 與 `<!-- component-map-parts: <id> -->`，標記不能放在別頁 |
+| `map.views`、`map.rows` | 和卡片的 `map` 相同：必須分 view，每條線一個 view、每個 view 至少一條線；`rows` 可以放空位（`~`）。`rows[].label` 選填：列標題太長、會擋到進方框上緣的線時，圖上的色帶改印這個短名稱，表格仍用 `title` |
+| `map.parts[]` 的 `card`、`anchor` | 這一段屬於哪張成員卡（必填）；`anchor` 是那張卡 `architecture` 頁的 `{#anchor}`，表格裡的段名連到那裡 |
+| `map.parts[]` 的 `signals`、`silent_failures`、`blind_spots` | 歸屬寫在段上：那張卡的訊號 id、`silent_failures[].id`、`blind_spots[].id`（不同卡的 id 相同也只在自己的卡裡找）。每張成員卡的每個訊號都要掛在至少一段，一個訊號可以掛多段；靜默失效與盲區可以不掛，沒掛的會列在表後 |
+| `map.parts[]` 的 `external: true` | 行程外的端點（被抓的 target、Alertmanager）：只有 `id`、`name`、`title`，排在某一列裡，畫成不能點、虛線框的方框；線照一般的線寫它的 id。系統地圖不用 `to: external`／`to_name` |
+| `map.flows: [{from, to, kind, view, text, evidence, refs?}]` | 和卡片的線相同 |
+| 卡片的 `silent_failures[].id` | 選填，kebab-case，同一張卡裡不重複，也不和 `blind_spots[].id` 相同；只當系統地圖引用的把手，不改變任何頁面 |
+
+和卡片 `map` 的差別：沒有 `cites`、`counters`、`cases`、`other_versions`、`queries_page`，段沒有 `text`、`scope`、`when`、`params`（出現就報錯）；只有 `component-map` 與 `component-map-parts` 兩個標記。**畫線的規則和卡片的地圖相同**：每條線重述成員卡的架構頁或報告已有的一句話，`refs` 用那一句的註腳、`evidence` 用那一句的等級，找不到帶註腳的句子就寫 `inferred`（虛線）。
+
+輸出：`component-map` 每個 view 一張圖與線的表（行程外的端點後面加「（行程外）」）；`component-map-parts` 依列分節（`#row-<id>`），每列一張表（段落｜行程｜訊號｜靜默失效｜盲區，每段有 `#part-<id>`），表後列出沒有訊號的段、任何一張圖都沒有線的段、成員卡裡沒有掛到任何一段的靜默失效與盲區。`catalog/map.yaml` 的 `systems.<id>` 是同一份資料的文字版。檢查在 `tools/catalog.py` 的 `check_system_map`；`python3 tools/component_map.py <系統 id> --view <view id>` 印出一張圖的 SVG。
 
 ## 新增一個監控元件或 target
 

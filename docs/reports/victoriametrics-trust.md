@@ -17,7 +17,7 @@
 - **寫入路徑故障**時 rule 完全不報錯，條件型 alert 還會繼續 firing 約 6 分鐘（lab：vminsert 停 +354 秒才 resolved）。之後資料補回來，圖表看起來完全正常，但 rule 不會補判。[^exp-vm-faults]
 - **VictoriaLogs 的 rule 預設只查一個 interval 的視窗**。Log 延遲超過 `eval_delay + interval`，事件就永遠不會觸發 alert。[^exp-vm-vl]
 
-**Watchdog 不夠。**`vector(1)` 不碰儲存層，寫入故障、全部唯讀、partial 時都照常 firing。要加資料新鮮度 canary 和獨立的 meta 監控。lab 中元件 metric 都比 rule 先反映故障：`vm_storage_is_read_only` +2 秒、`vm_rpc_vmstorage_is_reachable` +6 秒、`vm_partial_results_total` +11 秒；官方規則的 `ServiceDown` 依 job 名稱比對，lab 的 job 名稱對到 0 條，官方規則也沒有引用唯讀狀態的 metric。[^exp-vm-faults][^vst-readonly]
+**Watchdog 不夠。**`vector(1)` 不碰儲存層，寫入故障、全部唯讀、partial 時都照常 firing。要加資料新鮮度 canary 和獨立的 meta 監控。lab 中 `vm_storage_is_read_only`（+2 秒）與 `vm_rpc_vmstorage_is_reachable`（+6 秒）比任何 rule 的變化都早；`vm_partial_results_total` 在 +11 秒開始增加，和每條 series 的 alert 開始減少是同一筆取樣；官方規則的 `ServiceDown` 依 job 名稱比對，lab 的 job 名稱對到 0 條，官方規則也沒有引用唯讀狀態的 metric。[^exp-vm-faults][^vst-readonly]
 
 **可以直接做的修正：**cluster 開 `replicationFactor: 2`（lab 中 rule 完全不受單台 vmstorage 停止影響）；設定 `-rule.resendDelay=3m`（lab 中 vmselect 停 4 分鐘沒有假 resolved）；Watchdog 放在獨立的 vmalert；log rule 改用較長的 `_time` 視窗並設定足夠的 `eval_delay`。[^exp-vm-faults][^exp-vm-resend][^exp-vm-vl]
 
@@ -110,11 +110,23 @@ flowchart LR
 | 同上，`params: {denyPartialResponse: ["true"]}`（文件寫法） | 和預設相同：同樣假觸發（+72s 到 +139s），沒有錯誤 | |
 | 同上，`params: {deny_partial_response: ["1"]}` | 沒有假觸發；+34s 起 rule 變 ERR，直到節點回來 | `vmalert_alerting_rules_errors_total` 增加 |
 | RF=2，1 台 vmstorage 停（240s） | 沒有任何 alert 變化，沒有錯誤 | partial 0；reachable 3 → 2 |
-| vmselect 停（240s），預設 `resendDelay` | 所有 rule +16s 變 ERR；+101s Alertmanager 把 Watchdog、Heartbeat 與所有條件型 alert 標成 resolved（假 resolved）；vmselect 回來 +5s 再 firing | 錯誤數增加 |
+| vmselect 停（240s），預設 `resendDelay` | rule +16s 起變 ERR（最晚的一個 group +29s）；+101s Alertmanager 把 Watchdog、Heartbeat 與所有條件型 alert 標成 resolved（假 resolved）；vmselect 回來 +5s 再 firing | 錯誤數增加 |
 | 同上，`-rule.resendDelay=3m` | 240s 內 Alertmanager 沒有任何 alert 消失，Watchdog 也沒斷 | |
 | 全部 vmstorage 唯讀（240s） | 沒有 rule 錯誤；Heartbeat +183s resolved；條件型 alert 到唯讀結束仍 firing | `vm_storage_is_read_only` 全部 1（+2s） |
 | vminsert 停（400s） | 沒有 rule 錯誤；Heartbeat +154s resolved；條件型 alert +354s 才 resolved | `vmagent_remotewrite_pending_data_bytes` 最高 1366 |
 | vmagent 停（400s，RF=2） | 沒有 rule 錯誤；Heartbeat +149s；條件型 alert +349s resolved | |
+
+**另外三個小實驗**（`lab/vm/stops`、`lab/vm/state`、`lab/vm/up`）：環境和上面那張表不同——VM single（沒有 cluster）、一個假 target、`scrape_interval` 與 group interval 15s、每個情境只跑一次，時間從停機或啟動算（牆上時間，誤差約 ±5 秒）。被測的 alert 是永遠成立的 `LabAlways`（stops 的 `for: 30s`、state 的 `for: 2m`）；觀測端是另一個 vmalert，載入 `rules/victoriametrics/meta.yml`。
+
+| 故障（持續） | Rule 與 alert | 元件 metric／觀測端 |
+|---|---|---|
+| vmalert 停（240s） | 它原本 firing 的 `LabAlways` 約 53 秒從 Alertmanager 消失，條件仍成立；重新啟動後（沒有設 `-remoteWrite.url`／`-remoteRead.url`）約 10 秒先是 pending、約 43 秒才 firing 並回到 Alertmanager：`for` 從頭算 | `up{job="vmalert"}` 約 43 秒是 0；`MetaTargetDown` 約 77 秒 pending、約 110 秒 firing <span class="at-chip at-ev-tested">實測</span>[^exp-vm-stops] |
+| Alertmanager 停（240s） | Rule 照常評估：`LabAlways` 44／44 筆都是 firing，`vmalert_iteration_total` +15 | `vmalert_alerts_send_errors_total` 約 15 秒第一次增加（期間 +14），`vmalert_alerts_sent_total` 也 +15（送失敗也加）；`MetaNotifierErrors` 約 100 秒 pending、約 133 秒 firing，啟動後觀察約 177 秒內沒有解除 <span class="at-chip at-ev-tested">實測</span>[^exp-vm-stops] |
+| 狀態用的 VictoriaMetrics 停（150s） | 評估照常：`vmalert_iteration_total` +10、`LabAlways` 28／28 筆都是 firing；停機那段的狀態事後沒有補寫（原始樣本空洞約 135 秒） | `vmalert_remotewrite_errors_total`、`vmalert_remotewrite_dropped_rows_total` 各 +18，約 53 秒才第一次增加；`MetaNoRuleWrites` 約 110 秒 pending、約 143 秒 firing，啟動後觀察約 147 秒內沒有解除 <span class="at-chip at-ev-tested">實測</span>[^exp-vm-state] |
+| 狀態用的 VictoriaMetrics 正常時 vmalert 重啟（停 20s） | `LabAlways` 啟動後約 18 秒第一次出現就是 firing，`activeAt` 和重啟前相同；Alertmanager 上沒有消失過 | log 有 `restored to state at` <span class="at-chip at-ev-tested">實測</span>[^exp-vm-state] |
+| 狀態用的 VictoriaMetrics 停著時 vmalert 重啟 | vmalert 照常啟動、評估照常；`LabAlways` 約 10 秒 pending、約 143 秒才 firing，`activeAt` 是新的（`for` 從頭算），狀態用的 VictoriaMetrics 回來後也沒有變回去；Alertmanager 上的 `LabAlways` 在停機後約 92 秒消失、約 202 秒回來（消失約 110 秒） | log 有 `error while restoring ruleState`；`MetaNoRuleWrites` 約 179 秒 pending、約 212 秒 firing（從狀態用的 VictoriaMetrics 停機算） <span class="at-chip at-ev-tested">實測</span>[^exp-vm-state] |
+| vmagent 停（300s） | 同一個 VictoriaMetrics 查到的 `up` 54／54 筆都是最後一筆的 1，同一組自己評估的 `up == 0` 沒有響；心跳 `time() - max(timestamp(up{job=…})) < 120` 約 143／158 秒不再 firing，同時從 Alertmanager 消失 | 觀測端的 `up{job="vmagent"}` 約 43 秒是 0；`MetaTargetDown` 約 72 秒 pending、約 105 秒 firing；停機那 300 秒的原始樣本 0 筆 <span class="at-chip at-ev-tested">實測</span>[^exp-vm-up] |
+| VictoriaMetrics single 停（240s） | 查它的 vmalert 三條規則約 10–20 秒起 `health` 是 `err`；心跳的 state 仍是 firing，但約 48 秒從 Alertmanager 消失。啟動後 vmagent 補回停機那段（預期約 16 筆、查到 15 筆），補回的資料裡有 `up{job="victoriametrics"} = 0`，同一組的 `up == 0` 在啟動後約 15 秒 pending、約 48 秒 firing、約 67 秒解除 | 觀測端的 `up{job="victoriametrics"}` 約 33 秒是 0；`MetaTargetDown` 約 53 秒 pending、約 87 秒 firing <span class="at-chip at-ev-tested">實測</span>[^exp-vm-up] |
 
 **lab 沒有測的故障**（不寫秒數）：
 
@@ -123,16 +135,13 @@ flowchart LR
 | 查詢飽和（429） | 查詢排隊逾時後 rule 走查詢失敗路徑，和 vmselect 停相同，可能假 resolved；`vmalert_iteration_missed_total` 會不會增加沒有驗證 | <span class="at-chip at-ev-inferred">推論</span>[^vms-queue][^vma-exec-send] |
 | 1 台 vmstorage 唯讀 | vminsert 把資料轉送到其他節點，rule 不受影響 | <span class="at-chip at-ev-inferred">推論</span>[^vmi-reroute] |
 | 磁碟突然 0 byte | 剩餘空間低於 `-storage.minFreeDiskSpaceBytes` 時切唯讀；之後是否因 flush 失敗而 panic 沒有驗證 | <span class="at-chip at-ev-inferred">推論</span>[^vst-minfree] |
-| vmalert 停 | 不再續送，`EndsAt` 到期後 Alertmanager 標成 resolved | <span class="at-chip at-ev-inferred">推論</span>[^vma-resend] |
-| Alertmanager 停 | Rule 正常，通知中斷，`vmalert_alerts_send_errors_total` 增加 | <span class="at-chip at-ev-inferred">推論</span>[^vma-notify-send] |
-| VM single 停 | 和 vmselect 停同一條查詢失敗路徑 | <span class="at-chip at-ev-inferred">推論</span>[^vma-exec-send] |
 
 ### 從這張表得到的判讀
 
 - **VM partial 的危害不是少幾條 series。**`sum(increase(m[3m])) < 門檻` 這種「數量太低」的規則在 4 分鐘的故障裡假觸發了 66 秒（+86s 到 +152s），`for: 1m` 擋不住。
 - **每條 series 的 alert 也會假 resolved。**30 條裡 12 條暫時消失，+139 秒才全部回來。vminsert 把新資料轉到健康節點後，還要再過一次 `for`。[^vmi-reroute]
 - **`deny_partial_response=1` 是取捨，不是解法。**它消除假觸發，代價是 rule 在節點恢復前都無法判斷。真正解決的是 RF=2。
-- **寫入故障時資料會補回，rule 不會補判。**vminsert 停 400 秒後查同一段時間，`lab_item{id="0"}` 有 36 筆（約等於全部）；vmagent 停的那段是 0 筆，vmagent 自己停就沒有資料可補。事後看圖會覺得不該漏報，但 rule 當下確實看不到。
+- **寫入故障時資料會補回，rule 不會補判。**vminsert 停 400 秒後查同一段時間，`lab_item{id="0"}` 有 36 筆（約等於全部）；vmagent 自己停的那段沒有資料可補（另一個小實驗停 300 秒，那段的原始樣本是 0 筆[^exp-vm-up]）。事後看圖會覺得不該漏報，但 rule 當下確實看不到。
 - **「數量太低」的規則在資料完全停止時會先觸發、再自動 resolved。**視窗內沒有 sample 後查詢回空（vmagent 停 +196s firing、+229s resolved）。
 - **`iteration_missed` 在這台機器上不可靠。**健康階段也每 6–7 分鐘增加一次，是容器時鐘修正造成的。查詢飽和時要看 error 比率，missed 會不會動沒有驗證。[^vma-missed]
 
@@ -165,7 +174,6 @@ VL v1.53.0。Log rule 的 group interval 30s（E），`-rule.evalDelay` 30s（D�
 | vlselect 停 | Log rule 全部 ERR，接著假 resolved | <span class="at-chip at-ev-inferred">推論</span>[^vma-exec-send] |
 | vlinsert 停 | 不報錯，視窗變空，canary 停止 | <span class="at-chip at-ev-inferred">推論</span> |
 | 全部 vlstorage 停 | 查詢 502；vlinsert 每秒重試、資料留在記憶體 | <span class="at-chip at-ev-code">讀碼</span>[^vl-select-502][^vl-insert-retry] |
-| 狀態用的 VM 停，期間 vmalert 重啟 | 評估正常，但重啟後 `for` 從頭算 | <span class="at-chip at-ev-inferred">推論</span> |
 
 - **cluster 寫入在缺節點時仍回 200。**vlinsert 把資料轉送到剩下的節點，shipper 看不到錯誤；之後是否全部查得到，lab 沒有逐筆核對。
 - **Single 唯讀時 shipper 看得到 429，rule 看不到。**rule 不報錯，新 log 查不到。
@@ -205,7 +213,7 @@ vmalert 查詢失敗時不會續送通知（`app/vmalert/rule/group.go` 的 `exe
 
 **代價一：Watchdog 也跟著不會斷。**Alertmanager 會一直 repeat 到 EndsAt，所以 dead man's switch 要 12 分鐘以上才會響（由公式算出）。這就是 Watchdog 要獨立出來的原因：業務 rule 的 vmalert 用較長的 `resendDelay`，放 Watchdog 和 canary 的 vmalert 維持預設。
 
-**代價二：部分真正的 resolved 會晚到。**lab 中設 `resendDelay=3m` 後，條件消失時有 5／23 次 Alertmanager 晚了 134–200 秒才標成 resolved，預設值 0／23 次。推論是 vmalert 用對齊後的查詢時間當 `ResolvedAt`，只有比上次送出時間晚才立即送[^vma-resolved-at][^vma-resolved-send]；這台機器查詢時間落後較多，比例可能偏高。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-resend]
+**代價二：部分真正的 resolved 會晚到。**lab 中設 `resendDelay=3m` 後，條件消失時有 5／27 次 Alertmanager 晚了約 134–200 秒才標成 resolved，預設值 0／27 次（不含暖機：4／18 次、約 167–200 秒；預設值 0／18 次；算法見 `lab/vm/faults/resend_lag.py`）。推論是 vmalert 用對齊後的查詢時間當 `ResolvedAt`，只有比上次送出時間晚才立即送[^vma-resolved-at][^vma-resolved-send]；這台機器查詢時間落後較多，比例可能偏高。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-resend]
 
 ## 7. Monitor of monitor 架構
 
@@ -224,7 +232,7 @@ vmalert 查詢失敗時不會續送通知（`app/vmalert/rule/group.go` 的 `exe
 
 ## 8. Meta 規則
 
-節錄自 [`rules/victoriametrics/meta.yml`](https://github.com/HahaSula/alert-trust/blob/main/rules/victoriametrics/meta.yml)（完整版另有 vmagent、VL 磁碟與查詢、重啟、結果上限的規則）。規則用到的 metric 在 lab 中的變化見第 4、5 節；lab 沒有載入這組規則逐條確認 firing。門檻以 30s 間隔的小型實驗環境為準，要依環境調整。官方規則請同時載入。[^exp-vm-faults][^exp-vm-vl]
+節錄自 [`rules/victoriametrics/meta.yml`](https://github.com/HahaSula/alert-trust/blob/main/rules/victoriametrics/meta.yml)（完整版另有 vmagent、VL 磁碟與查詢、重啟、結果上限的規則）。規則用到的 metric 在 lab 中的變化見第 4、5 節；三個小實驗的觀測端載入了這組規則，量到 `MetaTargetDown`、`MetaNotifierErrors`、`MetaNoRuleWrites` 會 firing；其他規則沒有逐條確認。門檻以 30s 間隔的小型實驗環境為準，要依環境調整。官方規則請同時載入。[^exp-vm-faults][^exp-vm-vl][^exp-vm-stops][^exp-vm-state][^exp-vm-up]
 
 ```yaml
 groups:
@@ -398,7 +406,7 @@ flag{name="rule.resendDelay", value!="3m0s"}
 | `eval_alignment`（vmalert group） | true | 減掉 delay 後再按 interval 向下取整，實際延遲落在 `eval_delay` 到 `eval_delay + interval` 之間。 | 代入第 3 節公式時，`D` 要算最壞值。要精確控制時才設 false。 | <span class="at-chip at-ev-code">讀碼</span>[^vma-evalalign] |
 | `eval_offset`（vmalert group） | 未設 | 指定評估時刻，同時略過 delay 和取整。和 `eval_delay` 同時設定會設定檢查失敗。 | 只用在需要固定時刻的低頻 rule。 | <span class="at-chip at-ev-code">讀碼</span> |
 | `-search.latencyOffset`／`latency_offset`（vmselect，可逐查詢覆寫） | 30s | 查詢時間比這個值還新時，會被改成 `now - 30s`。只把 `eval_delay` 調小拿不到更新的資料。 | 要更即時就在 group `params` 同時調低兩者，並接受最新資料可能不完整。 | <span class="at-chip at-ev-code">讀碼</span>[^vms-latency] |
-| `-datasource.queryStep`（vmalert） | 5m | 沒寫窗口的查詢最多往回找這麼久。資料停止後，`m > 0` 這類條件還會繼續成立。 | 依可接受的反應時間調小，並保持大於實際資料間隔。設 0 時改用 group interval。 | <span class="at-chip at-ev-tested">實測</span>[^vma-querystep][^exp-vm-faults] |
+| `-datasource.queryStep`（vmalert） | 5m | 沒寫窗口的查詢最多往回找這麼久。資料停止後，`m > 0` 這類條件還會繼續成立。 | 依可接受的反應時間調小，並保持大於實際資料間隔。設 0 時改用 group interval。 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] <span class="at-chip at-ev-code">讀碼</span>[^vma-querystep] |
 | `-search.maxLookback`／`max_lookback`（vmselect，可逐查詢覆寫） | 0（不設上限） | 限制回看窗口上限，等同 Prometheus 的 lookback delta。全域設定會影響所有查詢。 | 只想改部分 rule 時，用 group `params` 傳 `max_lookback`。 | <span class="at-chip at-ev-code">讀碼</span> |
 | `-search.cacheTimestampOffset`（vmselect） | 5m | 比這段時間更新的資料一律查原始資料，更舊的才可能走快取。資料晚到時，有機會讀到補資料前的快取。 | 時鐘不同步或 vmagent 大量回補後結果不對時檢查。除錯時可對查詢加 `nocache=1`。 | <span class="at-chip at-ev-inferred">推論</span> |
 
@@ -470,7 +478,7 @@ flag{name="rule.resendDelay", value!="3m0s"}
 
 **實驗限制：**單機 Docker，每個情境只跑一次，30 條 series、低流量，容器時鐘比牆上時鐘慢（10 秒的 `sleep` 在牆上是 10–13 秒）。證明的是機制與訊號順序，秒數不能直接套到大型環境。延遲矩陣用延後 push 模擬資料可見延遲，沒有測真實 scrape 過慢。細節見 [`lab/vm/README.md`](https://github.com/HahaSula/alert-trust/blob/main/lab/vm/README.md)。
 
-**沒有測：**查詢飽和（429）、磁碟突然 0 byte、vmalert／Alertmanager／VM single 本身停機、VL `allow_partial_response`、vlselect／vlinsert 停、全部 vlstorage 停、K8s 與 operator 實機、vmalert 多副本去重、`vmalert -replay`、`vmalert-tool`、vlinsert 的緩衝上限、磁碟仍滿時重啟、vmauth 和 VMDistributed。
+**沒有測：**查詢飽和（429）、磁碟突然 0 byte、只設 `-remoteWrite.url`／`-remoteRead.url` 其中一個時重啟 vmalert、停機超過 `-remoteRead.lookback` 或查詢回看視窗、cluster 各元件的 `up`、行程還在但連不到或回 5xx、kill -9／OOM、外部接收端判斷心跳沒收到、VL `allow_partial_response`、vlselect／vlinsert 停、全部 vlstorage 停、K8s 與 operator 實機、vmalert 多副本去重、`vmalert -replay`、`vmalert-tool`、vlinsert 的緩衝上限、磁碟仍滿時重啟、vmauth 和 VMDistributed。
 
 **實驗重現：**程式與原始結果在本 repo 的 [`lab/vm`](https://github.com/HahaSula/alert-trust/tree/main/lab/vm)。
 

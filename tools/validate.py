@@ -10,7 +10,8 @@ every alerting rule has a runbook_url that points at an existing signal, every c
 anchor in docs/contracts.md, every `evidence: tested` item cites a ref of kind experiment (E1), catalog/map.yaml is current and every card has a plugin (build_map.py), the optional `versions` field on signals ({min, max, note, refs}; min inclusive,
 max exclusive; refs must exist) and the rule annotation `alert_trust_min_version` (a version string).
 The optional component map (`map`, `part`; tools/catalog.py check_component_map) and the component-map markers in
-docs (the card has `map`, the marker sits on its architecture page).
+docs (the card has `map`, the marker sits on its architecture page). System maps (catalog/systems/*.yaml;
+check_system_map) and the optional silent_failures[].id (check_item_ids).
 """
 from __future__ import annotations
 
@@ -33,6 +34,8 @@ def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
     rules = C.load_rules(root)
     components = C.load_components(root)
     all_refs = C.load_refs(root)
+    systems = C.load_systems(root)
+    marker_cards = CM.marker_cards(components, systems)
 
     for cid, c in contracts.items():
         if not C.ID_RE.match(cid):
@@ -75,8 +78,7 @@ def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
                 errors.append(f"{where}: architecture 頁 {page} 不存在")
             elif anchor and ("{#" + anchor + "}") not in open(path, encoding="utf-8").read() \
                     and f'id="{anchor}"' not in open(path, encoding="utf-8").read() \
-                    and anchor not in CM.marker_anchors(open(path, encoding="utf-8").read(),
-                                                        {c.get("id"): c for c in components}):
+                    and anchor not in CM.marker_anchors(open(path, encoding="utf-8").read(), marker_cards):
                 errors.append(f"{where}: architecture 頁 {page} 沒有錨點 #{anchor}")
         if card.get("kind") not in C.KINDS:
             errors.append(f"{where}: kind {card.get('kind')!r} 無效")
@@ -94,6 +96,7 @@ def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
         fs_errors, fs_missing = C.check_five_sections(card, all_refs)
         errors += C.check_mechanisms(card, all_refs)
         errors += C.check_component_map(card, all_refs, root)
+        errors += C.check_item_ids(card)
         errors += C.check_tested_by(card, all_refs)
         errors += fs_errors
         no_section += fs_missing
@@ -155,13 +158,14 @@ def validate(root: str = C.ROOT) -> tuple[list[str], list[str]]:
         if tier not in ("1", "2", "3"):
             errors.append(f"{ref}: labels.tier 要是字串 \"1\"、\"2\" 或 \"3\"")
 
-    errors += M.check_map(components, os.path.join(root, "catalog", "map.yaml"))
+    errors += C.check_systems(systems, {c.get("id"): c for c in components}, all_refs, root)
+    errors += M.check_map(components, os.path.join(root, "catalog", "map.yaml"), systems)
     if no_section:
         warnings.append(f"{no_section} 個訊號還沒有 section（observe／misuse），五段框架遷移中")
     PENDING_ASPECTS.clear()
     errors += check_target_pattern(components, root)
     warnings += list(PENDING_ASPECTS)
-    ref_errors, missing_refs = check_refs(components, contracts, root)
+    ref_errors, missing_refs = check_refs(components, contracts, root, systems)
     errors += ref_errors
     errors += check_tested_refs(components, contracts, all_refs)
     if missing_refs:
@@ -178,7 +182,8 @@ PENDING_ASPECTS: list[str] = []
 DOC_MARK = re.compile(r"\[\^([a-z0-9][a-z0-9-]*)\](?!:)")
 
 
-def check_refs(components: list[dict], contracts: dict, root: str) -> tuple[list[str], list[str]]:
+def check_refs(components: list[dict], contracts: dict, root: str,
+               systems: list[dict] | None = None) -> tuple[list[str], list[str]]:
     """Every [^key] in docs and every refs: [key] in the catalog must resolve; list items that lack refs."""
     refs = C.load_refs(root)
     sources = C.load_sources(root)
@@ -189,7 +194,7 @@ def check_refs(components: list[dict], contracts: dict, root: str) -> tuple[list
         if r.get("kind") == "experiment" and not r.get("url") and r.get("visibility") != "private":
             errors.append(f"refs: {key} 沒有 url，也沒有標 visibility: private")
     docs = os.path.join(root, "docs")
-    cards = {c.get("id"): c for c in components}
+    cards = CM.marker_cards(components, C.load_systems(root) if systems is None else systems)
     for dirpath, _, names in os.walk(docs):
         if os.path.relpath(dirpath, docs).startswith("components"):
             continue  # generated from the catalog, checked below

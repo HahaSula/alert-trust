@@ -130,6 +130,22 @@ def load_components(root: str = ROOT) -> list[dict]:
                                       within.get(c.get("id"), 5), c.get("_path")))
 
 
+def system_files(root: str = ROOT) -> list[str]:
+    return sorted(glob.glob(os.path.join(root, "catalog", "systems", "*.yaml")))
+
+
+def load_systems(root: str = ROOT) -> list[dict]:
+    """catalog/systems/*.yaml: system maps that draw several cards in one picture (check_system_map); [] when the
+    directory does not exist."""
+    out = []
+    for path in system_files(root):
+        s = _load(path)
+        if isinstance(s, dict):
+            s["_path"] = os.path.relpath(path, root)
+            out.append(s)
+    return out
+
+
 def rule_files(root: str = ROOT) -> list[str]:
     return sorted(glob.glob(os.path.join(root, "rules", "**", "*.yml"), recursive=True))
 
@@ -788,6 +804,32 @@ def _check_flow(f: dict, fat: str, ends: set, ctx: dict, errors: list[str]) -> t
     return f.get("from"), f.get("to"), f.get("to_name"), f.get("kind")
 
 
+def _check_rows(rows: list[dict], part_ids: set, ov_ids: set, at: str, errors: list[str],
+                allowed: set = MAP_ROW_KEYS) -> None:
+    """map.rows: titles, no empty row (blanks are `~`), every part in exactly one row."""
+    seen_in_row: dict[str, int] = {}
+    for i, r in enumerate(rows):
+        rat = f"{at}.rows[{r.get('id', i)}]"
+        errors += _unknown(r, allowed, rat)
+        _text(r, "title", rat, errors)
+        _opt_text(r, ("label",), rat, errors)
+        rp = r.get("parts")
+        if not isinstance(rp, list) or not [x for x in rp if x is not None]:
+            errors.append(f"{rat} parts 要是非空的 part id 清單（空位寫 ~）")
+            continue
+        for pid in rp:
+            if pid is None:   # a blank cell
+                continue
+            if pid in ov_ids:
+                errors.append(f"{rat} parts 的 {pid!r} 是 other_versions 的元件，不放進 rows")
+            elif pid not in part_ids:
+                errors.append(f"{rat} parts 的 {pid!r} 不是 map.parts 的 id")
+            seen_in_row[pid] = seen_in_row.get(pid, 0) + 1
+    for pid in sorted(part_ids):
+        if seen_in_row.get(pid, 0) != 1:
+            errors.append(f"{at}: part {pid!r} 要剛好出現在一列（目前 {seen_in_row.get(pid, 0)} 次）")
+
+
 def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[str]:
     """Shape of `map` and of the `part` fields (see the notes above)."""
     where = card.get("_path", card.get("id", "?"))
@@ -848,26 +890,7 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
         _check_part(p, pat, dict(ctx, other=True), errors)
         if "versions" not in p:
             errors.append(f"{pat} 要有 versions（哪些版本才有）")
-    seen_in_row: dict[str, int] = {}
-    for i, r in enumerate(rows):
-        rat = f"{at}.rows[{r.get('id', i)}]"
-        errors += _unknown(r, MAP_ROW_KEYS, rat)
-        _text(r, "title", rat, errors)
-        rp = r.get("parts")
-        if not isinstance(rp, list) or not [x for x in rp if x is not None]:
-            errors.append(f"{rat} parts 要是非空的 part id 清單（空位寫 ~）")
-            continue
-        for pid in rp:
-            if pid is None:   # a blank cell
-                continue
-            if pid in ov_ids:
-                errors.append(f"{rat} parts 的 {pid!r} 是 other_versions 的元件，不放進 rows")
-            elif pid not in part_ids:
-                errors.append(f"{rat} parts 的 {pid!r} 不是 map.parts 的 id")
-            seen_in_row[pid] = seen_in_row.get(pid, 0) + 1
-    for pid in sorted(part_ids):
-        if seen_in_row.get(pid, 0) != 1:
-            errors.append(f"{at}: part {pid!r} 要剛好出現在一列（目前 {seen_in_row.get(pid, 0)} 次）")
+    _check_rows(rows, part_ids, ov_ids, at, errors)
     pairs = set()
     per_view: dict[str, int] = {}
     for i, f in enumerate(flows):
@@ -876,6 +899,8 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
         if key in pairs:
             errors.append(f"{fat} 同一條線重複（{f.get('from')} → {f.get('to_name') or f.get('to')}）")
         pairs.add(key)
+        if view_ids and f.get("to") == MAP_EXTERNAL:
+            errors.append(f"{fat} map 有 views 時不能用 to: {MAP_EXTERNAL}（分 view 的畫法沒有行程外的終點）")
         if "view" in f:
             if not view_ids:
                 errors.append(f"{fat} 有 view，但 map 沒有 views")
@@ -989,6 +1014,162 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
     if not on_parts:
         errors += [f"{where}#{s.get('id')}: 卡片有 map，每個訊號都要有 part"
                    for s in card.get("signals") or [] if isinstance(s, dict) and "part" not in s]
+    return errors
+
+
+# System maps (catalog/systems/*.yaml; docs/contributing.md#system-map, drawn by tools/component_map.py): several
+# cards drawn in one picture, one row per process. Not the `map` of any card.
+#   id: vm-system                     kebab-case; not a card id, not another system's id (the page markers use it)
+#   name: VictoriaMetrics 系統        the picture's title
+#   members: [card id, ...]           the cards drawn (catalog/components or catalog/targets)
+#   map:
+#     basis: "VictoriaMetrics v1.155.0"   optional: the version the lines are based on
+#     page: architecture/<x>.md            required: the page with component-map and component-map-parts
+#     views: [{id, title}]                 required: every flow names one, every view has a flow
+#     rows: [{id, title, label?, parts}]   as on a card (`~` keeps a cell empty, every part in exactly one row);
+#                                          label: the short name the picture's band shows when the title is too
+#                                          long for the band header (lines into the tops of the boxes keep clear of it)
+#     parts: [{id, name, title?, card, anchor?, signals?, silent_failures?, blind_spots?}]
+#         card: the member card the part belongs to; anchor: a {#anchor} on that card's architecture page;
+#         signals / silent_failures / blind_spots: ids in that card (silent_failures[].id, blind_spots[].id).
+#         Every signal of every member card sits on at least one part; silent failures and blind spots may not.
+#       or {id, name, title?, external: true}: an end outside the processes (a target, Alertmanager), a box in a
+#         row like any other part, never a link; flows name it by its id (no `to: external` / `to_name`).
+#     flows: [{from, to, kind, view, text, evidence, refs?}]  as on a card; both ends are part ids.
+#   No cites, counters, cases, other_versions, queries_page, and no part text / scope / when / params.
+SYSTEM_KEYS = {"id", "name", "members", "map", "_path"}
+SYSTEM_MAP_KEYS = {"basis", "page", "views", "rows", "parts", "flows"}
+SYSTEM_ROW_KEYS = MAP_ROW_KEYS | {"label"}
+SYSTEM_PART_KEYS = {"id", "name", "title", "card", "anchor", "signals", "silent_failures", "blind_spots", "external"}
+SYSTEM_EXTERNAL_KEYS = {"id", "name", "title", "external"}
+SYSTEM_FLOW_KEYS = {"from", "to", "kind", "view", "text", "evidence", "refs"}
+SYSTEM_ITEM_LISTS = (("signals", "signals"), ("silent_failures", "silent_failures"), ("blind_spots", "blind_spots"))
+
+
+def check_item_ids(card: dict) -> list[str]:
+    """silent_failures[].id (optional, kebab-case, unique in the card) and no id shared by silent_failures and
+    blind_spots (blind_spots[].id themselves are checked in check_mechanisms). Handles only: no page shows them."""
+    where = card.get("_path", card.get("id", "?"))
+    errors: list[str] = []
+    sf = _ids([x for x in card.get("silent_failures") or [] if isinstance(x, dict) and "id" in x],
+              f"{where}: silent_failures（有 id 的）", errors)
+    bl = {b.get("id") for b in card.get("blind_spots") or [] if isinstance(b, dict) and "id" in b}
+    errors += [f"{where}: silent_failures 與 blind_spots 都用了 id {x!r}" for x in sorted(sf & bl)]
+    return errors
+
+
+def check_system_map(system: dict, cards: dict, all_refs: dict, root: str = ROOT) -> list[str]:
+    """Shape of one system map (see the notes above). cards: {card id: card}."""
+    where = system.get("_path", system.get("id", "?"))
+    errors: list[str] = []
+    errors += _unknown(system, SYSTEM_KEYS, f"{where}:")
+    sid = system.get("id")
+    if not isinstance(sid, str) or not ID_RE.match(sid):
+        errors.append(f"{where}: id 要是 kebab-case")
+    elif sid in cards:
+        errors.append(f"{where}: id {sid!r} 和卡片 id 相同（頁面上的標記分不出來）")
+    _text(system, "name", f"{where}:", errors)
+    members = system.get("members")
+    if not isinstance(members, list) or not members or not all(isinstance(x, str) for x in members):
+        errors.append(f"{where}: members 要是非空的卡片 id 清單")
+        members = []
+    errors += [f"{where}: members 的 {x!r} 不是卡片" for x in members if x not in cards]
+    errors += [f"{where}: members 的 {x!r} 重複" for x in dict.fromkeys(members) if members.count(x) > 1]
+    member_cards = {x: cards[x] for x in members if x in cards}
+    m = system.get("map")
+    if not isinstance(m, dict):
+        return errors + [f"{where}: map 要是對應表（page、views、rows、parts、flows）"]
+    at = f"{where}: map"
+    errors += _unknown(m, SYSTEM_MAP_KEYS, at)
+    if "basis" in m and not (isinstance(m["basis"], str) and parse_version(m["basis"])):
+        errors.append(f"{at}.basis 要是版本字串（例如 \"VictoriaMetrics v1.155.0\"）")
+    for k in ("views", "rows", "parts", "flows"):
+        if not isinstance(m.get(k), list) or not m[k]:
+            errors.append(f"{at}.{k} 要是非空清單")
+
+    def dicts(v):
+        return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    views, rows, plist, flows = dicts(m.get("views")), dicts(m.get("rows")), dicts(m.get("parts")), dicts(m.get("flows"))
+    view_ids = _ids(views, f"{at}.views", errors)
+    for i, v in enumerate(views):
+        errors += _unknown(v, MAP_VIEW_KEYS, f"{at}.views[{v.get('id', i)}]")
+        _text(v, "title", f"{at}.views[{v.get('id', i)}]", errors)
+    part_ids = _ids(plist, f"{at}.parts", errors)
+    if MAP_EXTERNAL in part_ids:
+        errors.append(f"{at}.parts 的 id 不能是 {MAP_EXTERNAL}（行程外的端點用 external: true）")
+    on_parts: dict[str, set] = {x: set() for x in member_cards}
+    for i, p in enumerate(plist):
+        pat = f"{at}.parts[{p.get('id', i)}]"
+        _text(p, "name", pat, errors)
+        _opt_text(p, ("title",), pat, errors)
+        if "external" in p:
+            if p["external"] is not True:
+                errors.append(f"{pat} external 只能是 true")
+            errors += [f"{pat} 是 external，不能有 {k}（行程外的端點只有 id、name、title）"
+                       for k in p if k in SYSTEM_PART_KEYS - SYSTEM_EXTERNAL_KEYS]
+            errors += _unknown(p, SYSTEM_PART_KEYS, pat)
+            continue
+        errors += _unknown(p, SYSTEM_PART_KEYS, pat)
+        cid = p.get("card")
+        if cid not in members:
+            errors.append(f"{pat} card {cid!r} 不在 members（不是行程外的端點時要寫屬於哪張成員卡）")
+            continue
+        card = member_cards.get(cid)
+        if card is None:
+            continue
+        if "anchor" in p:
+            arch = (card.get("architecture") or "").partition("#")[0]
+            if not arch:
+                errors.append(f"{pat} 有 anchor，但卡片 {cid} 沒有 architecture 頁")
+            elif not isinstance(p["anchor"], str) or p["anchor"] not in _page_anchors(os.path.join(root, "docs", arch)):
+                errors.append(f"{pat} anchor {p['anchor']!r} 不在 docs/{arch}（要有 {{#{p['anchor']}}}）")
+        for k, field in SYSTEM_ITEM_LISTS:
+            known = {x.get("id") for x in card.get(field) or [] if isinstance(x, dict) and x.get("id")}
+            ids = _str_list(p, k, pat, errors)
+            errors += [f"{pat} {k} 的 {x!r} 不是卡片 {cid} 的 {field} id" for x in ids if x not in known]
+            if k == "signals":
+                on_parts[cid] |= set(ids)
+    for cid, card in member_cards.items():
+        errors += [f"{at}: 訊號 {cid}#{s.get('id')} 沒有掛在任何 part 上（每張成員卡的每個訊號都要掛）"
+                   for s in card.get("signals") or [] if isinstance(s, dict) and s.get("id") not in on_parts[cid]]
+    _check_rows(rows, part_ids, set(), at, errors, SYSTEM_ROW_KEYS)
+    ctx = {"refs": all_refs, "citable": set()}
+    pairs = set()
+    per_view: dict[str, int] = {}
+    for i, f in enumerate(flows):
+        fat = f"{at}.flows[{i}]"
+        errors += _unknown(f, SYSTEM_FLOW_KEYS, fat)
+        if f.get("to") == MAP_EXTERNAL or f.get("from") == MAP_EXTERNAL or "to_name" in f:
+            errors.append(f"{fat} 系統地圖不用 {MAP_EXTERNAL}／to_name：行程外的端點是 external: true 的 part，寫它的 id")
+        key = _check_flow({k: v for k, v in f.items() if k in MAP_FLOW_KEYS - {"to_name"}}, fat, part_ids, ctx, errors)
+        if key in pairs:
+            errors.append(f"{fat} 同一條線重複（{f.get('from')} → {f.get('to')}，{f.get('kind')}）")
+        pairs.add(key)
+        if f.get("view") not in view_ids:
+            errors.append(f"{fat} view {f.get('view')!r} 不是 map.views 的 id（每條線都要有 view）")
+        else:
+            per_view[f["view"]] = per_view.get(f["view"], 0) + 1
+    errors += [f"{at}.views[{v}] 沒有任何一條線" for v in sorted(view_ids) if not per_view.get(v)]
+    pg = m.get("page")
+    if not isinstance(pg, str) or not pg.endswith(".md") or not os.path.exists(os.path.join(root, "docs", pg)):
+        errors.append(f"{at}.page {pg!r} 不是 docs/ 底下存在的頁面")
+    else:
+        with open(os.path.join(root, "docs", pg), encoding="utf-8") as fh:
+            text = fh.read()
+        errors += [f"{at}.page {pg} 要有 <!-- {kind}: {sid} -->" for kind in ("component-map", "component-map-parts")
+                   if re.search(rf"^<!-- {kind}: {re.escape(str(sid))} -->$", text, re.M) is None]
+    return errors
+
+
+def check_systems(systems: list[dict], cards: dict, all_refs: dict, root: str = ROOT) -> list[str]:
+    """Every system map, and no two systems with the same id."""
+    errors: list[str] = []
+    seen: set = set()
+    for s in systems:
+        errors += check_system_map(s, cards, all_refs, root)
+        if s.get("id") in seen:
+            errors.append(f"{s.get('_path', '?')}: id {s.get('id')!r} 和另一個系統地圖重複")
+        seen.add(s.get("id"))
     return errors
 
 

@@ -4,19 +4,39 @@ kind: infra
 family: victoriametrics
 status: draft
 stages: [collect]
-versions_checked: ["v1.155.0"]
+versions_checked: ["vmagent v1.155.0"]
 architecture: architecture/vmagent.md
 role: 採集並寫入 VM，中間有磁碟 buffer。它壞掉時 rule 只看到資料變舊，不會報錯。
 
 silent_failures:
-  - text: 掛掉後 rule 不報錯，條件型 alert 繼續 firing 約 6 分鐘才 resolved。
+  - id: down-keeps-firing
+    text: 掛掉後 rule 不報錯，條件型 alert 繼續 firing 約 6 分鐘才 resolved。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults]
-  - text: 恢復後資料補回，圖看起來沒有缺口，但 rule 不補判。
+  - id: backfill-hides-gap
+    text: 遠端恢復後 buffer 補送，事後查同一段時間幾乎沒有缺口（lab：vminsert 停 400 秒，預期 40 筆、查到 36 筆），但 rule 當下已經照沒有資料判過。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults]
+    also:
+      - text: VictoriaMetrics single 停 244 秒後，vmagent 補回停機那段的資料（lab：預期約 16 筆、查到 15 筆）
+        evidence: tested
+        refs: [exp-vm-up]
+        tested_by: ["exp-vm-up#u2-backfill-and-late-target-down"]
+      - text: vmagent 自己停掉的那段沒有資料可補（lab：停 300 秒，那段的原始樣本 0 筆）
+        evidence: tested
+        refs: [exp-vm-up]
+        tested_by: ["exp-vm-up#u1-self-up-stays-one"]
+      - text: 事後 rule 不會重判那段時間
+        evidence: inferred
+        missing: 沒有做重評或 vmalert -replay 的對照
+  - id: self-up-stays-one
+    text: vmagent 停掉後，它自己寫進 VictoriaMetrics 的 up（包含它抓的每個 job）查起來一直是最後一筆的 1，同一組資料上的 up == 0 不會響（lab：停 300 秒，54／54 筆都是 1）；另一個 scraper 才看得到（lab：約 43 秒變 0）。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-up]
+    tested_by: ["exp-vm-up#u1-self-up-stays-one", "exp-vm-up#u1-observer-sees-down"]
 
 contracts: [scrape-within-interval]
 
@@ -60,7 +80,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults]
+    refs: [exp-vm-up]
+    tested_by: ["exp-vm-up#u1-observer-sees-down"]
     upstream: { status: partial, note: "依 job 名稱比對" }
     rules: [rules/victoriametrics/meta.yml#MetaTargetDown]
 
@@ -74,7 +95,8 @@ signals:
     judged_by: external
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults]
+    refs: [exp-vm-faults, exp-vm-up]
+    tested_by: ["exp-vm-up#u0-start-state", "exp-vm-up#u1-self-heartbeat-stops"]
     upstream: { status: no }
     rules: [rules/victoriametrics/canary.yml#MetricsFresh]
 
@@ -144,13 +166,15 @@ signals:
     contract: scrape-within-interval
 
 blind_spots:
-  - what: 補回的資料 rule 不會補判
+  - id: backfill-not-rejudged
+    what: 補回的資料 rule 不會補判
     category: other
     why: 遠端恢復後 buffer 補送，事後查同一段時間沒有缺口，但 rule 當下沒看到資料；沒有任何 metric 記錄「當下缺、事後補」
     workaround: 用每個關鍵 job 的資料新鮮度 heartbeat 判斷當下
     options: "建議：事後要確認漏報時用 vmalert -replay 對那段時間補判（本 repo 沒有測）"
     section: architecture/vmagent.md#remote-write
-  - what: Buffer 丟掉的是哪一段時間的資料
+  - id: buffer-dropped-range
+    what: Buffer 丟掉的是哪一段時間的資料
     category: exporter
     why: "`vm_persistentqueue_bytes_dropped_total` 只有位元組數，沒有時間範圍"
     workaround: 記下 drop 開始增加的時間，對照 rule 視窗

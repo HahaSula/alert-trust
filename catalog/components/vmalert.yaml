@@ -4,32 +4,43 @@ kind: infra
 family: victoriametrics
 status: draft
 stages: [evaluate]
-versions_checked: ["v1.155.0"]
+versions_checked: ["vmalert v1.155.0"]
 architecture: architecture/vmalert.md
 role: >-
   獨立的評估行程，依賴都走網路：從 VM 或 VL 查詢、把狀態寫回 VM、通知送 Alertmanager。
   不跟儲存搶 CPU，但每條網路路徑都可能失效。
 
 silent_failures:
-  - text: 查詢失敗時不續送通知，約 2 分鐘後 Alertmanager 把所有 alert 標成 resolved，連 Watchdog 也一樣。
+  - id: query-fail-false-resolved
+    text: 查詢失敗時不續送通知，約 2 分鐘後 Alertmanager 把所有 alert 標成 resolved，連 Watchdog 也一樣。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults, vma-exec-send]
-  - text: 寫入路徑故障時不報錯，條件型 alert 還會繼續 firing 約 6 分鐘（-datasource.queryStep 5m）。
+  - id: write-path-keeps-firing
+    text: 寫入路徑故障時不報錯，條件型 alert 還會繼續 firing 約 6 分鐘（-datasource.queryStep 5m）。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults, vma-querystep]
-  - text: 查詢飽和（429）時查詢失敗得很快，vmalert_iteration_missed_total 可能仍是 0（lab 未重測）。
+  - id: saturation-missed-zero
+    text: 查詢飽和（429）時查詢失敗得很快，vmalert_iteration_missed_total 可能仍是 0（lab 未重測）。
     evidence: inferred
     source: art-vm
-  - text: 設了 -rule.resendDelay=3m 後，部分真正的 resolved 會晚 2–3 分鐘才到 Alertmanager（lab 23 次中 5 次）；預設值時 0 次。
+  - id: resend-delay-late-resolved
+    text: 設了 -rule.resendDelay=3m 後，部分真正的 resolved 會晚約 134–200 秒才到 Alertmanager（lab 27 次中 5 次）；預設值時 0 次。
     evidence: tested
     source: art-vm
     refs: [exp-vm-resend]
-  - text: Operator 的兩個 selector 都沒設時一條 rule 都不選，也沒有錯誤。
+  - id: operator-selector-empty
+    text: Operator 的兩個 selector 都沒設時一條 rule 都不選，也沒有錯誤。
     evidence: code
     source: art-vm
     refs: [op-vmalert-selector]
+  - id: down-drops-alerts
+    text: vmalert 停掉後，它原本 firing 的 alert 會從 Alertmanager 消失（lab：停機後約 53 秒），雖然條件仍成立。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-stops]
+    tested_by: ["exp-vm-stops#s1-alert-dropped-from-alertmanager"]
 
 contracts: [vm-range-window, resend-endsat, group-within-interval, vl-log-delay]
 
@@ -41,10 +52,14 @@ usage:
     evidence: code
     refs: [vma-evaldelay, vma-evalalign]
   - id: range-window
-    text: 視窗依契約 vm-range-window；rate_prometheus 這類要 2 個 sample 的函式另算
+    text: 視窗依契約 vm-range-window
     if_not: 視窗內沒有可見 sample 時查詢回空、`for` 永遠歸零
     evidence: tested
-    refs: [exp-vm-matrix, pqw-vm-rate-1sample]
+    refs: [exp-vm-matrix]
+    also:
+      - text: rate_prometheus 這類要 2 個 sample 的函式另算
+        evidence: code
+        refs: [pqw-vm-rate-1sample]
   - id: query-step
     text: 沒寫 range 的查詢最多往回找 `-datasource.queryStep`（預設 5m）；依可接受的反應時間調小，但要大於實際資料間隔
     if_not: 資料停止後 `m > 0` 這類條件還會成立約 6 分鐘
@@ -52,7 +67,7 @@ usage:
     refs: [vma-querystep, exp-vm-faults]
   - id: watchdog-resend
     text: Watchdog 放在獨立的 vmalert，不設 `-rule.resendDelay`（契約 resend-endsat）
-    if_not: 設 3m 時 23 次裡有 5 次真正的 resolved 晚 2–3 分鐘才到
+    if_not: 設 3m 時 27 次裡有 5 次真正的 resolved 晚約 134–200 秒才到
     evidence: tested
     refs: [exp-vm-resend, ad-vma-resend-flag]
   - id: notifier-timeout
@@ -73,9 +88,10 @@ usage:
   - id: state-restore
     text: >-
       同時設 `-remoteWrite.url` 與 `-remoteRead.url`，啟動時才會從 `ALERTS_FOR_STATE` 還原 `for`；`-remoteRead.lookback`（預設 1h） 要不小於可能的停機時間
-    if_not: 狀態用的 VictoriaMetrics 掛掉時重啟，`for` 從頭計時
+    if_not: 狀態用的 VictoriaMetrics 掛掉時重啟，`for` 從頭計時；lab 中已經 firing 的 alert 因此在 Alertmanager 上消失約 110 秒
     evidence: tested
-    refs: [vma-rr-lookback, exp-vm-vl]
+    refs: [vma-rr-lookback, exp-vm-state, exp-vm-stops]
+    tested_by: ["exp-vm-state#r1-restore-firing", "exp-vm-state#r3-restore-fails-for-from-zero", "exp-vm-state#r3-alertmanager-gap", "exp-vm-stops#s1-restart-for-from-zero"]
   - id: state-write-queue
     text: >-
       Recording 結果與 ALERTS 先進記憶體 queue（`-remoteWrite.maxQueueSize` 100000），重試超過 `-remoteWrite.retryMaxTime`（30s）就丟棄；
@@ -98,7 +114,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults]
+    refs: [exp-vm-stops]
+    tested_by: ["exp-vm-stops#s1-vmalert-down-detected"]
     upstream: { status: partial, note: "ServiceDown 依 job 名稱比對" }
     rules: [rules/victoriametrics/meta.yml#MetaTargetDown]
 
@@ -127,7 +144,7 @@ signals:
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults]
-    upstream: { status: partial, note: "官方 for 5m，實測 +370s 才響" }
+    upstream: { status: partial, note: "官方 for 5m；lab 沒有載入官方規則，沒有量到它第幾秒響" }
     rules: [rules/victoriametrics/meta.yml#MetaRuleErrors]
 
   - id: notifier-errors
@@ -139,7 +156,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults, vma-notify-send]
+    refs: [exp-vm-stops, vma-notify-send]
+    tested_by: ["exp-vm-stops#s2-send-errors-rules-keep-running", "exp-vm-stops#s2-notifier-errors-fires"]
     upstream: { status: yes }
     rules: [rules/victoriametrics/meta.yml#MetaNotifierErrors]
 
@@ -165,7 +183,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-vl, vma-rw-retry]
+    refs: [exp-vm-state, vma-rw-retry]
+    tested_by: ["exp-vm-state#r2-write-errors-eval-continues", "exp-vm-state#r2-no-rule-writes-fires"]
     upstream: { status: yes }
     rules: [rules/victoriametrics/meta.yml#MetaNoRuleWrites]
 
@@ -176,9 +195,9 @@ signals:
     signal: "每個 group 的 `vmalert_iteration_duration_seconds` ÷ 同一個 group 的 `vmalert_iteration_interval_seconds`（該 group 的 `interval`，沒寫時是 `-evaluationInterval`）> 0.8；不同 interval 的 group 各自比。已經跳過的次數看 `vmalert_iteration_missed_total`"
     metrics: [vmalert_iteration_duration_seconds, vmalert_iteration_interval_seconds, vmalert_iteration_missed_total]
     evaluate_on: observer
-    evidence: tested
+    evidence: code
     source: art-vm
-    refs: [exp-vm-faults, vma-missed, vma-iter-interval]
+    refs: [vma-missed, vma-iter-interval]
     upstream: { status: partial, note: "只有 missed" }
     rules: [rules/victoriametrics/meta.yml#MetaGroupSlow]
     contract: group-within-interval
@@ -249,7 +268,8 @@ bad_queries:
     refs: [vma-eval-samples, exp-vm-matrix, pqw-vm-rate-1sample]
 
 blind_spots:
-  - what: 哪一條 rule 的查詢讓 vmselect 飽和或觸發 -search.max* 上限
+  - id: which-rule-saturates
+    what: 哪一條 rule 的查詢讓 vmselect 飽和或觸發 -search.max* 上限
     category: exporter
     why: >-
       429 讓查詢很快失敗，`vmalert_iteration_missed_total` 可能仍是 0（推論）；錯誤只在 rule 的錯誤計數與 /api/v1/rules 的 lastError，
@@ -257,13 +277,15 @@ blind_spots:
     workaround: 依 /api/v1/rules 的 lastError 與查詢時間找出失敗與最慢的 rule
     options: "建議：vmselect 開 slow query log；昂貴的 recording rule 放獨立 vmalert 或拉長 interval"
     section: architecture/vmalert.md#group
-  - what: 重啟後 `for` 有沒有還原成功
+  - id: for-restore-result
+    what: 重啟後 `for` 有沒有還原成功
     category: exporter
     why: 只在啟動時還原一次、hot reload 不觸發；還原失敗只寫 log，評估照常繼續
     workaround: 重啟後查 UI 的 restored 標記與 log 裡的 restore 錯誤
     options: "建議：收 vmalert log 的 restore 錯誤成告警；狀態用的 VictoriaMetrics 和資料用的分開"
     section: architecture/vmalert.md#restore
-  - what: 視窗太短而永遠回空的 rule
+  - id: window-too-short-empty
+    what: 視窗太短而永遠回空的 rule
     category: exporter
     why: 查詢回空不算錯誤；last_evaluation_samples 是 0 時分不出是視窗太短還是沒有事件
     workaround: 上線前依契約 vm-range-window 算視窗，並用較長視窗手動查一次確認有資料
@@ -277,10 +299,10 @@ must_ask:
     why: >-
       vmalert 是獨立行程，查詢、寫回狀態、通知各走一條網路路徑。查的是 vmselect 時，一台 vmstorage 掛掉會拿到不完整的答案（HTTP 200）；
       沒有同時設 `-remoteWrite.url` 與 `-remoteRead.url` 時，重啟後 `for` 從頭計時
-    refs: [vma-rr-lookback, exp-vm-vl, exp-vm-faults, vms-partial]
+    refs: [vma-rr-lookback, exp-vm-faults, vms-partial, exp-vm-state, exp-vm-stops]
   - id: data-latency
     question: "資料從 scrape 到 VictoriaMetrics 查得到，尖峰延遲 L 多久？（例如 vmagent remote write 的佇列延遲；不知道就說不知道，工具會用 L = S）"
     why: >-
-      vm-range-window 與通知時間都用 max(L, D)：L 大於 eval_delay D 時視窗要更長、偵測更晚；用假設值 L = S 算出的時間可能少算
+      vm-range-window 與通知時間的估算都用 max(L, D)：L 大於 eval_delay D 時視窗要更長、偵測更晚（lab 量到的是 vmalert 的 firing 時間，沒有接 Alertmanager）；用假設值 L = S 算出的時間可能少算
     refs: [exp-vm-matrix, vma-evaldelay, vms-latency]
     answer_key: latency
