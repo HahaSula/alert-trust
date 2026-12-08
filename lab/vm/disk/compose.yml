@@ -1,0 +1,40 @@
+# VictoriaMetrics single：磁碟快滿（低於 -storage.minFreeDiskSpaceBytes）、滿了（0 byte）的時候。
+# 被測的 vm：/storage 是 200MB 的 tmpfs named volume，同一個 volume 也掛給佔空間的 filler；
+# 用 docker compose exec filler 寫檔（dd）或刪檔來控制可用空間。filler 整輪不停。
+# 觀測的一組：vm-obs、vmagent-obs（抓 vm，job victoriametrics，寫進 vm-obs）、
+# vmalert-obs（查 vm-obs，唯讀掛 repo 的 rules/victoriametrics/meta.yml，通知丟掉）。Host port 20120–20123。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    volumes: [storage:/storage]
+    mem_limit: 384m
+    ports: ["20120:8428"]
+  filler:
+    image: python:3.12.7-alpine
+    command: [sleep, infinity]
+    volumes: [storage:/storage]
+    mem_limit: 256m
+  vm-obs:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20121:8428"]
+  vmagent-obs:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-obs:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape-obs.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20122:8429"]
+  vmalert-obs:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm-obs:8428, -notifier.blackhole, -rule=/etc/meta.yml]
+    volumes: [../../../rules/victoriametrics/meta.yml:/etc/meta.yml:ro]
+    mem_limit: 256m
+    ports: ["20123:8880"]
+volumes:
+  storage:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=200m"}

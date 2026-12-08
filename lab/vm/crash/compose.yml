@@ -1,0 +1,30 @@
+# VictoriaMetrics single：寫入到查得到要多久、正常關閉與 kill -9 會丟多少。
+# 被測的 vm：/storage 不掛 volume，停掉再啟動用同一個容器（不 recreate），資料留在容器裡。
+# 觀測的一組：vm-obs、vmagent-obs（抓 vm，job victoriametrics，寫進 vm-obs）、
+# vmalert-obs（查 vm-obs，唯讀掛 repo 的 rules/victoriametrics/meta.yml，通知丟掉）。Host port 20110–20113。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20110:8428"]
+  vm-obs:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20111:8428"]
+  vmagent-obs:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-obs:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape-obs.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20112:8429"]
+  vmalert-obs:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm-obs:8428, -notifier.blackhole, -rule=/etc/meta.yml]
+    volumes: [../../../rules/victoriametrics/meta.yml:/etc/meta.yml:ro]
+    mem_limit: 256m
+    ports: ["20113:8880"]

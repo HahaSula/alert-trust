@@ -1,0 +1,107 @@
+# VictoriaMetrics single 寫入到查得到要多久、正常關閉與 kill -9 會丟多少（lab/vm/crash）。
+# 兩輪：visible（C0＋C1）、crash（C0＋C2＋C3＋C4），各自起一組容器。
+# 每個假設的字串都取自 results/run-20261208.md。這台 host 的牆上時鐘約每 30 秒往前跳約 3.3 秒，
+# 短秒數用「輪詢次數 × 間隔」「筆數 × 寫入間隔」報；長秒數是牆上時間，會隨執行變動。
+refs:
+  exp-vm-crash:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：single 用 /api/v1/import/prometheus 寫入後多久在 export、instant 查詢查得到，正常關閉與 kill -9 時已經回成功的寫入不見多少，與 meta.yml 的 MetaVMUncleanShutdown、MetaVMTooManyRestarts、MetaTargetDown 在重啟裡的反應（VM single、vmagent、vmalert v1.155.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/crash/results/run-20261208.md"
+    hypotheses:
+      - id: c0-start-state
+        claim: "兩輪的起始狀態：各元件 v1.155.0；-inmemoryDataFlushInterval 預設 5s、-search.latencyOffset 預設 30s；第一次啟動的 vm_app_prev_shutdown_unclean 是 0；預設的 time() 查詢比 host 早約 30 秒；vmalert-obs 載入 meta.yml 的 3 個 group、20 條 rule，health 都是 ok，暖機 90 秒內沒有任何 alert pending／firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "C0：compose 起來後暖機 90 秒；讀 vm 的 /metrics（vm_app_version、flag、vm_app_prev_shutdown_unclean），HTTP Date 標頭與 time() 查詢對照 host 時間，vmalert-obs 的 /api/v1/rules 與 /api/v1/alerts"
+        expect:
+          appear:
+            - "| C0 | 輪 crash | 版本 vm | v1.155.0 |"
+            - "| C0 | 輪 crash | 版本 vmalert-obs | v1.155.0 |"
+            - "| C0 | 輪 visible | 旗標 `-inmemoryDataFlushInterval` | 5s（預設） |"
+            - "| C0 | 輪 visible | 旗標 `-search.latencyOffset` | 30s（預設） |"
+            - "| C0 | 輪 crash | 第一次啟動的 `vm_app_prev_shutdown_unclean` | 0 |"
+            - "| C0 | 輪 crash | `time()`（預設）− host 時間 | 開始時 -30 秒；暖機結束時 -30 秒 |"
+            - "| C0 | 輪 crash | vmalert-obs 載入 3 個 group、20 條 rule（vm-meta 14 條、vm-meta-health 3 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+            - "| C0 | 輪 crash | 暖機 90 秒內曾經 pending／firing 的 alert | 沒有（19 筆取樣） |"
+        result: pass
+        limits: "沒有 vmagent 的被測端與 cluster 元件，meta.yml 裡依賴它們的規則沒有資料"
+      - id: c1-visible-delay
+        claim: "寫入回 204 之後（按輪詢次數換算）：已存在的 series 用 /api/v1/export 約 2.8–3.6 秒查得到（中位數 3.0，10 回），帶 latency_offset=1ms 的 instant 查詢約 3.0–3.6 秒（5 回）；全新的 series 用 export 約 9.4–11.8 秒（中位數 9.4，10 回）；預設的 instant 查詢約 30.39–32.38 秒牆上時間（3 回，輪詢 28–30 次、每 1 秒）；10 回、10 回、5 回、3 回都在上限內查到。(a) 1 回、(b) 3 回、(d) 3 回跨過 host 的時鐘跳動，牆上秒數因此多約 3.4 秒（例如 (a) 的 6.36、(b) 的 15.23 秒）"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "C1（輪 visible）：每回寫一筆（時間戳用 host 的現在、值用序號），從收到成功回應起輪詢到查到那個值；export 與 latency_offset=1ms 的查詢每 0.2 秒、預設查詢每 1 秒；全新 series 的輪詢從 series 還不存在時就開始"
+        expect:
+          appear:
+            - "| C1 | (a) 已存在的 series，export 每 0.2 秒，10 回 | 按輪詢次數換算：最小 2.8、中位數 3.0、最大 3.6 秒；牆上時間：最小 2.82、中位數 3.02、最大 6.36 秒；跨過時鐘跳動：1 回；"
+            - "| C1 | (b) 每回一條全新的 series，export 每 0.2 秒，10 回 | 按輪詢次數換算：最小 9.4、中位數 9.4、最大 11.8 秒；牆上時間：最小 9.47、中位數 9.47、最大 15.23 秒；跨過時鐘跳動：3 回；"
+            - "| C1 | (c) 已存在的 series，instant 查詢 `latency_offset=1ms`，每 0.2 秒，5 回 | 按輪詢次數換算：最小 3.0、中位數 3.0、最大 3.6 秒；牆上時間：最小 3.02、中位數 3.02、最大 3.63 秒；跨過時鐘跳動：0 回；"
+            - "| C1 | (d) 已存在的 series，預設的 instant 查詢，每 1 秒，最多 90 秒，3 回 | 牆上時間：最小 30.39、中位數 31.36、最大 32.38 秒（輪詢 28–30 次、每 1 秒，按次數換算 最小 27.0、中位數 28.0、最大 29.0 秒；3 回期間各跨過 1 次時鐘跳動）；"
+            - "| C1 | (a) 第 3 回 | 輪詢 16 次，換算 3.0 秒；牆上 6.36 秒；跨過時鐘跳動（牆上多 3.36 秒） |"
+            - "| C1 | (b) 第 0 回 | 輪詢 60 次，換算 11.8 秒；牆上 15.23 秒；跨過時鐘跳動（牆上多 3.43 秒） |"
+            - "超過上限（30 秒）還沒看到：0 回；寫入 HTTP 204 |"
+            - "超過上限（90 秒）還沒看到：0 回；寫入 HTTP 204 |"
+        result: pass
+        limits: "流量極低；全新 series 比較慢的原因沒有查（輪詢從 series 還不存在時就開始，推論是查不到的結果被快取）；查詢都沒有帶 nocache；秒數的解析度約一個輪詢間隔；換算值不含每次查詢本身的時間（沒跨過跳動的回合，牆上時間和換算值差不到 0.1 秒）"
+      - id: c2-graceful-stop-no-loss
+        claim: "對一條 series 每 0.5 秒寫一筆、40 秒後 docker compose stop vm（SIGTERM），2 回都是 ExitCode 0、OOMKilled False，停止約 0.53 秒與 0.37 秒；重啟後 vm_app_prev_shutdown_unclean 是 0；回成功的 81 筆在 export 裡都在（不見的 0 筆）"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "C2（輪 crash）：寫入在第一次連不上時停止；docker compose start vm（同一個容器），等 /health 回 200，10 秒後用 export 讀回，和收到成功回應的寫入比對"
+        expect:
+          appear:
+            - "| C2 | g1 | 容器結束 | `docker inspect` 的 ExitCode 0、OOMKilled False；`docker compose stop vm` 花了約 0.53 秒 |"
+            - "| C2 | g2 | 容器結束 | `docker inspect` 的 ExitCode 0、OOMKilled False；`docker compose stop vm` 花了約 0.37 秒 |"
+            - "| C2 | g1 | 啟動後 `vm_app_prev_shutdown_unclean` | 0 |"
+            - "| C2 | g2 | 啟動後 `vm_app_prev_shutdown_unclean` | 0 |"
+            - "| C2 | g1 | 收到成功回應但 export 裡沒有 | 0 筆（export 留下 81 筆） |"
+            - "| C2 | g2 | 收到成功回應但 export 裡沒有 | 0 筆（export 留下 81 筆） |"
+        result: pass
+        limits: "只做 2 回，流量極低；停止時間超過 docker 的預設 10 秒被強制結束的情況沒有出現、沒有測"
+      - id: c3-kill-loss
+        claim: "對一條 series 每 0.5 秒寫一筆、40 秒後再隨機等 0–2 秒 docker kill -s KILL，5 回都是 ExitCode 137；重啟後 vm_app_prev_shutdown_unclean 是 1；已經回成功的寫入每回不見 14–21 筆（中位數 19），每 0.5 秒一筆，換算約 7.0–10.5 秒（中位數 9.5）；不見的都在最後面，留下的最後一筆之前沒有缺。用牆上時間（kill 的時間減去留下的最後一筆）算出來的 k1 14.2 秒、k5 14.6 秒是跨過 host 時鐘跳動的結果；寫入間隔確實是 0.5 秒（每回的請求數 82–85 個，和每 0.5 秒一筆、寫 40–42 秒算出來的一樣）"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "C3（輪 crash）：同 C2，改成 docker kill -s KILL，docker compose start vm（同一個容器），等 /health 回 200，10 秒後 export 讀回；每回之間隔 30 秒"
+        expect:
+          appear:
+            - "| C3 | k1 | 收到成功回應但不見了 | **21 筆，每 0.5 秒一筆，換算 10.5 秒**"
+            - "| C3 | k2 | 收到成功回應但不見了 | **17 筆，每 0.5 秒一筆，換算 8.5 秒**"
+            - "| C3 | k3 | 收到成功回應但不見了 | **20 筆，每 0.5 秒一筆，換算 10.0 秒**"
+            - "| C3 | k4 | 收到成功回應但不見了 | **19 筆，每 0.5 秒一筆，換算 9.5 秒**"
+            - "| C3 | k5 | 收到成功回應但不見了 | **14 筆，每 0.5 秒一筆，換算 7.0 秒**"
+            - "留下的最後一筆之前有缺的：0 筆 |"
+            - "| C3 | 5 回 | 收到成功回應但不見了的筆數 | 最小 14、中位數 19、最大 21（每回：21、17、20、19、14） |"
+            - "| C3 | 5 回 | 換算的秒數（筆數 × 0.5 秒） | 最小 7.0、中位數 9.5、最大 10.5（每回：10.5、8.5、10.0、9.5、7.0） |"
+            - "| C3 | 5 回 | 牆上時間換算的秒數（參考） | 最小 8.52、中位數 10.3、最大 14.56（每回：14.2、8.5、10.3、9.5、14.6）；跨過時鐘跳動的：k1、k5 |"
+            - "| C3 | 5 回 | 每回的寫入請求數 | 82、82、85、84、83（寫入 40 秒＋再等 0–2 秒，每 0.5 秒一筆） |"
+            - "| C3 | k1 | 啟動後 `vm_app_prev_shutdown_unclean` | 1 |"
+            - "| C3 | k5 | 啟動後 `vm_app_prev_shutdown_unclean` | 1 |"
+            - "寫入 40 秒後再等 0.41 秒；ExitCode 137、OOMKilled False |"
+        result: pass
+        limits: "只做 5 回，流量極低（每 0.5 秒一筆）；換算的秒數只算到收到成功回應的最後一筆，不含它到 kill 之間不到 0.5 秒的空檔；和 -inmemoryDataFlushInterval 的關係是推論，沒有改旗標驗證；cluster 的 vmstorage 與 OOM 沒有測"
+      - id: c4-meta-alerts
+        claim: "meta.yml 的規則在 2 次正常關閉、5 次 kill -9 的重啟裡：MetaVMUncleanShutdown 在正常關閉後的兩次啟動都沒有 firing，第一次 kill 後的啟動約 52 秒 firing，之後每次 kill 前後都沒有中斷，最後一次啟動後約 651 秒消失；MetaVMTooManyRestarts（changes(vm_app_start_timestamp[15m]) > 2）在第 2 次啟動後約 76 秒就 firing，觀察結束時還在；MetaTargetDown 整輪沒有 pending／firing，vm-obs 的 up 沒有一筆是 0；vm-obs 裡 vm_app_prev_shutdown_unclean 只變化 1 次（0→1），vm_app_start_timestamp 變化 7 次"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "C4（輪 crash）：vmagent-obs 每 15 秒抓 vm，vmalert-obs 唯讀掛 meta.yml 查 vm-obs，每 5 秒取樣 /api/v1/alerts；C3 最後一回啟動後觀察 660 秒（腳本的 sleep）；最後用 vm-obs 的 export 數兩個 metric 的變化次數"
+        expect:
+          appear:
+            - "| C4 | MetaVMUncleanShutdown，第 1 次啟動（g1，正常關閉） | 啟動前最後一筆取樣：沒有；到下一次啟動（約 91 秒）都沒有 firing |"
+            - "| C4 | MetaVMUncleanShutdown，第 2 次啟動（g2，正常關閉） | 啟動前最後一筆取樣：沒有；到下一次啟動（約 91 秒）都沒有 firing |"
+            - "| C4 | MetaVMUncleanShutdown，第 3 次啟動（k1，kill -9） | 啟動前最後一筆取樣：沒有；啟動後約 52 秒第一次是 firing |"
+            - "| C4 | MetaVMUncleanShutdown，第 4 次啟動（k2，kill -9） | 啟動前最後一筆取樣：firing；上一次啟動後已經 firing，這次停機與啟動前後（到啟動後 30 秒）每一筆取樣都是 firing（沒有中斷）"
+            - "| C4 | MetaVMUncleanShutdown 最後一次啟動後消失 | 約 651 秒 |"
+            - "| C4 | MetaVMTooManyRestarts | 第 2 次啟動（g2）後約 76 秒第一次 firing；觀察結束時：firing |"
+            - "| C4 | MetaTargetDown 整輪 | 沒有 pending／firing（整輪 260 筆取樣） |"
+            - "| C4 | vm-obs 的 `up{job=\"victoriametrics\"}` 是 0 的取樣 | 0 筆（整輪 260 筆） |"
+            - "| C4 | vm-obs 裡 `vm_app_prev_shutdown_unclean` | 86 筆樣本，值變化 1 次（0→1） |"
+            - "| C4 | vm-obs 裡 `vm_app_start_timestamp` | 86 筆樣本，值變化 7 次（8 個不同的值） |"
+        result: pass
+        limits: "MetaVMTooManyRestarts 兩次重啟就 firing 的原因沒有查（推論是 series 在 15 分鐘視窗內才出現時第一個值也算一次變化）；每次停機只有約 0.89–4.0 秒，比 scrape_interval 短，停機較久時 MetaTargetDown 的反應這裡沒有測；只做一輪"
+      - id: c3-unclean-flag-sticky
+        claim: "連續 kill -9 之間 vm 的 vm_app_prev_shutdown_unclean 一直是 1（5 次 kill 後的啟動都是 1），所以從這個值與 MetaVMUncleanShutdown 看不出 kill 了幾次；vm_app_start_timestamp 每次啟動都會變"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0"]
+        method: "C3、C4（輪 crash）：每次啟動後讀 vm 的 /metrics；C4 結束時用 vm-obs 的 export 數變化次數"
+        expect:
+          appear:
+            - "| C3 | k2 | 啟動後 `vm_app_prev_shutdown_unclean` | 1 |"
+            - "| C3 | k3 | 啟動後 `vm_app_prev_shutdown_unclean` | 1 |"
+            - "| C3 | k4 | 啟動後 `vm_app_prev_shutdown_unclean` | 1 |"
+            - "| C4 | vm-obs 裡 `vm_app_prev_shutdown_unclean` | 86 筆樣本，值變化 1 次（0→1） |"
+        result: pass
+        limits: "kill 之後再正常關閉一次時這個值會不會回 0 沒有測"

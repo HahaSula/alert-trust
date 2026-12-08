@@ -1,0 +1,29 @@
+# VictoriaMetrics single 不報錯就丟掉的資料：時間戳、label、每小時 series 上限。
+# 被測的 vm（不開 self scrape）；觀測的一組：vm-obs、vmagent-obs（抓 vm，job victoriametrics，寫進 vm-obs）、
+# vmalert-obs（查 vm-obs，載入 rules.yml，通知丟掉）。Host port 20100–20103。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d, -storage.maxHourlySeries=30]
+    mem_limit: 384m
+    ports: ["20100:8428"]
+  vm-obs:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20101:8428"]
+  vmagent-obs:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-obs:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape-obs.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20102:8429"]
+  vmalert-obs:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm-obs:8428, -notifier.blackhole, -rule=/etc/rules.yml]
+    volumes: [./rules.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20103:8880"]

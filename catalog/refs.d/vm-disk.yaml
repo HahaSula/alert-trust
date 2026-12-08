@@ -1,0 +1,118 @@
+# VictoriaMetrics single 的磁碟快滿（低於 -storage.minFreeDiskSpaceBytes）、滿了（0 byte）的時候（lab/vm/disk）。
+# 兩輪：readonly（K0＋K1＋K2）、zero（K0＋K3＋K4），各自起一組容器；/storage 是 200MB 的 tmpfs，用另一個容器寫檔佔空間。
+# 每個假設的字串都取自 results/run-20261208.md；秒數是牆上時間。這台機器的牆上時鐘每 30 秒左右跳一次（淨往前約 3.3 秒），
+# 結果檔裡 30 秒以內的秒數跨過跳動的有加註，claim 只用沒有跨過的；長秒數會隨執行變動，claim 只寫到整數。
+refs:
+  exp-vm-disk:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：single 的可用空間低於 -storage.minFreeDiskSpaceBytes 時切唯讀、寫入回什麼、多快恢復，先唯讀再到 0 與一下子到 0 時會不會 panic，空間是 0 時能不能啟動，與官方三條磁碟規則、meta.yml 的 MetaStorageReadOnly、MetaTargetDown、MetaVMUncleanShutdown 的反應（VM single、vmagent、vmalert v1.155.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/disk/results/run-20261208.md"
+    hypotheses:
+      - id: k0-start-state
+        claim: "兩輪的起始狀態：各元件 v1.155.0；-storage.minFreeDiskSpaceBytes 預設 100000000；200MB 的 tmpfs 上 vm_total_disk_space_bytes 209715200、vm_free_disk_space_limit_bytes 100000000、vm_storage_is_read_only 0；另一個容器寫 10MiB 後 vm 的 vm_free_disk_space_bytes 少 10493952 bytes（同一個檔案系統）；vmalert-obs 載入 meta.yml 的 3 個 group、20 條 rule，health 都是 ok，暖機 120 秒內沒有任何 alert；官方三條磁碟規則的算式在暖機期間都沒有結果"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "K0：compose 起來後每 5 秒取樣 120 秒，開頭用 filler 寫 10MiB 再刪掉，比對 vm 的 vm_free_disk_space_bytes；結束時讀各元件的 vm_app_version、flag 與 vmalert-obs 的 /api/v1/rules"
+        expect:
+          appear:
+            - "| K0 | 輪 readonly | 版本 vm | v1.155.0 |"
+            - "| K0 | 輪 zero | 版本 vmalert-obs | v1.155.0 |"
+            - "| K0 | 輪 readonly | `-storage.minFreeDiskSpaceBytes` | 100000000（預設） |"
+            - "| K0 | 輪 readonly | 暖機結束時 `vm_total_disk_space_bytes`／`vm_free_disk_space_bytes`／`vm_free_disk_space_limit_bytes` | 209715200／209580032／100000000 bytes |"
+            - "| K0 | 輪 readonly | 暖機結束時 `vm_storage_is_read_only` | 0 |"
+            - "| K0 | 輪 readonly | 兩個容器看到同一個檔案系統 | filler 寫 10MiB（10485760 bytes）後 vm 的 `vm_free_disk_space_bytes` 少 10493952 bytes"
+            - "| K0 | 輪 zero | 兩個容器看到同一個檔案系統 | filler 寫 10MiB（10485760 bytes）後 vm 的 `vm_free_disk_space_bytes` 少 10493952 bytes"
+            - "| K0 | 輪 readonly | vmalert-obs 載入 3 個 group、20 條 rule（vm-meta 14 條、vm-meta-health 3 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+            - "| K0 | 輪 readonly | 暖機 120 秒內曾經 pending／firing 的 alert | 沒有（22 筆取樣） |"
+            - "| K0 | 輪 zero | 暖機 120 秒內曾經 pending／firing 的 alert | 沒有（22 筆取樣） |"
+            - "| K0 | 輪 readonly | 暖機期間官方算式 `NodeBecomesReadonlyIn3Days` | 約 0 秒起沒有結果 8 次（共 8 次） |"
+            - "| K0 | 輪 zero | 暖機期間官方算式 `DiskRunsOutOfSpace` | 約 0 秒起沒有結果 8 次（共 8 次） |"
+        result: pass
+        limits: "磁碟是 200MB 的 tmpfs，門檻佔一半；空間是別的容器寫的檔佔掉的，不是 VictoriaMetrics 自己的資料長大"
+      - id: k1-readonly-rejects-503
+        claim: "可用空間低於 -storage.minFreeDiskSpaceBytes 後，single 約 1–2 秒內切成唯讀（沒有跨過時鐘跳動的量測：K3 的 log 約 1.1 秒、每 0.5 秒取樣約 2.0 秒看到 vm_storage_is_read_only = 1；K4 的 log 約 1.1 秒；log 是一行 warn：switching the storage at /storage to read-only mode。K1 那一輪量到的 4.4／5.0 秒跨過一次時鐘跳動，不採用）；之後每一筆 /api/v1/import/prometheus 都回 HTTP 503（error when processing imported data: … the storage is in read-only mode）：dd 開始到刪檔約 116 秒內 503 有 99 筆，成功的只有切換前的 1 筆；查詢照常回 200；容器一直是 running；觀測端的 MetaStorageReadOnly 約 62 秒 pending、約 80 秒 firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "K1：filler 用 dd 寫 114 MiB，讓可用空間比門檻少約 10MB，維持約 120 秒；每 1 秒寫一筆、每 0.5 秒讀 vm 的 /metrics、每 5 秒查 vm 與 vmalert-obs；K3 的第一段（同樣佔到門檻下）是同一個動作的第二次"
+        expect:
+          appear:
+            - "vm log 的切換時間在 dd 開始後約 4.4 秒（這段期間時鐘跳動 1 次，共約 +3.3 秒） |"
+            - "| K1 | 第一個非成功回應 | dd 開始後約 4.6 秒（這段期間時鐘跳動 1 次，共約 +3.3 秒），HTTP 503："
+            - "vm log 的唯讀切換行：dd 開始後約 1.1 秒 |"
+            - "| K3 | `vm_storage_is_read_only` 變 1 | dd 開始後約 2.0 秒；vm log 的切換時間在 dd 開始後約 1.1 秒 |"
+            - "switching the storage at /storage to read-only mode, since it has less than -storage.minFreeDiskSpaceBytes=100000000 of free space: 90021888 bytes left"
+            - "| K1 | dd 開始到刪檔之間的寫入 | 204：1 筆、503：99 筆（共 100 筆） |"
+            - "HTTP 503：`error when processing imported data: cannot flush metric bufs: cannot store metrics: the storage is in read-only mode; check -storage.minFreeDiskSpaceBytes command-line flag value` |"
+            - "| K1 | 唯讀期間對 vm 的查詢 `count(disk_probe)` | 200：20 筆（每 5 秒一筆） |"
+            - "| K1 | K1 期間 vm 容器 | running：20 筆 |"
+            - "| K1 | MetaStorageReadOnly pending／firing | dd 開始後約 61.5 秒／約 79.8 秒（觀察約 116 秒） |"
+            - "| K3 | 唯讀 30 秒（第一次 dd 開始到第二次 dd 開始） | 寫入 204：1 筆、503：26 筆 |"
+        result: pass
+        limits: "只測 single 的 /api/v1/import/prometheus；remote write 與 vmagent 收到 503 之後的重送沒有測；切換秒數受這台機器的時鐘跳動影響（K1 跨過一次跳動、淨約 +3.3 秒，K3、K4 沒有），只代表量級；唯讀的 log 是 warn，不是 error"
+      - id: k1-official-rules-blind
+        claim: "官方三條磁碟規則（DiskRunsOutOfSpaceIn3Days、NodeBecomesReadonlyIn3Days、DiskRunsOutOfSpace）的算式在唯讀前、唯讀期間、恢復後都沒有結果；NodeBecomesReadonlyIn3Days 的分子（可用空間 − 門檻）唯讀前是正的、唯讀之後在 vm-obs 上變成負的（約 −1e+07），去掉最後比較的比值也變負；只有在可用空間是 0 時，DiskRunsOutOfSpace 的比值是 1（> 0.8）而有結果"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0"]
+        method: "K0–K4：每 15 秒對 vm-obs 做 instant 查詢，算式照抄 v1.155.0 的 deployment/docker/rules/alerts-single-node.yml 第 12–67 行，另查去掉最後比較的版本與分子；不看 for"
+        expect:
+          appear:
+            - "| K1 | 官方算式 `DiskRunsOutOfSpaceIn3Days` | 約 -54 秒起沒有結果 11 次（共 11 次） |"
+            - "| K1 | 官方算式 `NodeBecomesReadonlyIn3Days` | 約 -54 秒起沒有結果 11 次（共 11 次） |"
+            - "| K1 | 官方算式 `DiskRunsOutOfSpace` | 約 -54 秒起沒有結果 11 次（共 11 次） |"
+            - "| K1 | 官方算式 `NodeBecomesReadonlyIn3Days 的分子` | 約 -54 秒起有結果，值 > 0（1.1e+08～1.1e+08） 6 次；約 46 秒起有結果，值 < 0（-1e+07～-1e+07） 5 次（共 11 次） |"
+            - "| K1 | 官方算式 `NodeBecomesReadonlyIn3Days（去掉 < 3*24*3600 > 0）` | 約 -54 秒起有結果，值 > 0（1.31e+08～2.72e+08） 6 次；約 46 秒起有結果，值 < 0（-4.82e+08～-2.02e+07） 5 次（共 11 次） |"
+            - "| K2 | 官方算式 `NodeBecomesReadonlyIn3Days` | 約 12 秒起沒有結果 6 次（共 6 次） |"
+            - "| K3 | 官方算式 `NodeBecomesReadonlyIn3Days` | 約 -54 秒起沒有結果 16 次（共 16 次） |"
+            - "| K3 | 官方算式 `DiskRunsOutOfSpace` | 約 -54 秒起沒有結果 8 次；約 80 秒起有結果，值 > 0（1） 7 次；約 198 秒起沒有結果 1 次（共 16 次） |"
+        result: pass
+        limits: "200MB 的 tmpfs、寫入每秒 1 筆，預測的「幾秒後用完」遠大於 3 天（唯讀前 NodeBecomesReadonlyIn3Days 的比值約 1.3e+08 秒），所以唯讀前沒有結果也不代表正式環境；DiskRunsOutOfSpace 是比例，VictoriaMetrics 自己的資料很小，只在可用空間是 0 時有結果；只評估算式，沒有載入規則、沒有看 for: 30m；vm-obs 的資料比 vm 晚約 45 秒"
+      - id: k2-recover
+        claim: "刪掉佔空間的檔後，single 約 0.4–2.3 秒內切回可寫（log 有一行 warn：switching the storage at /storage to read-write mode），約 1.3 秒後寫入回 204；唯讀期間被拒絕（503）的 99 筆事後在 export 裡 0 筆，收到成功回應卻查不到的 0 筆；觀測端的 MetaStorageReadOnly 約 64 秒解除"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "K2：刪掉 K1 的檔，觀察約 90 秒；最後用 /api/v1/export 讀回整輪的 disk_probe，用序號比對每一筆寫入；K3 放空間後是同一個動作的第二次"
+        expect:
+          appear:
+            - "| K2 | `vm_storage_is_read_only` 回到 0 | 刪檔後約 1.2 秒（每 0.5 秒取樣的第一筆 0；前一筆 1 在約 0.7 秒）；vm log 的切換時間在刪檔後約 0.4 秒 |"
+            - "switching the storage at /storage to read-write mode, since it has more than -storage.minFreeDiskSpaceBytes=100000000 of free space: 209518592 bytes left"
+            - "| K2 | 刪檔後第一筆成功的寫入 | 刪檔後約 1.3 秒（序號 210） |"
+            - "| K2 | MetaStorageReadOnly 解除 | 刪檔後約 63.5 秒（觀察約 97 秒） |"
+            - "| K2 | K1（dd 開始到刪檔）送出的 sample 事後在 export | 被拒絕 99 筆：export 裡有 0 筆；收到成功回應 1 筆：export 裡沒有 0 筆 |"
+            - "| K2 | 整輪收到成功回應但 export 裡沒有（export 前 10 秒內的不計） | 0 筆"
+            - "| K3 | 放空間後 `vm_storage_is_read_only` 回到 0 | 刪檔後約 2.3 秒 |"
+        result: pass
+        limits: "放空間時可用空間一下子回到約 209MB，遠高於門檻；剛好高出門檻一點點時會不會立刻恢復、有沒有緩衝區間沒有測"
+      - id: k3-readonly-then-zero-survives
+        claim: "先切唯讀、約 30 秒後再把可用空間寫到 0：之後約 120 秒 single 容器一直是 running（22／22 筆取樣），從第一次 dd 到放空間 log 只有 warn（134 行，沒有 error、panic），查詢 22 筆都回 200，寫入 107 筆都是 503；放空間後約 2.1 秒寫入恢復"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "K3：filler 先寫 114 MiB 切唯讀，30 秒後 dd 寫到 No space left on device（filler 的 statvfs 可用 0 bytes），維持約 120 秒，再刪掉所有佔空間的檔，觀察約 60 秒"
+        expect:
+          appear:
+            - "| K3 | 可用空間 0 的期間 filler 的可用空間（每 5 秒） | 0 bytes：22 筆 |"
+            - "| K3 | 可用空間 0 的期間 vm 容器 | running：22 筆（觀察約 120 秒）；一直是 running，沒有結束 |"
+            - "| K3 | 第一次 dd 開始到放空間前 vm log 各等級行數 | warn：134 行 |"
+            - "| K3 | 第一個 FATAL／panic 行（截短） | 沒有 |"
+            - "| K3 | 可用空間 0 的期間對 vm 的查詢 `count(disk_probe)` | 200：22 筆 |"
+            - "| K3 | 可用空間 0 的期間寫入 | 503：107 筆 |"
+            - "| K3 | 放空間後第一筆成功的寫入 | 刪檔後約 2.1 秒"
+        result: pass
+        limits: "只維持約 120 秒；唯讀前 30 秒內收進的資料很少（每秒 1 筆），背景 merge 需要寫磁碟的情況沒有出現；空間是別的檔佔掉的，VictoriaMetrics 自己的資料長大到 0 的情況沒有測；只做一次"
+      - id: k4-sudden-zero-panics
+        claim: "寫入正常時把可用空間一下子寫到 0：single 約 1.1 秒先在 log 寫切唯讀、約 1.9 秒 panic（FATAL: cannot flush buffered data to file …/metaindex.bin: … no space left on device），容器結束、ExitCode 2；dd 開始前收到 204 的寫入有 13 筆事後不見（每 1 秒一筆；牆上時間約 11.5 秒，期間沒有時鐘跳動），dd 開始後收到 204 的 1 筆也不見；觀測端的 up 約 54 秒變 0、MetaTargetDown 約 87 秒 pending；空間仍是 0 時 docker compose start vm 起得來（running、/health 200、vm_storage_is_read_only 1、寫入 503、查詢 200），vm_app_prev_shutdown_unclean 1，MetaVMUncleanShutdown 在啟動後約 77 秒 firing；刪檔後約 2.0 秒切回可寫"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "K4：K3 放空間約 60 秒後，filler 的 dd 一次寫到 No space left on device，維持約 120 秒；容器結束後 (a) 空間仍是 0 時 docker compose start vm 一次、等 30 秒，(b) 刪檔；最後用 export 讀回 disk_probe"
+        expect:
+          appear:
+            - "| K4 | vm 容器結束 | 寫滿後約 2.4 秒（每 5 秒取樣第一筆不是 running）；docker 的 `FinishedAt` 在 dd 開始後約 2.0 秒；ExitCode 2、OOMKilled False |"
+            - "FATAL: cannot flush buffered data to file \"/storage/data/big/2026_12/18EF0B82A4033D34/metaindex.bin\": write /storage/data/big/2026_12/18EF0B82A4033D34/metaindex.bin: no space left on device"
+            - "| K4 | 那一行的時間 | dd 開始後約 1.9 秒 |"
+            - "vm log 的唯讀切換行：dd 開始後約 1.1 秒 |"
+            - "| K4 | dd 開始之前收到成功回應、export 裡沒有 | **13 筆**（序號 274–286）"
+            - "| K4 | 不見的那幾筆換算的秒數 | 用筆數算：13 筆、每 1 秒一筆，約 13 秒"
+            - "牆上時間：第一筆不見的時間戳在 dd 開始前約 11.5 秒；留下的最後一筆之前有缺的：0 筆 |"
+            - "| K4 | dd 開始之後到結束前收到成功回應的 | 1 筆，export 裡有 0 筆 |"
+            - "| K4 | vm-obs 的 `up{job=\"victoriametrics\"}` 第一次是 0 | 寫滿後約 54.1 秒"
+            - "| K4 | MetaTargetDown{job=\"victoriametrics\"} pending／firing／解除 | 寫滿後約 87.4 秒／約 120.9 秒／約 187.4 秒（firing 那一筆在 (a) 的 start 指令之後） |"
+            - "| K4 | (a) 空間仍是 0 時 `docker compose start vm`，30 秒後 | 容器 running，ExitCode 0；`/health` 200；filler 的可用空間 0 bytes |"
+            - "| K4 | (a) 啟動後第一筆讀得到 `/metrics` 的取樣 | start 後約 5.5 秒：`vm_storage_is_read_only` 1、`vm_free_disk_space_bytes` 0、`vm_app_prev_shutdown_unclean` 1 |"
+            - "| K4 | (a) 30 秒內的寫入 | 503：27 筆 |"
+            - "| K4 | MetaVMUncleanShutdown（從 vm 重新啟動的 start 指令算起） | 約 77.1 秒 firing"
+            - "| K4 | (b) 刪檔後回到可寫 | vm log 的切換時間在刪檔後約 2.0 秒"
+        result: pass
+        limits: "只做一次；panic 的是哪一段寫入（這次是 in-memory part 寫成檔時的 metaindex.bin）取決於寫滿時剛好在做什麼，其他路徑沒有測；(a) 起得來是因為啟動時直接進唯讀、不需要寫新檔（推論，沒有讀碼確認）；(b) 因為 (a) 已經起來，刪檔後沒有再 start；MetaTargetDown 在容器停了約 120 秒內只到 pending，firing 是在重新啟動之後（vm-obs 的資料晚約 45 秒）"

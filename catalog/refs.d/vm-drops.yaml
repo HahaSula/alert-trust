@@ -1,0 +1,114 @@
+# VictoriaMetrics single 不報錯就丟掉的資料（lab/vm/drops）。
+# 一輪：D0 暖機 → D1 時間戳 → D2 label → D3 每小時 series 上限 → D4 觀察 → D5 重啟後的名額。每個情境只做一次。
+# 每個假設的字串都取自 results/run-20261208.md；秒數是牆上時間、每 5 秒取樣、約 ±5 秒，會隨執行變動。
+refs:
+  exp-vm-drops:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：single 用 /api/v1/import/prometheus 寫入超出保留範圍的時間戳、太多或太長的 label、NaN、超過 -storage.maxHourlySeries 的新 series 時，寫入回應、是否存進去、vm_rows_ignored_total 等計數，與 RowsRejectedOnIngestion 等規則的反應（VM single、vmagent、vmalert v1.155.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/drops/results/run-20261208.md"
+    hypotheses:
+      - id: d0-start-state
+        claim: "起始狀態：各元件 v1.155.0；-futureRetention 預設 2d、-maxLabelsPerTimeseries 預設 40、-maxLabelNameLen 預設 256、-maxLabelValueLen 預設 4096、-search.latencyOffset 預設 30s；開始時 vm_rows_ignored_total 已經有 8 個 reason，都是 0；series 名額 0／30；容器與 host 的時間差約 -0.7 秒（HTTP Date 標頭），預設的 time() 查詢比 host 早約 30 秒"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "D0：compose 起來後暖機 90 秒；讀 vm 的 /metrics（vm_app_version、flag、vm_rows_ignored_total、vm_hourly_series_limit_*），HTTP Date 標頭與 time() 查詢對照 host 時間，vmalert-obs 的 /api/v1/rules"
+        expect:
+          appear:
+            - "| D0 | 版本 vm（`vm_app_version` 的 `short_version`） | v1.155.0 |"
+            - "| D0 | 版本 vmalert-obs（`vm_app_version` 的 `short_version`） | v1.155.0 |"
+            - "| D0 | 旗標 `-futureRetention` | 2d（預設） |"
+            - "| D0 | 旗標 `-maxLabelsPerTimeseries` | 40（預設） |"
+            - "| D0 | 旗標 `-maxLabelNameLen` | 256（預設） |"
+            - "| D0 | 旗標 `-maxLabelValueLen` | 4096（預設） |"
+            - "| D0 | 旗標 `-search.latencyOffset` | 30s（預設） |"
+            - "| D0 | 開始時 `vm_rows_ignored_total` 的 reason | big_timestamp=0、hourly_limit_exceeded=0、invalid_raw_metric_name=0、small_timestamp=0、too_long_label_name=0、too_long_label_value=0、too_long_metric_metadata_value=0、too_many_labels=0 |"
+            - "| D0 | 開始時 series 名額 current／max | 0／30 |"
+            - "| D0 | `time()`（預設）− host 時間 | 開始時 -30 秒；暖機結束時 -30 秒 |"
+            - "| D0 | vmalert-obs 規則 health | RowsRejectedOnIngestion=ok、LabRowsIgnored=ok、LabSeriesLimitNear=ok |"
+        result: pass
+        limits: "時間差只量兩次；預設 time() 早 30 秒推論是 -search.latencyOffset 造成，沒有改旗標驗證"
+      - id: d1-timestamp-drops
+        claim: "-retentionPeriod=1d 時，時間戳是現在−2 天與現在＋3 天的 sample 寫入都回 HTTP 204，但 export 查不到；分別計入 vm_rows_ignored_total{reason=\"small_timestamp\"} 與 {reason=\"big_timestamp\"} 各 +1，vm_rows_inserted_total{type=\"prometheus\"} 也 +1；現在、現在−12 小時、現在＋1 天的 sample 存得進去。查超出保留範圍的時間（instant 與 query_range）回 200、success、0 條，不是錯誤"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "D1：每種時間戳各寫一筆（各自一條 series），寫完 3 秒讀 /metrics 差值，10 秒後用 /api/v1/export（start、end 包住那筆的時間戳）"
+        expect:
+          appear:
+            - "| D1 | 時間戳 現在−2 天（`drops_ts{case=\"minus2d\"}`） | HTTP 204；vm_rows_ignored_total{reason=\"small_timestamp\"} +1；vm_rows_inserted_total{type=\"prometheus\"} +1；vm_rows_added_to_storage_total +0；"
+            - "| D1 | 時間戳 現在＋3 天（`drops_ts{case=\"plus3d\"}`） | HTTP 204；vm_rows_ignored_total{reason=\"big_timestamp\"} +1；vm_rows_inserted_total{type=\"prometheus\"} +1；vm_rows_added_to_storage_total +0；"
+            - "vm_hourly_series_limit_rows_dropped_total +0；export 0 條 series（查不到） |"
+            - "| D1 | 時間戳 現在−12 小時（`drops_ts{case=\"minus12h\"}`） | HTTP 204；vm_rows_ignored_total 各 reason +0；"
+            - "| D1 | 時間戳 現在＋1 天（`drops_ts{case=\"plus1d\"}`） | HTTP 204；vm_rows_ignored_total 各 reason +0；"
+            - "| D1 | instant 查詢 `drops_ts`，`time=現在−2 天` | HTTP 200，status success，結果 0 條 |"
+            - "| D1 | `query_range` `drops_ts`，現在−3 天到現在−2 天，step 3600 | HTTP 200，status success，結果 0 條 |"
+        result: pass
+        limits: "只測 −2 天與＋3 天兩點，剛好在邊界的時間戳沒有測；只測 single 的 /api/v1/import/prometheus"
+      - id: d2-label-drops
+        claim: "不含 __name__ 有 40 個或 41 個 label 的 series 寫入回 HTTP 204，但整條沒有存（不是截斷），各計入 vm_rows_ignored_total{reason=\"too_many_labels\"} +1；39 個 label 的存得進去、39 個 label 都在。label 名稱 257 字元、label 值 4097 字元的 series 也回 204 但沒有存，分別計入 too_long_label_name、too_long_label_value；256 字元的名稱與 4096 字元的值存得進去。被丟的也計入 vm_rows_inserted_total"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "D2：每種情況各寫一條 series 一筆，寫完 3 秒讀 /metrics 差值，10 秒後用 /api/v1/export 看有沒有存、留下幾個 label"
+        expect:
+          appear:
+            - "| D2 | 39 個 label | HTTP 204；vm_rows_ignored_total 各 reason +0；"
+            - "export 裡值 39 的 series：1 條（39 個 label，不含 `__name__`） |"
+            - "| D2 | 40 個 label | HTTP 204；vm_rows_ignored_total{reason=\"too_many_labels\"} +1；vm_rows_inserted_total{type=\"prometheus\"} +1；vm_rows_added_to_storage_total +0；"
+            - "export 裡值 40 的 series：0 條（查不到） |"
+            - "export 裡值 41 的 series：0 條（查不到） |"
+            - "| D2 | label 名稱 257 字元 | HTTP 204；vm_rows_ignored_total{reason=\"too_long_label_name\"} +1；"
+            - "| D2 | label 值 4097 字元 | HTTP 204；vm_rows_ignored_total{reason=\"too_long_label_value\"} +1；"
+            - "export 1 條 series：2 個 label（不含 `__name__`，最長名稱 256、最長值 7 字元），值 256 |"
+            - "export 1 條 series：2 個 label（不含 `__name__`，最長名稱 4、最長值 4096 字元），值 4096 |"
+        result: pass
+        limits: "40 個 label 就被丟的原因（推論是 __name__ 也算一個）沒有查；label 都是短名稱短值，總長度的上限沒有測"
+      - id: d2-nan-dropped-uncounted
+        claim: "值是 NaN 的 sample 寫入回 HTTP 204，export 查不到，vm_rows_ignored_total 各 reason 都沒有變；有變的只有收到的計數（vm_rows_inserted_total、vm_rows_received_by_storage_total 等）"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "D2：寫一筆值是 NaN 的 sample，寫完 3 秒讀 /metrics 差值（名稱含 rows、series、ignored、invalid、dropped、protoparser、insert、import 的計數），10 秒後 export"
+        expect:
+          appear:
+            - "| D2 | 值是 NaN | HTTP 204；vm_rows_ignored_total 各 reason +0；vm_rows_inserted_total{type=\"prometheus\"} +1；vm_rows_added_to_storage_total +0；"
+            - "vm_rows_received_by_storage_total +1 |"
+        result: pass
+        limits: "原因沒有查；Prometheus 的 staleness marker（特定位元的 NaN）沒有測；只看了名稱含上述字詞的計數"
+      - id: d3-hourly-limit
+        claim: "-storage.maxHourlySeries=30 時，名額補到 30／30 後再寫 10 條新 series，每個請求都回 HTTP 204，但都沒有存，vm_rows_ignored_total{reason=\"hourly_limit_exceeded\"} 與 vm_hourly_series_limit_rows_dropped_total 各 +10，再寫一次又各 +10；名額內的 24 條 series 再寫一筆都存了（每條 2 筆）"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "D3：先讀 current（D1、D2 留下 6 條），寫 24 條新的 drops_lim 補到 30，再寫 10 條 drops_over，接著名額內的 drops_lim 每條第二筆，最後 drops_over 再寫一次；每一步前後讀 /metrics，最後 export"
+        expect:
+          appear:
+            - "| D3 | 開始時 current／max（D1、D2 留下的 series） | 6／30 |"
+            - "| D3 | 再寫 10 條新的 `drops_over` | 10 個請求，HTTP 204：10 個；current／max 30／30 → 30／30；vm_rows_ignored_total{reason=\"hourly_limit_exceeded\"} +10；"
+            - "| D3 | `drops_over` 再寫一次 | 10 個請求，HTTP 204：10 個；current／max 30／30 → 30／30；vm_rows_ignored_total{reason=\"hourly_limit_exceeded\"} +10；"
+            - "vm_hourly_series_limit_rows_dropped_total +10 |"
+            - "| D3 | export `drops_over` | 0 條 series 查得到 |"
+            - "| D3 | export `drops_lim` | 24 條 series；每條的筆數：2 筆 24 條 |"
+        result: pass
+        limits: "名額很小（30）；一小時後名額輪替沒有測；cluster 的 vmstorage 各自計名額沒有測"
+      - id: d4-alerts-after-one-batch
+        claim: "只丟一批之後，LabRowsIgnored（sum by reason increase(vm_rows_ignored_total[5m]) > 0，沒有 for）在各 reason 最後一次被丟後約 31–60 秒 firing、約 350–365 秒消失；官方的 RowsRejectedOnIngestion（rate(vm_rows_ignored_total[5m]) > 0、for 15m）同一時間 pending、同一時間消失，整輪約 723 秒沒有任何一筆 firing；LabSeriesLimitNear 開始補名額後約 57 秒 firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "D4：D3 最後一次寫入後不再寫會被丟的資料，觀察約 467 秒（牆上）；vmagent-obs 每 15 秒抓 vm，vmalert-obs（group interval 15s）查 vm-obs，每 5 秒取樣 /api/v1/alerts"
+        expect:
+          appear:
+            - "| D4 | LabRowsIgnored{reason=\"small_timestamp\"} firing／消失 | firing：最後一次被丟後約 51 秒；消失：最後一次被丟後約 351 秒 |"
+            - "| D4 | RowsRejectedOnIngestion{reason=\"small_timestamp\"} pending／firing／消失 | pending：最後一次被丟後約 51 秒；firing：沒有；消失：最後一次被丟後約 351 秒 |"
+            - "| D4 | LabRowsIgnored{reason=\"big_timestamp\"} firing／消失 | firing：最後一次被丟後約 60 秒；消失：最後一次被丟後約 360 秒 |"
+            - "| D4 | LabRowsIgnored{reason=\"too_long_label_name\"} firing／消失 | firing：最後一次被丟後約 50 秒；消失：最後一次被丟後約 350 秒 |"
+            - "| D4 | LabRowsIgnored{reason=\"hourly_limit_exceeded\"} firing／消失 | firing：最後一次被丟後約 31 秒；消失：最後一次被丟後約 365 秒 |"
+            - "| D4 | RowsRejectedOnIngestion{reason=\"hourly_limit_exceeded\"} pending／firing／消失 | pending：最後一次被丟後約 31 秒；firing：沒有；消失：最後一次被丟後約 365 秒 |"
+            - "| D4 | LabSeriesLimitNear firing | 開始補名額（D3 第一個 `drops_lim` 請求）後約 57 秒；"
+            - "| D4 | 整輪 RowsRejectedOnIngestion 是 firing 的取樣 | 0 筆（整輪 131 筆取樣，約 723 秒） |"
+        result: pass
+        limits: "每個 reason 只丟一到兩批；持續丟 15 分鐘以上時官方規則會不會 firing 沒有測；秒數含 scrape 15s、group interval 15s 與查詢延遲，只代表量級"
+      - id: d5-quota-after-restart
+        claim: "docker compose restart vm 之後 series 名額從 30／30 變成 0／30；先寫的 30 條全新 series 都存了、把名額佔滿；原本在名額內、已經有資料的 24 條 series 再寫一筆，每個請求回 HTTP 204，但全部沒有存，計入 vm_rows_ignored_total{reason=\"hourly_limit_exceeded\"} 與 vm_hourly_series_limit_rows_dropped_total 各 +24"
+        versions: ["VictoriaMetrics v1.155.0"]
+        method: "D5：docker compose restart vm（正常關閉），等 /health，讀名額；寫 30 條 drops_new 各一筆，再對 drops_lim 每條寫一筆值 3；每一步前後讀 /metrics，最後 export"
+        expect:
+          appear:
+            - "| D5 | 重啟前／重啟後 current／max | 30／30 → 0／30 |"
+            - "| D5 | 寫 30 條全新的 `drops_new`（各一筆） | 30 個請求，HTTP 204：30 個；current／max 0／30 → 30／30；"
+            - "| D5 | 原本名額內的 `drops_lim` 每條寫一筆新的 | 24 個請求，HTTP 204：24 個；current／max 30／30 → 30／30；vm_rows_ignored_total{reason=\"hourly_limit_exceeded\"} +24；"
+            - "vm_hourly_series_limit_rows_dropped_total +24 |"
+            - "| D5 | export `drops_new` | 30 條 series 查得到 |"
+            - "| D5 | export `drops_lim` | 24 條 series；最新一筆的時間在 D5 寫入之後的：0 條；出現過的值：1,2（D3 寫 1、2，D5 寫 3） |"
+        result: pass
+        limits: "只做一次正常重啟；kill -9 後的名額沒有測；名額只在記憶體是推論，沒有讀原始碼確認"

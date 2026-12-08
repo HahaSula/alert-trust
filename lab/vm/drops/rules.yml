@@ -1,0 +1,13 @@
+# vmalert-obs 載入的 rule（查 vm-obs）。
+# RowsRejectedOnIngestion 照抄官方 alerts-health.yml 的算式與 for；另外兩條是這個 lab 自己的對照（沒有 for）。
+groups:
+  - name: drops
+    interval: 15s
+    rules:
+      - alert: RowsRejectedOnIngestion
+        expr: rate(vm_rows_ignored_total[5m]) > 0
+        for: 15m
+      - alert: LabRowsIgnored
+        expr: sum by (job, instance, reason) (increase(vm_rows_ignored_total[5m])) > 0
+      - alert: LabSeriesLimitNear
+        expr: vm_hourly_series_limit_current_series / (vm_hourly_series_limit_max_series > 0) > 0.9

@@ -1,18 +1,21 @@
 # VictoriaMetrics／VictoriaLogs 輕量 lab
 
-重做 VM 系列元件卡與信任契約引用的實驗。三個情境，各自一個 compose project，都是小容器、沒有負載。
+重做 VM 系列元件卡與信任契約引用的實驗。六個情境，各自一個 compose project，都是小容器、沒有負載。
 
 | 目錄 | 情境 | 版本 | 時間 |
 |---|---|---|---|
 | `matrix/` | 延遲矩陣：資料間隔 I、寫入延遲 L 對 `rate(m[2m])` alert 的影響（契約 `R ≥ I + L − D`），另含官方 ServiceDown 的 job regex | VM single v1.155.0、vmalert v1.155.0 | 每輪 10–13 分鐘 |
 | `faults/` | VM cluster 故障矩陣（3 台 vmstorage，RF=1／RF=2）與 `-rule.resendDelay` 比較 | vmstorage／vminsert／vmselect v1.155.0-cluster、vmagent、vmalert v1.155.0、Alertmanager v0.27.0 | rf1 19 分、rf1b 22 分、rf2 22 分 |
 | `vl/` | VictoriaLogs：log rule 視窗、空資料的 `stats count()`、Content-Type、cluster 缺 vlstorage、single 唯讀 | VictoriaLogs v1.53.0、vmalert v1.155.0、Alertmanager v0.27.0 | 16 分＋6 分 |
+| `drops/` | VM single 不報錯就丟掉的資料：時間戳超出保留範圍、label 太多或太長、NaN、超過 `-storage.maxHourlySeries` 的新 series；`RowsRejectedOnIngestion` 只丟一批時的反應、重啟後的 series 名額（[drops/README.md](drops/README.md)） | VM single、vmagent、vmalert v1.155.0 | 一輪約 12 分鐘 |
+| `crash/` | VM single 寫入到查得到要多久、正常關閉與 kill -9 會丟多少、`MetaVMUncleanShutdown`／`MetaVMTooManyRestarts`／`MetaTargetDown` 在重啟裡的反應（[crash/README.md](crash/README.md)） | VM single、vmagent、vmalert v1.155.0 | visible 約 7 分鐘、crash 約 25 分鐘 |
+| `disk/` | VM single 的磁碟快滿（低於 `-storage.minFreeDiskSpaceBytes`）與滿了（0 byte）：切唯讀、寫入回什麼、恢復、panic、空間是 0 時能不能啟動、官方三條磁碟規則（[disk/README.md](disk/README.md)） | VM single、vmagent、vmalert v1.155.0 | readonly 約 6 分鐘、zero 約 11 分鐘 |
 
 假 target、log 產生器都用 `python:3.12.7-alpine` 跑標準函式庫腳本。
 
 ## 執行
 
-需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067。
+需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20123（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123）。
 
 ```bash
 cd lab/vm
@@ -28,10 +31,17 @@ python3 vl/reachable.py && python3 vl/reachable.py summarize   # 停 1 台 vlsto
 python3 vl/ingested.py                   # 3 種 Content-Type 的寫入請求數與收進筆數（約 30 秒）
 python3 vl/summarize.py > vl/results/vl-logdelay.json
 python3 transitions.py faults/results/faults-rf1.jsonl   # 把取樣轉成「故障後第幾秒什麼改變」
+python3 drops/run.py && python3 drops/summarize.py > drops/results/run-YYYYMMDD.md     # 約 12 分鐘
+python3 crash/run.py visible             # 寫入到查得到，約 7 分鐘
+python3 crash/run.py crash               # 正常關閉、kill -9、meta 規則，約 25 分鐘（兩輪分開跑）
+python3 crash/summarize.py > crash/results/run-YYYYMMDD.md
+python3 disk/run.py readonly             # 切唯讀與恢復，約 6 分鐘
+python3 disk/run.py zero                 # 先唯讀再到 0、一下子到 0，約 11 分鐘（兩輪分開跑）
+python3 disk/summarize.py > disk/results/run-YYYYMMDD.md
 ```
 
 各情境可以平行跑（project 名稱與 port 不重疊）。腳本結束時會 `docker compose down -v`；中斷時手動跑
-`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`。
+`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`。
 
 ## 怎麼量
 
@@ -47,7 +57,7 @@ python3 transitions.py faults/results/faults-rf1.jsonl   # 把取樣轉成「故
 - 每個故障只跑一次，持續 3–7 分鐘，比原始研究短；只能說明機制與量級，不是統計。
 - 流量極低（30 條 series、10 秒 scrape）。和流量有關的現象（例如 vmagent 的 pending bytes）不能外推。
 - log 產生器被拒絕（429）時不重送，真正的 shipper 通常會重送。
-- 沒有測：查詢飽和（429）、磁碟真的寫滿時的 panic、VL `allow_partial_response`、operator。vmalert、Alertmanager、vmagent、VM single 本身停機與 vmalert 的狀態寫回／還原另見文末「其他小實驗」。
+- 沒有測：查詢飽和（429）、VL `allow_partial_response`、operator。磁碟真的寫滿時的 panic 已在 `disk/` 測過，只測了 single，cluster 的 vmstorage 寫到 0 沒有測。vmalert、Alertmanager、vmagent、VM single 本身停機與 vmalert 的狀態寫回／還原另見文末「其他小實驗」。
 
 ## 結果：延遲矩陣（`matrix/`）
 
