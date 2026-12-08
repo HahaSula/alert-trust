@@ -21,18 +21,54 @@ silent_failures:
     source: art-vm
     refs: [exp-vm-faults]
     also:
-      - text: 官方規則沒有引用 vm_storage_is_read_only
+      - text: 官方規則沒有引用 vm_storage_is_read_only（v1.155.0 的 8 個官方規則檔）
         evidence: code
-        refs: [vst-readonly]
+        refs: [vm-rule-readonly-3d, vm-rule-disk-80]
+      - text: "官方三條磁碟規則的算式在 lab 的唯讀前、唯讀期間、恢復後都沒有結果（lab 的磁碟只有 200MB，比例不代表正式環境）；`NodeBecomesReadonlyIn3Days` 的分子在唯讀後是負的，最後的 `> 0` 會把它濾掉"
+        evidence: tested
+        refs: [exp-vm-disk, vm-rule-readonly-3d, vm-rule-readonly-3d-gt0]
+        tested_by: ["exp-vm-disk#k1-official-rules-blind"]
   - id: deny-partial-param-name
     text: 官方文件寫的 denyPartialResponse 參數名稱沒有作用，vmselect 只認 deny_partial_response。
     evidence: tested
     source: art-vm
     refs: [exp-vm-faults, vms-denypartial]
   - id: disk-zero-panic
-    text: 磁碟突然 0 byte 時先切唯讀，之後可能因 flush 失敗而 panic（lab 未重測）。
-    evidence: inferred
+    text: "寫入正常時可用空間一下子到 0：single 約 1.1 秒先切唯讀、約 1.9 秒寫檔失敗 panic，行程結束（ExitCode 2），結束前已經回 204 的 13 筆（每秒 1 筆）事後不見。已經唯讀之後才到 0：約 120 秒內行程沒有結束，log 只有 warn，寫入 503、查詢 200。panic 的是哪一段寫入取決於當時剛好在寫什麼，兩種情況各只做一次。"
+    evidence: tested
     source: art-vm
+    refs: [exp-vm-disk, vst-write-panic, vst-flush-panic]
+    tested_by: ["exp-vm-disk#k4-sudden-zero-panics", "exp-vm-disk#k3-readonly-then-zero-survives"]
+  - id: ts-out-of-range-dropped
+    text: "timestamp 比「現在 − retention」舊或比「現在 ＋ 2 天」新的 sample 被丟掉，寫入的一方收到成功（lab：single 回 HTTP 204）。"
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-drops, vst-ts-too-small, vst-ts-too-big]
+    tested_by: ["exp-vm-drops#d1-timestamp-drops"]
+  - id: series-limit-drops-new
+    text: "設了 series 上限而且滿了之後，新 series 的 sample 被丟掉，寫入的一方收到成功（lab：HTTP 204）；沒設上限時相關 metric 不存在。"
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-drops, vst-series-limit-skip, vst-series-limit-metric-cond]
+    tested_by: ["exp-vm-drops#d3-hourly-limit"]
+  - id: label-limit-drops-series
+    text: "label 數量或長度超過上限的 series 整條被丟（不是截斷），寫入的一方收到成功（lab：HTTP 204）；metric 名稱也算一個 label，自訂 label 40 個就被丟。"
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-drops, vmi-label-limit-flag, vmi-label-limit-ignored]
+    tested_by: ["exp-vm-drops#d2-label-drops"]
+  - id: kill-loses-acked
+    text: "kill -9 時，最後幾秒已經回了成功的資料不見（lab：5 回，每回 14–21 筆，每 0.5 秒一筆，換算約 7.0–10.5 秒）；正常關閉 2 回都沒有不見。OOM 沒有測。"
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-crash, vst-flush-survives-sigkill]
+    tested_by: ["exp-vm-crash#c3-kill-loss", "exp-vm-crash#c2-graceful-stop-no-loss"]
+  - id: storage-queue-partial
+    text: >-
+      vmstorage 的查詢排隊逾時不會讓查詢失敗：vmselect 把它算成那一台沒回應，預設回 partial response、HTTP 200（沒有實測）。
+    evidence: code
+    source: art-vm
+    refs: [vms-remote-err-not-fatal, vst-search-queue-timeout, vms-partial-counter]
 
 contracts: []
 
@@ -61,6 +97,10 @@ usage:
     if_not: 開了之後節點過載就丟資料，而且發生在複製之前
     evidence: code
     refs: [vmi-drop]
+    also:
+      - text: 開了之後丟掉的筆數計在 vminsert 的 `vm_rpc_rows_dropped_on_overload_total`
+        evidence: code
+        refs: [vmi-drop]
   - id: latency-offset
     text: vmselect 的 `-search.latencyOffset`（預設 30s）把比它新的查詢時間改成 now − 30s；vmalert 的 eval_delay 要一起調
     if_not: 只調小的話拿不到更新的資料
@@ -81,6 +121,38 @@ usage:
       - text: 預設值是 100MB
         evidence: code
         refs: [vst-minfree]
+  - id: retention-window
+    text: "`-retentionPeriod` 預設 1 個月；rule 的視窗、回補的舊資料、長範圍的查詢都要落在它裡面"
+    if_not: 超出的資料寫入時被丟（寫入端收到成功），查詢超出的範圍回空的結果，兩邊都不報錯
+    evidence: tested
+    refs: [exp-vm-drops, vst-retention-flag, vst-ts-too-small]
+    tested_by: ["exp-vm-drops#d1-timestamp-drops"]
+    also:
+      - text: 要查詢超出範圍時回錯誤，開 `-denyQueriesOutsideRetention`
+        evidence: code
+        refs: [vst-deny-outside-retention]
+  - id: series-limit-watch
+    text: 設了 `-storage.maxHourlySeries`／`-storage.maxDailySeries` 就要同時監看用量（`vm_hourly_series_limit_current_series`／`vm_hourly_series_limit_max_series`，daily 同形）與丟棄數（見訊號 `series-limit`、`rows-dropped`）
+    if_not: 到上限後新 series 的資料被丟、寫入端收到成功；新上線的服務會完全沒有資料
+    evidence: tested
+    refs: [exp-vm-drops, vst-series-limit-flag]
+    tested_by: ["exp-vm-drops#d3-hourly-limit"]
+    also:
+      - text: 名額只在記憶體，重啟後歸零、先到的 series 先佔；原本在名額內的 series 也可能被擠掉（lab：重啟後先寫的 30 條新 series 佔滿，原本的 24 條全部被丟）
+        evidence: tested
+        refs: [exp-vm-drops, vst-series-limiter-new]
+        tested_by: ["exp-vm-drops#d5-quota-after-restart"]
+  - id: graceful-stop
+    text: 停 vmstorage 或 single 時送 SIGTERM 並等它自己結束（Kubernetes 的 `terminationGracePeriodSeconds` 要夠長）
+    if_not: 被 kill -9 時最後幾秒已經回成功的資料不見（lab：每回 14–21 筆，約 7.0–10.5 秒）；正常關閉不丟（lab：2 回都是 0 筆）
+    evidence: tested
+    refs: [exp-vm-crash, vst-close-flush]
+    tested_by: ["exp-vm-crash#c3-kill-loss", "exp-vm-crash#c2-graceful-stop-no-loss"]
+  - id: storage-search-queue
+    text: "Cluster 的 vmstorage 自己也有 `-search.maxConcurrentRequests`（預設 2 × CPU）與 `-search.maxQueueDuration`（10s）；需要完整資料的 rule 加 `deny_partial_response=1`"
+    if_not: vmstorage 過載時 rule 拿到少一部分的結果而不是錯誤（讀碼，沒有實測）
+    evidence: code
+    refs: [vst-search-maxconc, vst-search-queue, vms-remote-err-not-fatal]
 
 signals:
   - id: components-up
@@ -106,7 +178,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-faults, vst-readonly]
+    refs: [exp-vm-faults, vst-readonly, exp-vm-disk]
+    tested_by: ["exp-vm-disk#k1-readonly-rejects-503"]
     upstream: { status: no, note: "只有 3 天預測" }
     rules: [rules/victoriametrics/meta.yml#MetaStorageReadOnly]
 
@@ -147,7 +220,8 @@ signals:
     evaluate_on: observer
     evidence: upstream
     source: vm-rules
-    upstream: { status: yes }
+    refs: [vm-rule-disk-own-data, vm-rule-disk-80, exp-vm-disk]
+    upstream: { status: partial, note: "比的是 VM 自己的資料量 ÷（可用空間 + 自己的資料量）；空間被別的東西佔掉時不會響（lab：一路到唯讀都沒有結果）" }
     rules: []
 
   - id: query-saturation
@@ -167,14 +241,15 @@ signals:
     section: misuse
     tier: 2
     question: 資料被丟掉了嗎
-    signal: vm_rows_ignored_total、vm_rpc_rows_dropped_on_overload_total、series limit 丟棄數
-    metrics: [vm_rows_ignored_total, vm_rpc_rows_dropped_on_overload_total]
+    signal: "sum by (job, instance, reason) (increase(vm_rows_ignored_total[5m])) > 0"
+    metrics: [vm_rows_ignored_total]
     evaluate_on: observer
-    evidence: code
+    evidence: tested
     source: art-vm
-    refs: [vmi-drop]
-    upstream: { status: partial }
-    rules: []
+    refs: [exp-vm-drops, vst-rows-ignored-small, vmi-drop]
+    tested_by: ["exp-vm-drops#d1-timestamp-drops", "exp-vm-drops#d4-alerts-after-one-batch"]
+    upstream: { status: partial, note: "官方 RowsRejectedOnIngestion 要連續 15 分鐘；lab 只丟一批時只到 pending，整輪約 723 秒沒有 firing" }
+    rules: [rules/victoriametrics/meta.yml#MetaVMRowsIgnored]
 
   - id: restarts
     section: observe
@@ -183,13 +258,42 @@ signals:
     signal: "changes(vm_app_start_timestamp[15m]) > 2；vm_app_prev_shutdown_unclean == 1（啟動 10 分鐘內）"
     metrics: [vm_app_start_timestamp, vm_app_prev_shutdown_unclean]
     evaluate_on: observer
-    evidence: upstream
+    evidence: tested
     source: vm-rules
-    refs: [vm-rule-restarts, vm-rule-unclean, vm-app-unclean]
-    upstream: { status: partial, note: "TooManyRestarts 依 job 名稱比對；UncleanShutdown 不依 job" }
+    refs: [vm-rule-restarts, vm-rule-unclean, vm-app-unclean, exp-vm-crash, vms-changes-first-sample]
+    tested_by: ["exp-vm-crash#c4-meta-alerts", "exp-vm-crash#c3-unclean-flag-sticky"]
+    upstream: { status: partial, note: "TooManyRestarts 依 job 名稱比對；UncleanShutdown 不依 job。另外（lab 與讀碼）：觀測端剛開始抓的頭 15 分鐘，兩次重啟就會響，因為 changes() 在視窗前沒有更早的 sample 時把第一筆也算一次變化；連續 kill 之間 vm_app_prev_shutdown_unclean 一直是 1，看不出 kill 了幾次" }
     rules:
       - rules/victoriametrics/meta.yml#MetaVMTooManyRestarts
       - rules/victoriametrics/meta.yml#MetaVMUncleanShutdown
+
+  - id: series-limit
+    section: misuse
+    tier: 2
+    question: series 上限快滿了嗎
+    signal: "vm_hourly_series_limit_current_series / vm_hourly_series_limit_max_series > 0.9（daily 同形）；沒設上限時這些 metric 不存在"
+    metrics: [vm_hourly_series_limit_current_series, vm_hourly_series_limit_max_series, vm_daily_series_limit_current_series, vm_daily_series_limit_max_series]
+    evaluate_on: observer
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-drops, vst-series-limit-flag, vst-series-limit-metric-cond]
+    tested_by: ["exp-vm-drops#d3-hourly-limit", "exp-vm-drops#d4-alerts-after-one-batch"]
+    upstream: { status: no, note: "官方只有 vmagent 的 series 上限規則，沒有 vmstorage 的" }
+    rules: [rules/victoriametrics/meta.yml#MetaVMSeriesLimitNear]
+
+  - id: storage-query-queue
+    section: observe
+    tier: 2
+    question: vmstorage 的查詢在排隊嗎
+    signal: "increase(vm_vmselect_concurrent_requests_limit_timeout_total[5m]) > 0"
+    metrics: [vm_vmselect_concurrent_requests_limit_timeout_total]
+    evaluate_on: observer
+    evidence: code
+    source: art-vm
+    refs: [vst-search-queue-timeout, vst-select-limit-metric, vms-remote-err-not-fatal]
+    upstream: { status: no, note: "TooHighQueryLoad 看的是 vmselect 自己的 vm_concurrent_select_limit_timeout_total" }
+    applies_when: cluster
+    rules: [rules/victoriametrics/meta.yml#MetaVMStorageQueryQueueTimeout]
 
 # 寫得不好的 MetricsQL：每一種壞用法對應到哪些訊號、看得到什麼、/metrics 看不到什麼。
 bad_queries:
@@ -216,14 +320,28 @@ blind_spots:
     why: "`vm_partial_results_total` 只計次數，結果裡沒有標記少了哪一台 vmstorage 的資料"
     workaround: 對照 `vm_rpc_vmstorage_is_reachable` 找出失聯的節點
     options: "建議：關鍵 rule 用 deny_partial_response=1，讓不完整變成查詢失敗"
+  - id: merge-no-space
+    what: Merge 因為空間不夠而沒有做
+    category: exporter
+    why: >-
+      背景 merge 的輸出大小用可用空間 ÷ 4 封頂，湊不出放得下的組合就跳過這一輪；這個版本的 `/metrics` 裡找不到對應的 metric
+    workaround: >-
+      看 `vm_parts` 有沒有一直增加，加上官方 `DiskRunsOutOfSpace`（VM 自己的資料佔「可用空間 + 自己的資料」的 8 成）
+    section: architecture/victoriametrics.md#vmstorage-disk
+  - id: nan-dropped
+    what: 值是 NaN 的 sample 被丟掉
+    category: exporter
+    why: "沒有對應的 reason；只能從 `vm_rows_received_by_storage_total` 與 `vm_rows_added_to_storage_total` 的差看出來（lab：收到 +1、存進去 +0）"
+    workaround: >-
+      比較 `vm_rows_received_by_storage_total` 與 `vm_rows_added_to_storage_total` 的增加量；在產生資料的那一端（exporter、recording rule）檢查 NaN
+    section: architecture/victoriametrics.md#vmstorage-drops
 
 # 會改變結論的必問題（tools/inventory.py 在盤點裡有這張卡時優先問）。
 must_ask:
   - id: mode
     question: "VictoriaMetrics 是 single 還是 cluster（vminsert／vmselect／vmstorage 各幾台、`-replicationFactor` 多少）？請回答 single 或 cluster"
     why: >-
-      Cluster 多了「部分節點故障」這種狀態：RF=1 時一台 vmstorage 掛掉，vmselect 預設回傳不完整的答案、HTTP 200，
-      「數量太低」這類 rule 會假觸發；single 沒有這種狀態，但也沒有備援
+      Cluster 多了「部分節點故障」這種狀態：RF=1 時一台 vmstorage 掛掉，vmselect 預設回傳不完整的答案、HTTP 200，「數量太低」這類 rule 會假觸發；single 沒有這種狀態，但也沒有備援
     refs: [exp-vm-faults, vms-partial, vms-denypartial]
   - id: dedup-interval
     question: "VictoriaMetrics（vmstorage／vmselect／single）有沒有設 `-dedup.minScrapeInterval`？設多少？"

@@ -10368,5 +10368,474 @@
   "sql/mysqld.cc",
   "{\"Threads_connected\",",
   1
+ ],
+ "vst-rawrows-flush": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/raw_row.go",
+  "const pendingRowsFlushInterval = 2 * time.Second"
+ ],
+ "vst-rawrows-invisible": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/partition.go",
+  "// rawRows aren't visible for search due to performance reasons."
+ ],
+ "vst-inmem-flush-flag": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "inmemoryDataFlushInterval = flag.Duration(\"inmemoryDataFlushInterval\", 5*time.Second, \"The interval "
+ ],
+ "vst-inmem-flush-min": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/partition.go",
+  "if d < pendingRowsFlushInterval {"
+ ],
+ "vst-index-flush": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/mergeset/table.go",
+  "const pendingItemsFlushInterval = time.Second"
+ ],
+ "vst-index-inmem-limit": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/mergeset/table.go",
+  "const maxInmemoryParts = 30"
+ ],
+ "vm-doc-buffer-invisible": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/keyConcepts/keyConcepts.md",
+  "This buffering improves data ingestion performance. The buffered samples are invisible in query resu"
+ ],
+ "vst-flush-callback": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/mergeset/table.go",
+  "const defaultFlushCallbackInterval = 10 * time.Second"
+ ],
+ "vst-insert-concurrency": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/writeconcurrencylimiter/concurrencylimiter.go",
+  "maxConcurrentInserts = flagutil.NewIntWithDynamicDefault(\"maxConcurrentInserts\", 2*cgroup.AvailableC"
+ ],
+ "vst-insert-queue": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/writeconcurrencylimiter/concurrencylimiter.go",
+  "maxQueueDuration = flag.Duration(\"insert.maxQueueDuration\", time.Minute, \"The maximum duration to wa"
+ ],
+ "vst-slow-insert": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "// Slow path - the TSID for the given mr.MetricNameRaw is missing in the cache."
+ ],
+ "vst-ts-too-small": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "if mr.Timestamp < minTimestamp {"
+ ],
+ "vst-ts-too-big": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "if mr.Timestamp > maxTimestamp {"
+ ],
+ "vst-retention-flag": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "retentionPeriod = flagutil.NewRetentionDuration(\"retentionPeriod\", \"1M\", \"Data with timestamps outsi"
+ ],
+ "vst-future-retention-flag": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "futureRetention = flagutil.NewRetentionDuration(\"futureRetention\", \"2d\", \"Data with timestamps bigge"
+ ],
+ "vst-backfill-age": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "\"By default, or when set to 0, -maxBackfillAge equals to -retentionPeriod, e.g. it is unlimited with"
+ ],
+ "vst-rows-ignored-small": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "metrics.WriteCounterUint64(w, `vm_rows_ignored_total{reason=\"small_timestamp\"}`, m.TooSmallTimestamp"
+ ],
+ "vst-series-limit-flag": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "maxHourlySeries = flag.Int64(\"storage.maxHourlySeries\", 0, \"The maximum number of unique series can "
+ ],
+ "vst-series-limit-skip": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "// Skip row, since it exceeds cardinality limit",
+  2
+ ],
+ "vst-series-limit-dropped": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "metrics.WriteCounterUint64(w, `vm_hourly_series_limit_rows_dropped_total`, m.HourlySeriesLimitRowsDr"
+ ],
+ "vst-series-limit-metric-cond": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "if getMaxHourlySeries() > 0 {",
+  2
+ ],
+ "vst-series-limiter-new": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "s.hourlySeriesLimiter = bloomfilter.NewLimiter(opts.MaxHourlySeries, time.Hour)"
+ ],
+ "vst-series-limiter-rotate": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/bloomfilter/limiter.go",
+  "l.v.Store(newLimiter(maxItems))",
+  2
+ ],
+ "vmi-label-limit-flag": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vminsert/main.go",
+  "maxLabelsPerTimeseries = flag.Int(\"maxLabelsPerTimeseries\", 40, \"The maximum number of labels per ti"
+ ],
+ "vmi-label-limit-ignored": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/timeserieslimits/timeseries_limits.go",
+  "// Samples with exceeding amount of labels are ignored."
+ ],
+ "vst-nan-skip": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "// Skip NaNs other than Prometheus staleness marker, since the underlying encoding"
+ ],
+ "vst-index-item-too-long": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/mergeset/table.go",
+  "// Skip too long item"
+ ],
+ "vst-index-item-dropped": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "metrics.WriteCounterUint64(w, `vm_indexdb_items_dropped_total{reason=\"too_long_item\"}`, idbm.TooLong"
+ ],
+ "vst-ack-after-schedule": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/protoparser/clusternative/stream/streamparser.go",
+  "protoparserutil.ScheduleUnmarshalWork(uw)",
+  2
+ ],
+ "vst-addrows-no-error": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "func (s *Storage) AddRows(mrs []MetricRow, precisionBits uint8) {"
+ ],
+ "vmi-rows-inserted-count": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vminsert/promremotewrite/request_handler.go",
+  "rowsInserted.Add(rowsTotal)"
+ ],
+ "vst-close-flush": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/partition.go",
+  "// Flush the remaining in-memory rows to files."
+ ],
+ "vst-flush-survives-sigkill": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "\"The saved data survives unclean shutdowns such as OOM crash, hardware reset, SIGKILL, etc. \"+"
+ ],
+ "vm-doc-lose-few-seconds": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/FAQ.md",
+  "VictoriaMetrics may lose only a few seconds of recent data, which hasn't been synced to persistent s"
+ ],
+ "vst-cache-save-on-close": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/storage/storage.go",
+  "s.mustSaveCache(s.tsidCache, tsidCacheFilename)",
+  2
+ ],
+ "vm-app-unclean-marker": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/appmetrics/unclean_shutdown.go",
+  "f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)"
+ ],
+ "vmi-buf-size": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vminsert/netstorage/netstorage.go",
+  "maxBufSize := mem / 4 / netstorageCount / 2"
+ ],
+ "vmi-reroute-unready": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vminsert/netstorage/netstorage.go",
+  "// The vmstorage node isn't ready for data processing. Re-route buf to healthy vmstorage nodes even "
+ ],
+ "vmi-wait-single": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vminsert/netstorage/netstorage.go",
+  "// There are no other storage nodes to re-route to. So wait until the current node becomes healthy."
+ ],
+ "vst-merge-max-out": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/partition.go",
+  "maxOutBytes := min(n/uint64(workersCount), maxBigPartSize)"
+ ],
+ "vst-merge-big-4": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/partition.go",
+  "// Always use 4 workers for big merges due to historical reasons."
+ ],
+ "vst-merge-nothing": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/partition.go",
+  "// Nothing to merge"
+ ],
+ "vst-readonly-check": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/storage.go",
+  "if freeSpaceBytes < freeDiskSpaceLimitBytes {"
+ ],
+ "vst-readonly-recover": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/storage.go",
+  "if s.isReadOnly.Load() && s.isReadOnly.CompareAndSwap(true, false) {"
+ ],
+ "vst-readonly-tick": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/storage.go",
+  "d := timeutil.AddJitterToDuration(time.Second)"
+ ],
+ "vst-readonly-merge-stop": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/partition.go",
+  "if pt.s.isReadOnly.Load() {"
+ ],
+ "vst-write-panic": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/fs/fs.go",
+  "logger.Panicf(\"FATAL: cannot write %d bytes to %s: %s\", len(data), w.Path(), err)"
+ ],
+ "vst-flush-panic": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/partition.go",
+  "logger.Panicf(\"FATAL: cannot merge in-memory parts: %s\", err)"
+ ],
+ "vst-assisted-merges": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "metrics.WriteCounterUint64(w, `vm_assisted_merges_total{type=\"indexdb/inmemory\"}`, idbm.InmemoryPart"
+ ],
+ "vm-rule-readonly-3d": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-cluster.yml",
+  "sum(vm_free_disk_space_bytes - vm_free_disk_space_limit_bytes) without(path) /"
+ ],
+ "vm-rule-readonly-3d-gt0": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-cluster.yml",
+  ") < 3 * 24 * 3600 > 0",
+  2
+ ],
+ "vm-rule-disk-80": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-cluster.yml",
+  ") > 0.8"
+ ],
+ "vst-partition-month": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/time.go",
+  "return t.Format(\"2006_01\")"
+ ],
+ "vst-partition-drop": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/table.go",
+  "if ptw.pt.tr.MaxTimestamp < minTimestamp || ptw.pt.tr.MinTimestamp > maxTimestamp {"
+ ],
+ "vst-retention-tick": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/table.go",
+  "d := timeutil.AddJitterToDuration(time.Minute)"
+ ],
+ "vm-doc-partition-delete": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/README.md",
+  "**Data partitions** outside the configured retention are deleted **on the first day of the new month"
+ ],
+ "vst-search-retention": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/search.go",
+  "if s.ts.BlockRef.bh.MaxTimestamp < s.retentionDeadline {"
+ ],
+ "vst-deny-outside-retention": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "denyQueriesOutsideRetention = flag.Bool(\"denyQueriesOutsideRetention\", false, \"Whether to deny queri"
+ ],
+ "vst-idb-prefill": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "idbPrefillStart = flag.Duration(\"storage.idbPrefillStart\", time.Hour, \"Specifies how early VictoriaM"
+ ],
+ "vst-idb-repopulate": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/storage.go",
+  "// The found TSID is from the another partition indexdb. Create it in the current partition indexdb."
+ ],
+ "vst-search-maxconc": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "vmselectMaxConcurrentRequests = flagutil.NewIntWithDynamicDefault(\"search.maxConcurrentRequests\", 2*"
+ ],
+ "vst-search-queue": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "vmselectMaxQueueDuration = flag.Duration(\"search.maxQueueDuration\", 10*time.Second, \"The maximum tim"
+ ],
+ "vst-search-queue-timeout": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/vmselectapi/server.go",
+  "s.concurrencyLimitTimeout.Inc()"
+ ],
+ "vms-remote-err-not-fatal": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmselect/netstorage/netstorage.go",
+  "if errors.As(err, &er) && !strings.Contains(er.msg, \"search.maxConcurrentRequests\") && !strings.Cont"
+ ],
+ "vms-partial-counter": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmselect/netstorage/netstorage.go",
+  "partialResultsCounter.Inc()"
+ ],
+ "vst-max-unique": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/vmstorage.go",
+  "maxUniqueTimeseries = flag.Int(\"search.maxUniqueTimeseries\", 0, \"The maximum number of unique time s"
+ ],
+ "vst-max-unique-err": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/index_db.go",
+  "return fmt.Errorf(\"the number of matching timeseries exceeds %d; \"+"
+ ],
+ "vst-max-tagkeys": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/vmstorage.go",
+  "maxTagKeys = flag.Int(\"search.maxTagKeys\", 100e3, \"The maximum number of tag keys returned per searc"
+ ],
+ "vst-label-values-truncate": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/storage/index_db.go",
+  "qt.Printf(\"leave %d out of %d values for the label %q because of the limit\", maxLabelValues, len(lvs"
+ ],
+ "vst-select-limit-metric": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/vmselectapi/server.go",
+  "concurrencyLimitTimeout: metrics.NewCounter(fmt.Sprintf(`vm_vmselect_concurrent_requests_limit_timeo"
+ ],
+ "vm-rule-rows-rejected": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-health.yml",
+  "expr: rate(vm_rows_ignored_total[5m]) > 0"
+ ],
+ "vm-rule-slow-inserts": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-cluster.yml",
+  "sum(rate(vm_slow_row_inserts_total[5m])) by(job)"
+ ],
+ "vm-rule-index-drop": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-cluster.yml",
+  "expr: increase(vm_indexdb_items_dropped_total[5m]) > 0"
+ ],
+ "vmi-label-limit-check": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "lib/timeserieslimits/timeseries_limits.go",
+  "if maxLabelsPerTimeseries > 0 && len(labels) > maxLabelsPerTimeseries {"
+ ],
+ "vmi-name-is-label": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vminsert/prometheusimport/request_handler.go",
+  "ctx.AddLabel(\"\", r.Metric)"
+ ],
+ "vms-changes-first-sample": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmselect/promql/rollup.go",
+  "n++",
+  8
+ ],
+ "vm-rule-disk-own-data": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-cluster.yml",
+  "sum(vm_data_size_bytes) by(job, instance) /"
  ]
 }

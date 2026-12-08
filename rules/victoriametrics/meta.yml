@@ -168,3 +168,23 @@ groups:
         annotations:
           summary: "Rule 結果數接近 group limit／-rule.resultsLimit；超過時該 rule 的 active alert 全部被清空並回報錯誤"
           runbook_url: https://hahasula.github.io/alert-trust/components/vmalert/#results-limit
+      - alert: MetaVMRowsIgnored
+        expr: sum by (job, instance, reason) (increase(vm_rows_ignored_total[5m])) > 0
+        labels: { severity: warning, component: victoriametrics, tier: "2" }
+        annotations:
+          summary: "VictoriaMetrics 收下後丟掉了資料（reason：時間戳超出 retention 或太未來、series 上限、label 上限）；寫入的一方收到的是成功。官方 RowsRejectedOnIngestion 要連續 15 分鐘才響"
+          runbook_url: https://hahasula.github.io/alert-trust/components/victoriametrics/#rows-dropped
+      - alert: MetaVMSeriesLimitNear
+        expr: |
+          vm_hourly_series_limit_current_series / (vm_hourly_series_limit_max_series > 0) > 0.9
+          or vm_daily_series_limit_current_series / (vm_daily_series_limit_max_series > 0) > 0.9
+        labels: { severity: warning, component: victoriametrics, tier: "2" }
+        annotations:
+          summary: "vmstorage 的 series 上限用到 9 成；滿了之後新 series 的資料會被丟、寫入的一方收到成功。沒設上限時這條不會有資料（daily 那一半 lab 沒有測）"
+          runbook_url: https://hahasula.github.io/alert-trust/components/victoriametrics/#series-limit
+      - alert: MetaVMStorageQueryQueueTimeout
+        expr: increase(vm_vmselect_concurrent_requests_limit_timeout_total[5m]) > 0
+        labels: { severity: warning, component: victoriametrics, tier: "2" }
+        annotations:
+          summary: "vmstorage {{ $labels.instance }} 的查詢排隊逾時（-search.maxConcurrentRequests／-search.maxQueueDuration）；vmselect 把它算成那一台沒回應，預設回 partial response、HTTP 200。只有 cluster 的 vmstorage 有這個 metric（依原始碼，lab 沒有測）"
+          runbook_url: https://hahasula.github.io/alert-trust/components/victoriametrics/#storage-query-queue

@@ -51,9 +51,89 @@ Rule 和 dashboard 共用同一組併發上限，所以 dashboard 的重查詢�
 
 ## vmstorage {#vmstorage}
 
-- 可用空間低於 `-storage.minFreeDiskSpaceBytes`（預設 100MB）時切成唯讀[^vst-minfree][^vst-readonly]；vminsert 把資料轉到其他節點。
+Single 與 cluster 用同一套儲存引擎，這一節講的在 single 也一樣；只有「vminsert 怎麼反應」是 cluster 才有。下面的實測都是 single，條件與限制（含這台機器的時鐘）見各 lab 的 README：[drops](https://github.com/HahaSula/alert-trust/blob/main/lab/vm/drops/README.md)、[crash](https://github.com/HahaSula/alert-trust/blob/main/lab/vm/crash/README.md)、[disk](https://github.com/HahaSula/alert-trust/blob/main/lab/vm/disk/README.md)。
+
+```mermaid
+flowchart LR
+  W[收到資料] --> B[還不能查的緩衝<br>資料 2 秒、index 1 秒]
+  B --> M[記憶體 part<br>可以查]
+  M -->|預設 5 秒| D[磁碟 part<br>每個月一個 partition]
+  D --> G[背景 merge]
+```
+
+### 寫入到查得到 {#vmstorage-ingest}
+
+| 階段 | 查得到嗎 | 多久到下一階段 |
+|---|---|---|
+| 剛收到、還沒整理的 rows | 查不到[^vst-rawrows-invisible] | 2 秒，寫死的常數[^vst-rawrows-flush] |
+| 記憶體 part | 查得到 | `-inmemoryDataFlushInterval`，預設 5s[^vst-inmem-flush-flag]；設成小於 2s 會被改成 2s（旗標說明寫的「最小 1s」和程式不一致）[^vst-inmem-flush-min] |
+| 磁碟 part | 查得到 | 背景 merge 成更大的 part |
+
+- Index（series 的名稱與 label）走另一條同樣結構的路，緩衝是 1 秒[^vst-index-flush]。
+- 寫入回 204 之後多久查得到（按輪詢次數換算）：已經存在的 series 用 export 約 2.8–3.6 秒（中位數 3.0，10 回）；全新的 series 用 export 約 9.4–11.8 秒（中位數 9.4，10 回）；帶 `latency_offset=1ms` 的 instant 查詢約 3.0–3.6 秒（5 回）；預設的 instant 查詢約 30–32 秒（牆上時間，3 回）。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] 這段時間來自 2 秒的緩衝與每 2 秒一次的檢查。<span class="at-chip at-ev-inferred">推論</span>（由緩衝的常數推得，沒有改常數驗證）[^vst-rawrows-flush]
+- 官方文件：緩衝裡的 sample 即使 `-search.latencyOffset` 設成 0 也查不到[^vm-doc-buffer-invisible]。預設的 30s 比這段時間長，所以 rule 平常不會踩到；把 latencyOffset 調到幾秒以內才會（見 [vmselect](#vmselect)）。
+- 全新的 series 比較慢：約 9.4–11.8 秒。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] 原因沒有驗證：實驗的輪詢是從 series 還不存在時就開始查同一個條件；先前查過的條件，符合的 series 清單有 cache，這個 cache 約每 10 秒才清一次[^vst-flush-callback]。<span class="at-chip at-ev-inferred">推論</span>
+- 寫入的併發上限 `-maxConcurrentInserts`（預設 2 × CPU）[^vst-insert-concurrency]，排隊超過 `-insert.maxQueueDuration`（預設 1 分鐘）回錯誤[^vst-insert-queue]。這是回錯誤，不是丟掉；vminsert 收到錯誤會把資料改送別台（見 [vminsert](#vminsert)）。
+- Slow insert：寫入時那條 series 不在 cache 裡，就要去 index 找或新建[^vst-slow-insert]，計在 `vm_slow_row_inserts_total`；官方有 `TooHighSlowInsertsRate`[^vm-rule-slow-inserts]。重啟後、每個月初會有一波（見[Retention 與分區](#vmstorage-retention)、[重啟與不正常關閉](#vmstorage-restart)）。
+
+### 收下了卻沒有存的資料 {#vmstorage-drops}
+
+下面每一種，**寫入的一方都收到成功**。Cluster 裡 vmstorage 把收到的一包資料排進處理佇列就回成功[^vst-ack-after-schedule]，真正寫入的函式沒有回傳值[^vst-addrows-no-error]。<span class="at-chip at-ev-code">讀碼</span> Single 用 `/api/v1/import/prometheus` 寫入時，下表每一種都回 HTTP 204。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops]
+
+| 情況 | 在哪裡丟 | 看得到的 metric | 證據 |
+|---|---|---|---|
+| timestamp 比「現在 − retention」舊。`-retentionPeriod` 預設 1 個月[^vst-retention-flag]；`-maxBackfillAge` 可以把這條線設得更短[^vst-backfill-age]（實測：`-retentionPeriod=1d` 時 −2 天被丟、−12 小時存得進去） | vmstorage[^vst-ts-too-small] | `vm_rows_ignored_total{reason="small_timestamp"}`[^vst-rows-ignored-small] | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] |
+| timestamp 比「現在 ＋ 2 天」新（`-futureRetention`，2 天是預設也是最小值）[^vst-future-retention-flag]；2 天以內的未來時間照收（實測：＋1 天存得進去、＋3 天被丟） | vmstorage[^vst-ts-too-big] | `vm_rows_ignored_total{reason="big_timestamp"}` | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] |
+| series 數到了 `-storage.maxHourlySeries`／`-storage.maxDailySeries`（預設 0＝不限）[^vst-series-limit-flag]：新 series 的 sample 被丟[^vst-series-limit-skip]，名額內的照收 | vmstorage | `vm_hourly_series_limit_rows_dropped_total`[^vst-series-limit-dropped]、`vm_rows_ignored_total{reason="hourly_limit_exceeded"}`。**沒有設上限時這些 metric 不存在**，不是 0[^vst-series-limit-metric-cond] | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] |
+| label 數超過 `-maxLabelsPerTimeseries`（預設 40）[^vmi-label-limit-flag][^vmi-label-limit-check]，而 metric 名稱也算一個 label[^vmi-name-is-label]，所以自訂的 label 最多 39 個（實測：39 個收、40 個與 41 個丟）；label 名稱超過 256、值超過 4096 也一樣（實測：257、4097 丟，256、4096 收）。整條 series 的 sample 都丟，不是截斷[^vmi-label-limit-ignored] | vminsert（single 是同一個行程） | `vm_rows_ignored_total{reason="too_many_labels"}`、`too_long_label_name`、`too_long_label_value` | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] |
+| 值是 NaN（Prometheus 的 stale marker 除外）[^vst-nan-skip] | vmstorage | 沒有對應的 `reason`（實測：`vm_rows_ignored_total` 各 reason 都沒有變）。看得到的只有 `vm_rows_received_by_storage_total` 加了、`vm_rows_added_to_storage_total` 沒加 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops]（stale marker 沒有測） |
+| 單一 index 項目超過 64KiB：index 那一筆丟掉、sample 照存[^vst-index-item-too-long]，這條 series 之後可能查不到（推論） | vmstorage | `vm_indexdb_items_dropped_total`[^vst-index-item-dropped]；官方 `IndexDBRecordsDrop`[^vm-rule-index-drop] | <span class="at-chip at-ev-code">讀碼</span>（「可能查不到」是 <span class="at-chip at-ev-inferred">推論</span>） |
+
+- Series 上限的名額只存在記憶體[^vst-series-limiter-new]，每小時／每天整個換成空的[^vst-series-limiter-rotate]。實測：正常重啟後名額從 30／30 變成 0／30；先寫的 30 條全新 series 把名額佔滿，原本在名額內、已經有資料的 24 條 series 再寫一筆全部被丟（回 204）。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops]
+- 官方 `RowsRejectedOnIngestion` 是 `rate(vm_rows_ignored_total[5m]) > 0`、`for: 15m`[^vm-rule-rows-rejected]。只丟一批時它只到 pending，整輪約 723 秒沒有 firing；沒有 `for` 的 `increase(...[5m]) > 0` 約 31–60 秒 firing、約 350–365 秒消失。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops]
+- 寫入筆數的計數把被丟的也算進去：cluster 的 vminsert 是在檢查 label 之前就加[^vmi-rows-inserted-count]。<span class="at-chip at-ev-code">讀碼</span> Single 實測：時間戳與 label 被丟的那幾筆都計入 `vm_rows_inserted_total`。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] 所以「收到幾筆」不等於「存了幾筆」。
+- 查詢範圍超出 retention：instant 與 `query_range` 都回 HTTP 200、`success`、0 條，不是錯誤。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] 要它回錯誤得開 `-denyQueriesOutsideRetention`[^vst-deny-outside-retention]。
+
+### Retention 與分區 {#vmstorage-retention}
+
+- 資料每個月一個 partition[^vst-partition-month]，index 跟著 partition 走。
+- 過期的資料：約每分鐘檢查一次[^vst-retention-tick]，整個 partition 都超出 retention 才整個刪掉[^vst-partition-drop]，所以磁碟上最多會多留約一個月[^vm-doc-partition-delete]。查詢時整塊都超出 retention 的資料會被跳過[^vst-search-retention]，所以「查不到」比「刪掉」早發生。
+- 換月：新的 partition 有自己的 index。每個月最後 `-storage.idbPrefillStart`（預設 1 小時）會先把活躍 series 寫進下個月的 index[^vst-idb-prefill]；沒有先寫到的，月初第一次出現時補建，算一次 slow insert[^vst-idb-repopulate]。量有多大沒有測。
+
+### Merge 與磁碟空間 {#vmstorage-disk}
+
+- 背景 merge 的輸出大小用可用空間封頂：可用空間 ÷ 4[^vst-merge-big-4][^vst-merge-max-out]。湊不出放得下的組合，這一輪就不 merge[^vst-merge-nothing]。這個版本的 vmstorage `/metrics` 裡找不到「因為空間不夠沒有 merge」的 metric。<span class="at-chip at-ev-inferred">推論</span>（找過 vmstorage 輸出 metric 的那個檔與儲存引擎的幾個檔，沒有找到；沒有逐檔窮舉）
+- 官方 `DiskRunsOutOfSpace` 的門檻是「VM 自己的資料量 ÷（可用空間 + VM 自己的資料量）> 0.8」[^vm-rule-disk-own-data][^vm-rule-disk-80]，不是整顆磁碟的使用率。所以空間被別的東西佔掉時，這個比值不會升高（lab 就是用另一個容器寫檔佔掉空間，一路到唯讀都沒有結果，只有可用空間是 0 時比值才變成 1）。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk] 空間是被 VM 自己的資料用掉時，比值會先超過 0.8。<span class="at-chip at-ev-inferred">推論</span>（從算式推出來的，lab 沒有這個情境）
+- 可用空間低於 `-storage.minFreeDiskSpaceBytes`（預設 100MB）時切成唯讀[^vst-minfree][^vst-readonly][^vst-readonly-check]：約每秒檢查一次[^vst-readonly-tick]，空間回到門檻以上就恢復，沒有緩衝區間[^vst-readonly-recover]。<span class="at-chip at-ev-code">讀碼</span> 實測：低於門檻後約 1–2 秒內切唯讀，放出空間後約 0.4–2.3 秒內切回可寫。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk] lab 放空間時一下子回到約 209MB，剛好在門檻附近來回的情況沒有測。
+- 唯讀時所有 merge 停止[^vst-readonly-merge-stop]；cluster 裡 vminsert 把資料轉到其他節點。Single 實測：唯讀時每一筆寫入都回 **HTTP 503**（訊息有 `the storage is in read-only mode`），查詢照常回 200，行程沒有結束。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk] 這和[上一小節](#vmstorage-drops)那幾種不同：唯讀是明確拒絕，寫入端看得到。寫入端是 vmagent 時收到 503 之後怎麼重送，lab 沒有測。
 - 所有節點都唯讀時，資料寫不進去，rule 不報錯，只會看到資料變舊。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults]
-- 磁碟突然變成 0 byte 時，切唯讀後仍可能因 flush 失敗而 panic。<span class="at-chip at-ev-inferred">推論</span>（原始報告觀察到，lab 尚未重測）
+- 寫磁碟失敗沒有重試，直接 panic[^vst-write-panic][^vst-flush-panic]。實測（single，每個情境一次）：<span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk]
+    - 先切唯讀、約 30 秒後再把可用空間寫到 0：之後約 120 秒行程沒有結束，log 只有 warn，查詢回 200、寫入回 503。
+    - 寫入正常時一下子寫到 0：約 1.1 秒先在 log 寫切唯讀，約 1.9 秒 panic（`FATAL: cannot flush buffered data to file …/metaindex.bin: … no space left on device`），行程結束、ExitCode 2；之前已經回 204 的 13 筆（每秒 1 筆）事後不見。panic 的是哪一段寫入取決於當時剛好在寫什麼。
+    - 空間還是 0 時重新啟動：起得來，直接是唯讀（寫入 503、查詢 200），`vm_app_prev_shutdown_unclean` 是 1。
+    - 之後放出空間（行程已經在跑，沒有再啟動）：約 2.0 秒切回可寫。
+- 官方三條磁碟規則都是預測或比例，沒有一條看「現在已經唯讀」（v1.155.0 的 8 個官方規則檔裡 `vm_storage_is_read_only` 出現 0 次）。`NodeBecomesReadonlyIn3Days` 的分子是「可用空間 − 門檻」[^vm-rule-readonly-3d]，式子最後有 `> 0`[^vm-rule-readonly-3d-gt0]。實測：三條的算式在唯讀前、唯讀期間、恢復後都沒有結果；`NodeBecomesReadonlyIn3Days` 的分子唯讀後變負，被最後的 `> 0` 濾掉；只有可用空間是 0 時 `DiskRunsOutOfSpace` 的比值是 1 而有結果。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk] lab 的磁碟只有 200MB、寫入很少，比例與「幾天後用完」的數值不代表正式環境。
+- Index 的記憶體 part 到 30 個時，index 的寫入會暫停等 merge 追上[^vst-index-inmem-limit]，`vm_assisted_merges_total` 增加[^vst-assisted-merges]。
+
+### 重啟與不正常關閉 {#vmstorage-restart}
+
+- 正常關閉（SIGTERM）會把緩衝與記憶體 part 全部寫到磁碟[^vst-close-flush]，cache 也存檔[^vst-cache-save-on-close]。實測：正常關閉 2 回，回成功的寫入 0 筆不見。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash]
+- kill -9、OOM、斷電：還在記憶體的資料不見，而這些資料寫入時都已經回了成功。旗標說明只保證「已經寫到磁碟的」[^vst-flush-survives-sigkill]，官方文件說可能丟「幾秒」[^vm-doc-lose-few-seconds]。實測：kill -9 5 回，每回不見 14–21 筆（中位數 19），每 0.5 秒一筆，換算約 7.0–10.5 秒（中位數 9.5），都在最後面。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] 從週期推出來的最壞情況約 14 秒：2 秒緩衝加 5 秒寫盤的檢查週期疊出來的。<span class="at-chip at-ev-inferred">推論</span> 實驗沒有刻意去撞最壞情況，5 回都在這個範圍以內。
+- `vm_app_prev_shutdown_unclean`：啟動時發現上次留下的標記檔就是 1[^vm-app-unclean-marker][^vm-app-unclean]，整個行程期間不變。實測：kill -9 後是 1、正常關閉後是 0；連續 kill 之間它一直是 1，所以看不出 kill 了幾次；`MetaVMUncleanShutdown` 在第一次 kill 後的啟動約 52 秒 firing，最後一次啟動後約 651 秒消失。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] 磁碟一下子到 0 造成的 panic 也是不正常關閉，重啟後這個值是 1（見[上一小節](#vmstorage-disk)）。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk]
+- `MetaVMTooManyRestarts`（`changes(vm_app_start_timestamp[15m]) > 2`）在第 2 次啟動後約 76 秒就 firing。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] 原因：MetricsQL 的 `changes()` 在視窗之前沒有更早的 sample 時，把視窗裡的第一筆也算一次變化[^vms-changes-first-sample]。<span class="at-chip at-ev-code">讀碼</span> 實驗裡觀測端才剛開始抓、不到 15 分鐘。也就是觀測端剛開始抓某個元件的頭 15 分鐘，兩次重啟就會響。<span class="at-chip at-ev-inferred">推論</span>（把實測與讀碼合起來推得）
+- 很快就重啟回來的 crash，`up` 看不到：7 次重啟每次只停約 0.89–4.0 秒，`up` 沒有一筆是 0，`MetaTargetDown` 整輪沒有 pending／firing。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] 看得到的是 `vm_app_start_timestamp` 的變化與上面兩條規則。
+- Cache 只在正常關閉時存檔[^vst-cache-save-on-close]；series 上限的名額在重啟後歸零（見[收下了卻沒有存的資料](#vmstorage-drops)）。重啟後 cache 沒有的 series 要重新查 index，會有一波 slow insert。<span class="at-chip at-ev-inferred">推論</span>（量沒有測）
+- Cluster：vminsert 對每台 vmstorage 只有記憶體裡的 buffer[^vmi-buf-size]；vmstorage 停掉時資料改送其他台[^vmi-reroute-unready]，只有一台時就等它回來[^vmi-wait-single]。已經回了成功、還在 vmstorage 處理佇列裡的資料遇到 kill -9 就不見，vminsert 不會重送。<span class="at-chip at-ev-inferred">推論</span>（由[^vst-ack-after-schedule]推得；cluster 沒有實測）
+
+### 查詢在 vmstorage 上的上限 {#vmstorage-query-limits}
+
+| 上限 | 預設 | 超過時 |
+|---|---|---|
+| vmstorage 自己的併發 `-search.maxConcurrentRequests`[^vst-search-maxconc] 與排隊 `-search.maxQueueDuration`[^vst-search-queue] | 2 × CPU；10s | vmstorage 回錯誤[^vst-search-queue-timeout]，但 **vmselect 不把這個錯誤當成查詢失敗，而是算成那一台沒有回應**[^vms-remote-err-not-fatal]，所以預設會變成 partial response、HTTP 200[^vms-partial-counter]（<span class="at-chip at-ev-code">讀碼</span>，沒有實測）。看得到的 metric：`vm_vmselect_concurrent_requests_limit_timeout_total`[^vst-select-limit-metric]，官方規則沒有用它 |
+| 一次查詢符合的 series 數 `-search.maxUniqueTimeseries`[^vst-max-unique] | 0＝依記憶體自動算 | 回錯誤，整個查詢失敗[^vst-max-unique-err] |
+| label 名稱／值的查詢 `-search.maxTagKeys`、`-search.maxTagValues`[^vst-max-tagkeys] | 各 100000 | **截斷後照樣回成功**，只寫在 query trace[^vst-label-values-truncate]。影響 Grafana 的變數下拉選單，不影響 rule 的查詢 |
+
+vmselect 那一層的上限見 [vmselect](#vmselect)。
 
 ## 這對 rule 代表什麼
 
@@ -65,5 +145,10 @@ Rule 和 dashboard 共用同一組併發上限，所以 dashboard 的重查詢�
 | vmselect 飽和（429） | 預期和全掛走同一條查詢失敗路徑；lab 沒有測 | <span class="at-chip at-ev-inferred">推論</span>[^vms-queue][^vma-exec-send] |
 | vminsert 全掛 | 不報錯，資料變舊；條件 alert 繼續 firing 約 6 分鐘 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
 | 全部 vmstorage 唯讀 | 不報錯，資料變舊；lab 的 240 秒內條件 alert 一直 firing | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults] |
+| 送來的資料 timestamp 超出範圍（太舊或太未來） | 寫入成功、資料不存在；rule 查不到，不報錯 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] |
+| Series 上限滿了 | 新 series 的資料寫不進去（寫入端收到成功）；針對新服務的 rule 沒有資料，不報錯 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-drops] |
+| kill -9／OOM | 最後幾秒已經回成功的資料不見（lab：kill -9 每回 14–21 筆，約 7.0–10.5 秒）；OOM 沒有測 | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-crash] |
+| 磁碟滿（single） | 唯讀時寫入端收到 HTTP 503、查詢照常；寫入正常時一下子到 0，行程 panic 結束，之前已經回成功的寫入不見（lab：13 筆） | <span class="at-chip at-ev-tested">實測</span>[^exp-vm-disk] |
+| vmstorage 的查詢排隊逾時 | 預期走 partial response：結果少一部分、HTTP 200；沒有測 | <span class="at-chip at-ev-code">讀碼</span>[^vms-remote-err-not-fatal] |
 
 建議 cluster 用 RF=2，vmstorage 至少 3 台。

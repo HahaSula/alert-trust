@@ -1,12 +1,12 @@
 # 狀態
 
-最後更新：2026-12-05（v0.4.0 之後：資料庫卡的機制與失效模式、網站改版、「資料庫使用」篇章）。
+最後更新：2026-12-08（vmstorage 內部：架構頁與 VictoriaMetrics 卡、三個小實驗、系統地圖的新一列、兩個新訊號）。
 
 ## 現況
 
 - GitHub repo `HahaSula/alert-trust`，Pages 由 GitHub Actions 發布。
-- 19 張卡（10 個監控與主機元件、9 個資料庫 target）、471 個訊號、625 條規則；`validate.py` 0 錯誤、1 個警告；`--strict` 建置通過。
-- 原始碼參考 1591 筆（釘版本與行號），實驗參考多數已換成 `lab/` 的公開結果。
+- 19 張卡（10 個監控與主機元件、9 個資料庫 target）、473 個訊號、628 條規則；`validate.py` 0 錯誤、2 個警告（多的一個是 `victoriametrics#disk-space` 的上游狀態改成 partial）；`--strict` 建置通過。
+- 原始碼參考 1668 筆（釘版本與行號），實驗參考多數已換成 `lab/` 的公開結果。
 
 ## 已完成
 
@@ -58,6 +58,7 @@
 | MariaDB 版本差異表：`docs/targets/versions/mariadb.md` 新增 `#names`，地圖、查詢與做法用到的 182 個參數與 status 名稱在 10.6.28、10.11.19、11.4.13、11.8.9、12.3.3 五個 tag 逐一比對，列出不同的 27 個（有無不同 13、預設值或型別不同 8、只有範圍或旗標不同 6）；這一節由比對資料產生（`names:begin`／`names:end` 註解包住），資料與產生腳本目前不在 repo 裡 | `docs/targets/versions/mariadb.md#names` |
 | MongoDB 的兩種 hot spot 查詢：`bad_queries` 5 → 7，新增 `hot-document-writes`（5 步、6 筆波及、1 個變形）與 `increasing-key-inserts`（4 步、2 筆波及）；最上層新欄位 `counters`（2 個，沒有 `map` 的卡用）與 `not_covered_queries`（2 筆：sharded cluster 的 shard key、讀取集中在少數文件）；步驟與波及印在使用頁；實驗 `exp-mongodb-hotspot`，6 個假設都通過 | `catalog/targets/mongodb_exporter.yaml`、`docs/usage/mongodb.md`、`lab/targets/mongodb/hotspot/`、`catalog/refs.d/mongodb-hotspot.yaml` |
 | VM 三張卡與頁面的證據等級修正：三個小實驗 `exp-vm-stops`（停 vmalert、停 Alertmanager）、`exp-vm-state`（vmalert 的狀態寫回與重啟還原）、`exp-vm-up`（vmagent、VM single 自己停機時的 `up` 與資料新鮮度），假設都通過；vmalert、vmagent、VictoriaMetrics 三張卡的實測項目改用 `tested_by` 指到假設（`versions_checked` 改成帶元件名稱），實驗沒有量到的半句移到 `also` 標讀碼或推論，`group-ratio` 降成讀碼，新增 `vmalert#down-drops-alerts`、`vmagent#self-up-stays-one`；三個架構頁與 VictoriaMetrics 信任邊際報告跟著改（報告新增「另外三個小實驗」表）；新腳本 `lab/vm/faults/resend_lag.py` 重算 `-rule.resendDelay=3m` 晚到的次數（5／27、約 134–200 秒）；`lab/vm/state/summarize.py` 的 R2 寫回錯誤兩列改成列出三個取樣點；G7：vmalert 13 → 8、vmagent 4 → 2、VictoriaMetrics 10 → 9，vmalert 的 G5 1 → 2，`trace-baseline.json` 一起更新 | `catalog/components/vmalert.yaml`、`vmagent.yaml`、`victoriametrics.yaml`、`docs/architecture/vmalert.md`、`vmagent.md`、`victoriametrics.md`、`docs/reports/victoriametrics-trust.md`、`lab/vm/`、`catalog/refs.d/vm-stops.yaml`、`vm-state.yaml`、`vm-up.yaml`、`catalog/trace-baseline.json` |
+| vmstorage 內部：架構頁 `#vmstorage` 從三點擴成六個小節（寫入到查得到 `#vmstorage-ingest`、收下了卻沒有存的資料 `#vmstorage-drops`、Retention 與分區 `#vmstorage-retention`、Merge 與磁碟空間 `#vmstorage-disk`、重啟與不正常關閉 `#vmstorage-restart`、查詢在 vmstorage 上的上限 `#vmstorage-query-limits`），「這對 rule 代表什麼」加 5 列；原始碼參考 77 筆（v1.155.0／v1.155.0-cluster，`gen_code_refs.py` 產生的版本、檔案、行號逐一核對過）；三個小實驗（single，每個情境一次）：`exp-vm-drops`（時間戳超出範圍、label 太多或太長、NaN、每小時 series 上限、重啟後的名額，寫入端都收到 204；官方 `RowsRejectedOnIngestion` 只丟一批時只到 pending）、`exp-vm-crash`（寫入後約 3 秒查得到、全新 series 約 9.4 秒；kill -9 每回丟 14–21 筆、正常關閉不丟；`MetaVMTooManyRestarts` 第 2 次啟動就響、`up` 看不到很快回來的 crash）、`exp-vm-disk`（唯讀時寫入 503；先唯讀再到 0 撐過約 120 秒、一下子到 0 會 panic；空間是 0 時起得來；官方三條磁碟規則一路沒有結果），假設都通過；VictoriaMetrics 卡：`disk-zero-panic` 改成實測、新增 silent_failures 5 筆、usage 4 筆、blind_spots 2 筆，`rows-dropped`、`restarts` 改成實測、`read-only` 加 `tested_by`、`disk-space` 的上游狀態改 partial；新訊號 `series-limit`（實測）與 `storage-query-queue`（讀碼，只在 cluster），新規則 `MetaVMRowsIgnored`、`MetaVMSeriesLimitNear`、`MetaVMStorageQueryQueueTimeout`（共三條；第二條 daily 那一半 lab 沒有測，第三條依原始碼、lab 沒有測）；系統地圖 `catalog/systems/vm.yaml` 多一列「vmstorage 內部」：五個方框（寫入到查得到、收下卻沒存、Retention、重啟、查詢上限）與五條線（都畫到 vmalert 的查詢，重述「這對 rule 代表什麼」與各小節的句子），放在 vmalert 那一列之後（放在儲存與 vmalert 之間時查詢 view 的線太擠），地圖現在 25 段＋2 個端點、43 條線（寫入 17、查詢 16、通知與重啟還原 10），`rows-dropped` 改掛「收下卻沒存」，「唯讀與磁碟」連到 `#vmstorage-disk`；`check_trace` 的 victoriametrics 那一列：G7 9 → 8、G5 維持 1（`storage-query-queue` 有規則但沒有實測）、G4.no_list 10 → 14（新訊號用到的 metric；這張卡沒有已存的 metric 名稱清單），`trace-baseline.json` 已照這個結果重寫（只動這兩個數字）。還沒做的：cluster 沒有測的（vminsert → vmstorage 的丟棄與計數、vmstorage 被 kill 時的處理佇列、vmstorage 寫到 0）；月初與重啟後 slow insert 的量；vmstorage 查詢排隊逾時 → partial response 沒有實測；可用空間在門檻附近來回（有沒有緩衝區間）；vmagent 收到 503 之後的重送；OOM | `docs/architecture/victoriametrics.md#vmstorage`、`catalog/components/victoriametrics.yaml`、`rules/victoriametrics/meta.yml`、`lab/vm/drops/`、`lab/vm/crash/`、`lab/vm/disk/`、`catalog/refs.d/vm-drops.yaml`、`vm-crash.yaml`、`vm-disk.yaml` |
 
 ## 進行中
 
@@ -234,7 +235,7 @@ Review 找到、還沒解決的問題：
 
 ## 待辦（依建議順序）
 
-1. **VM lab 沒重測到的項目**（`lab/vm/README.md`）：查詢飽和 429 與 `iteration_missed`、磁碟突然 0 byte 的 panic、VL `allow_partial_response`、operator。相關說法已降為「推論」。注意這台機器 Docker 容器的單調時鐘比牆鐘慢約 30%，時間類數字要以牆鐘解讀。
+1. **VM lab 沒重測到的項目**（`lab/vm/README.md`）：查詢飽和 429 與 `iteration_missed`、VL `allow_partial_response`、operator（磁碟突然 0 byte 的 panic 已在 `lab/vm/disk/` 實測，只測 single）。相關說法已降為「推論」。注意這台機器 Docker 容器的單調時鐘比牆鐘慢約 30%，時間類數字要以牆鐘解讀。2026-12-08 的三個新實驗（`drops/`、`crash/`、`disk/`）量到的是牆上時鐘大約每 30 秒往前跳約 3.3 秒（約一成），短的秒數改用「次數 × 間隔」，見各自的 README。
 2. （已完成）Target 標準問題加入 role-detection、replication-lag、exporter-query-timeout；`aliases` 讓同義的訊號 id 也算數。
 3. **剩下的未公開參考**：`exp-am-compat`（版本相容）、`exp-am-rules`（告警規則測試），在 `catalog/refs.d/reports.yaml`；重做或改引用。
 4. **1 個第 1 級訊號沒有規則範本**：`observer#scrapes-all-infra`。
@@ -268,6 +269,7 @@ Review 找到、還沒解決的問題：
 32. **元件地圖與不良 SQL 的後續**：MariaDB 還有 7 個只有推論依據的做法沒有進卡片（要釘原始碼或做實驗）；`extra_port` 的實驗沒做；實驗裡看到會動、但還沒有對應訊號的計數（MariaDB 的排序與 join 相關 status、`Bytes_sent`；MongoDB 的 `writeConflicts` 與 `update conflicts`）還沒有收成訊號與規則；G7 沒有把 `map.flows` 算進去；`also` 的規則沒有套到 Prometheus 的 `cases`。
 33. **MariaDB 版本差異表的資料**：`docs/targets/versions/mariadb.md#names` 的比對資料與產生腳本不在 repo 裡，要改那一節的內容要先補回。
 34. **MongoDB hot spot 查詢的限制**：sharded cluster 沒有實驗；`increasing-key-inserts` 沒有確認對應的 exporter metric。
+35. **VictoriaMetrics 的可用空間規則**：`victoriametrics#disk-space` 是第 1 級訊號，官方 `DiskRunsOutOfSpace` 只看 VM 自己的資料量，空間被別的東西佔掉時沒有規則會先響（只有已經唯讀的 `MetaStorageReadOnly`）；需要一條不看原因的可用空間規則與對應的小實驗。vmstorage 內部其他還沒做的（cluster 沒有測的幾件、月初與重啟後 slow insert 的量、vmstorage 查詢排隊逾時 → partial response 沒有實測、唯讀門檻附近來回、vmagent 收到 503 之後的重送、OOM）列在「已完成」的 vmstorage 內部那一列。 另外這張卡沒有已存的 metric 名稱清單（`check_trace` 的「G4 沒有清單」14 個）；存一份 v1.155.0 single 與 cluster 的 `/metrics` 名稱清單就能逐一確認。
 
 ## 已做的決定
 

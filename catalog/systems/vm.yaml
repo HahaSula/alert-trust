@@ -50,6 +50,16 @@ map:
     - vmalert-remote-write
     - vmalert-state-restore
     - vmalert-process
+  - id: vmstorage-internal
+    title: vmstorage 內部｜寫入、保存、重啟
+    label: vmstorage 內部
+    parts:
+    - ~
+    - vmstorage-ingest
+    - vmstorage-drops
+    - vmstorage-retention
+    - vmstorage-restart
+    - vmstorage-query-limits
   - id: cross
     title: 橫跨各段
     parts:
@@ -110,8 +120,6 @@ map:
     title: vminsert：過載丟資料（-dropSamplesOnOverload）
     card: victoriametrics
     anchor: vminsert
-    signals:
-    - rows-dropped
   - id: vmstorage
     name: vmstorage
     title: vmstorage 整個角色（停了或連不上）
@@ -123,13 +131,55 @@ map:
     name: 唯讀與磁碟
     title: vmstorage：可用空間與唯讀
     card: victoriametrics
-    anchor: vmstorage
+    anchor: vmstorage-disk
     signals:
     - read-only
     - disk-space
     silent_failures:
     - readonly-no-error
     - disk-zero-panic
+    blind_spots:
+    - merge-no-space
+  - id: vmstorage-ingest
+    name: 寫入到查得到
+    title: vmstorage：寫入先進緩衝，幾秒後才查得到
+    card: victoriametrics
+    anchor: vmstorage-ingest
+  - id: vmstorage-drops
+    name: 收下卻沒存
+    title: vmstorage：收下了卻沒有存的資料（寫入端收到成功）
+    card: victoriametrics
+    anchor: vmstorage-drops
+    signals:
+    - rows-dropped
+    - series-limit
+    silent_failures:
+    - ts-out-of-range-dropped
+    - series-limit-drops-new
+    - label-limit-drops-series
+    blind_spots:
+    - nan-dropped
+  - id: vmstorage-retention
+    name: Retention
+    title: vmstorage：retention 與每月一個 partition
+    card: victoriametrics
+    anchor: vmstorage-retention
+  - id: vmstorage-restart
+    name: 重啟
+    title: vmstorage：重啟與不正常關閉
+    card: victoriametrics
+    anchor: vmstorage-restart
+    silent_failures:
+    - kill-loses-acked
+  - id: vmstorage-query-limits
+    name: 查詢上限
+    title: vmstorage：查詢在 vmstorage 上的上限
+    card: victoriametrics
+    anchor: vmstorage-query-limits
+    signals:
+    - storage-query-queue
+    silent_failures:
+    - storage-queue-partial
   - id: vmselect
     name: vmselect
     title: vmselect：同時問所有 vmstorage、合併結果、partial response（也代表整個 vmselect）
@@ -281,8 +331,7 @@ map:
     text: 可用空間低於 -storage.minFreeDiskSpaceBytes（預設 100MB）時切成唯讀；vminsert 把資料轉到其他節點
     evidence: code
     refs:
-    - vst-minfree
-    - vst-readonly
+    - vst-readonly-merge-stop
   - from: vmalert-group
     to: vmalert-remote-write
     kind: handoff
@@ -435,6 +484,46 @@ map:
     view: query
     text: vmselect（同時問所有節點）連到 vmstorage（頁面的流程圖）
     evidence: inferred
+  - from: vmstorage-ingest
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: 寫入回 204 之後約 2.8–3.6 秒才查得到，全新的 series 約 9.4–11.8 秒（lab，按輪詢次數換算）
+    evidence: tested
+    refs:
+    - exp-vm-crash
+  - from: vmstorage-drops
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: 送來的資料 timestamp 超出範圍，或 series 上限滿了：寫入成功、資料沒有存；rule 查不到，不報錯
+    evidence: tested
+    refs:
+    - exp-vm-drops
+  - from: vmstorage-retention
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: 查詢範圍超出 retention：回 HTTP 200、success、0 條，不是錯誤
+    evidence: tested
+    refs:
+    - exp-vm-drops
+  - from: vmstorage-restart
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: kill -9：最後幾秒已經回成功的資料不見（lab：每回 14–21 筆，約 7.0–10.5 秒）
+    evidence: tested
+    refs:
+    - exp-vm-crash
+  - from: vmstorage-query-limits
+    to: vmalert-query
+    kind: blocks
+    view: query
+    text: vmstorage 的查詢排隊逾時：預期走 partial response，結果少一部分、HTTP 200；沒有測
+    evidence: code
+    refs:
+    - vms-remote-err-not-fatal
   - from: vmselect
     to: vmalert-notify
     kind: blocks

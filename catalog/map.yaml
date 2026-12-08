@@ -498,16 +498,22 @@ cards:
     - latency-offset
     - select-concurrency
     - min-free-disk
+    - retention-window
+    - series-limit-watch
+    - graceful-stop
+    - storage-search-queue
     observe:
     - components-up
     - partial-results
     - storage-reachable
     - restarts
+    - storage-query-queue
     misuse:
     - read-only
     - disk-space
     - query-saturation
     - rows-dropped
+    - series-limit
     bad_queries:
     - case: 昂貴的查詢（高基數、長時間範圍）佔滿 vmselect 的併發
       signals:
@@ -515,10 +521,12 @@ cards:
     blind:
     - 哪一條查詢佔滿 vmselect 的併發、或觸發 -search.max* 上限
     - Partial response 少的是哪些 series
+    - Merge 因為空間不夠而沒有做
+    - 值是 NaN 的 sample 被丟掉
     must_ask:
     - id: mode
       question: VictoriaMetrics 是 single 還是 cluster（vminsert／vmselect／vmstorage 各幾台、`-replicationFactor` 多少）？請回答 single 或 cluster
-      why: Cluster 多了「部分節點故障」這種狀態：RF=1 時一台 vmstorage 掛掉，vmselect 預設回傳不完整的答案、HTTP 200， 「數量太低」這類 rule 會假觸發；single 沒有這種狀態，但也沒有備援
+      why: Cluster 多了「部分節點故障」這種狀態：RF=1 時一台 vmstorage 掛掉，vmselect 預設回傳不完整的答案、HTTP 200，「數量太低」這類 rule 會假觸發；single 沒有這種狀態，但也沒有備援
       refs:
       - exp-vm-faults
       - vms-partial
@@ -2901,6 +2909,14 @@ systems:
       - vmalert-remote-write
       - vmalert-state-restore
       - vmalert-process
+    - id: vmstorage-internal
+      title: vmstorage 內部｜寫入、保存、重啟
+      parts:
+      - vmstorage-ingest
+      - vmstorage-drops
+      - vmstorage-retention
+      - vmstorage-restart
+      - vmstorage-query-limits
     - id: cross
       title: 橫跨各段
       parts:
@@ -2964,8 +2980,7 @@ systems:
       name: 過載丟資料
       card: victoriametrics
       anchor: vminsert
-      signals:
-      - rows-dropped
+      signals: []
       silent_failures: []
       blind_spots: []
     - id: vmstorage
@@ -2979,13 +2994,58 @@ systems:
     - id: vmstorage-disk-readonly
       name: 唯讀與磁碟
       card: victoriametrics
-      anchor: vmstorage
+      anchor: vmstorage-disk
       signals:
       - read-only
       - disk-space
       silent_failures:
       - readonly-no-error
       - disk-zero-panic
+      blind_spots:
+      - merge-no-space
+    - id: vmstorage-ingest
+      name: 寫入到查得到
+      card: victoriametrics
+      anchor: vmstorage-ingest
+      signals: []
+      silent_failures: []
+      blind_spots: []
+    - id: vmstorage-drops
+      name: 收下卻沒存
+      card: victoriametrics
+      anchor: vmstorage-drops
+      signals:
+      - rows-dropped
+      - series-limit
+      silent_failures:
+      - ts-out-of-range-dropped
+      - series-limit-drops-new
+      - label-limit-drops-series
+      blind_spots:
+      - nan-dropped
+    - id: vmstorage-retention
+      name: Retention
+      card: victoriametrics
+      anchor: vmstorage-retention
+      signals: []
+      silent_failures: []
+      blind_spots: []
+    - id: vmstorage-restart
+      name: 重啟
+      card: victoriametrics
+      anchor: vmstorage-restart
+      signals: []
+      silent_failures:
+      - kill-loses-acked
+      blind_spots: []
+    - id: vmstorage-query-limits
+      name: 查詢上限
+      card: victoriametrics
+      anchor: vmstorage-query-limits
+      signals:
+      - storage-query-queue
+      silent_failures:
+      - storage-queue-partial
       blind_spots: []
     - id: vmselect
       name: vmselect
@@ -3234,6 +3294,31 @@ systems:
       kind: handoff
       view: query
       evidence: inferred
+    - from: vmstorage-ingest
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmstorage-drops
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmstorage-retention
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmstorage-restart
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: tested
+    - from: vmstorage-query-limits
+      to: vmalert-query
+      kind: blocks
+      view: query
+      evidence: code
     - from: vmselect
       to: vmalert-notify
       kind: blocks
