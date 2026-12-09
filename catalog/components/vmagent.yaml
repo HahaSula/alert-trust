@@ -37,6 +37,74 @@ silent_failures:
     source: art-vm
     refs: [exp-vm-up]
     tested_by: ["exp-vm-up#u1-self-up-stays-one", "exp-vm-up#u1-observer-sees-down"]
+  - id: kill9-loses-inflight
+    text: >-
+      被強制結束（kill -9、OOM）時，worker 手上正在重試的 block 與還沒排進 queue 的最後一小段會不見，
+      沒有任何 metric 記少了多少；只有 `vm_app_prev_shutdown_unclean` 在重啟後是 1。
+      lab：遠端回 503 60 秒後 kill -9，3 回不見 33、33、34 筆（約 16.5、16.5、17.0 秒），
+      其中最前面的 32、31＋1、32 筆對上 `vmagent_remotewrite_queues` 的 32。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-queue, vmag-rw-worker-holds-block, vmag-rw-flush-interval]
+    tested_by: ["exp-vm-queue#k2-kill9-remote-down"]
+    also:
+      - text: 遠端正常時 kill -9，2 回不見 2 筆與 0 筆
+        evidence: tested
+        refs: [exp-vm-queue]
+        tested_by: ["exp-vm-queue#k3-kill9-remote-ok"]
+      - text: 之後補送可能重複：lab 有一回 56 個序號在 export 裡出現不只一次（VictoriaMetrics 沒有設 dedup）
+        evidence: tested
+        refs: [exp-vm-queue]
+        tested_by: ["exp-vm-queue#k4-replay-duplicates"]
+      - text: SIGTERM 不會少：lab 2 回 0 筆不見
+        evidence: tested
+        refs: [exp-vm-queue]
+        tested_by: ["exp-vm-queue#k1-sigterm-no-loss"]
+  - id: queue-wiped-on-start
+    text: >-
+      啟動時 queue 的檔案不對，整段積壓被清掉，丟棄數不增加：`metainfo.json` 不見時連 error 或 warn 的 log 都沒有；
+      chunk 檔比 writer offset 小、block 的長度頭壞掉時只有 error log。
+      lab 三種情況都是 503 那 60 秒收到 204 的 120 筆全部不見，`vm_persistentqueue_bytes_dropped_total` 是 0。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-queue, vmag-q-metainfo-missing-nolog, vmag-q-writer-small, vmag-q-skip-chunk]
+    tested_by: ["exp-vm-queue#w1-metainfo-missing", "exp-vm-queue#w2-chunk-truncated", "exp-vm-queue#w3-corrupt-header"]
+    also:
+      - text: 三種檔案狀態在 lab 裡是手動做出來的；v1.148.0 修了兩個會在非正常結束後造成這類狀態的 bug
+        evidence: upstream
+        refs: [vmag-chlog-queue-flush-order, vmag-chlog-queue-metainfo-atomic]
+  - id: rejected-blocks-dropped
+    text: >-
+      遠端或中間的轉送器回 400、409、415 時，vmagent 丟掉那個 block、不再重試；之前斷線時堆在 queue 裡的資料也會一起被拒收。
+      lab：回 400 90 秒，`vmagent_remotewrite_packets_dropped_total` 增加 419，這段收到 204 的 180 筆有 179 筆不見。
+      回 409 90 秒，增加 177，180 筆有 179 筆不見。
+      先回 503 90 秒、恢復後約 30 秒內還沒送出，接著回 400，503 那段收到 204 的 180 筆最後都不見。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-queue, vmag-rw-409-drop, vmag-rw-400-drop, vmag-doc-drop-400-409]
+    tested_by: ["exp-vm-queue#r2-400-drop", "exp-vm-queue#r3-409-drop", "exp-vm-queue#r1-503-retry"]
+    also:
+      - text: 收過一次 400 之後，之後的請求都改用 Prometheus remote write（snappy）
+        evidence: code
+        refs: [vmag-rw-400-downgrade]
+      - text: "官方 RejectedRemoteWriteDataBlocksAreDropped 是 `for: 15m`，lab 觀察的約 495 秒內只到 pending"
+        evidence: tested
+        refs: [exp-vm-queue, vmag-rule-rejected-for]
+        tested_by: ["exp-vm-queue#r4-alerts"]
+  - id: nodisk-drops-scraped
+    text: >-
+      開了 `-remoteWrite.disableOnDiskQueue`、記憶體那一段滿了之後，vmagent 自己 scrape 的資料直接丟（推進來的收到 429）；
+      官方規則與 repo 的 MetaVMAgentDataDropped 都沒有用到 `vmagent_remotewrite_samples_dropped_total`。
+      lab：約 90 秒 `vmagent_remotewrite_queue_blocked` 變 1，`vmagent_remotewrite_samples_dropped_total` 增加 43188，
+      vmalert 上出現的 alert 只有 pending。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-queue, vmag-rw-samples-dropped, vmag-doc-nodisk-scrape-drop]
+    tested_by: ["exp-vm-queue#n1-nodisk-full"]
+    also:
+      - text: 有多個 `-remoteWrite.url` 或設了 `-remoteWrite.dropSamplesOnOverload` 時，推進來的資料也是直接丟、不回 429（沒有實測）
+        evidence: code
+        refs: [vmag-rw-drop-multi-url, vmag-doc-nodisk-multi-url]
 
 contracts: [scrape-within-interval]
 
@@ -62,13 +130,36 @@ usage:
     refs: [vmag-maxdisk]
   - id: keep-disk-queue
     text: 不要開 `-remoteWrite.disableOnDiskQueue`
-    if_not: 開了之後遠端跟不上時資料直接消失，事後也不會回補
-    evidence: code
-    refs: [vmag-nodisk]
+    if_not: >-
+      開了之後記憶體那一段滿了，vmagent 自己 scrape 的資料直接丟、不會回補，推進來的資料收到 429
+      （lab：遠端回 503 約 88 秒後開始 429，`vmagent_remotewrite_samples_dropped_total` 增加 43188）
+    evidence: tested
+    refs: [vmag-nodisk, exp-vm-queue, vmag-doc-nodisk-scrape-drop]
+    tested_by: ["exp-vm-queue#n1-nodisk-full"]
   - id: remote-write-queues
     text: 每個 `-remoteWrite.url` 各自一個 queue 與磁碟 buffer，worker 數 `-remoteWrite.queues` 預設 2 × CPU
     evidence: code
     refs: [vmag-queues]
+  - id: stop-gracefully
+    text: 停 vmagent 用 SIGTERM，並讓停止的寬限時間比 5 秒長：它最多等 5 秒送完手上的請求，再把沒送出去的寫回 queue
+    if_not: 被 kill -9 或 OOM 結束時，worker 手上的 block 與最後一小段不見（lab：3 回不見 33、33、34 筆），而且沒有 metric 記少了多少
+    evidence: tested
+    refs: [exp-vm-queue, vmag-rw-stop-wait-5s, vmag-rw-return-unsent]
+    tested_by: ["exp-vm-queue#k1-sigterm-no-loss", "exp-vm-queue#k2-kill9-remote-down"]
+  - id: queue-dir-untouched
+    text: 不要手動刪改 `-remoteWrite.tmpDataPath` 裡的檔案；要清積壓就整個目錄一起處理，並當成資料已經丟掉
+    if_not: "`metainfo.json` 不見時整個 queue 被清空，沒有 error 或 warn 的 log，丟棄數也不增加（lab：120 筆全部不見）"
+    evidence: tested
+    refs: [exp-vm-queue, vmag-q-metainfo-missing-nolog]
+    tested_by: ["exp-vm-queue#w1-metainfo-missing"]
+  - id: no-4xx-from-middle
+    text: vmagent 和遠端中間有 proxy 或 gateway 時，確認它不會對暫時性的問題回 400、409、415：vmagent 收到這幾個狀態碼就丟掉那個 block
+    if_not: >-
+      連之前斷線時堆在 queue 裡的資料也會被丟掉（lab：先回 503 90 秒、恢復後約 30 秒接著回 400，503 那段收到 204 的 180 筆都不見；
+      回 400 那 90 秒，180 筆有 179 筆不見）
+    evidence: tested
+    refs: [exp-vm-queue, vmag-rw-400-drop, vmag-rw-409-drop, vmag-doc-drop-400-409]
+    tested_by: ["exp-vm-queue#r2-400-drop", "exp-vm-queue#r3-409-drop", "exp-vm-queue#r1-503-retry"]
 
 signals:
   - id: vmagent-down
@@ -107,9 +198,10 @@ signals:
     signal: persistent queue 或 remote write 丟棄數增加
     metrics: [vm_persistentqueue_bytes_dropped_total, vmagent_remotewrite_packets_dropped_total]
     evaluate_on: observer
-    evidence: upstream
+    evidence: tested
     source: vm-rules
-    refs: [vmag-rule-pq-drop, vmag-rw-packets-dropped]
+    refs: [vmag-rule-pq-drop, vmag-rw-packets-dropped, exp-vm-queue]
+    tested_by: ["exp-vm-queue#r2-400-drop", "exp-vm-queue#r3-409-drop"]
     upstream: { status: yes }
     rules: [rules/victoriametrics/meta.yml#MetaVMAgentDataDropped]
 
@@ -120,9 +212,10 @@ signals:
     signal: rate(vmagent_remotewrite_retries_count_total[5m]) > 0
     metrics: [vmagent_remotewrite_retries_count_total]
     evaluate_on: observer
-    evidence: upstream
+    evidence: tested
     source: vm-rules
-    refs: [vmag-rule-rw-errors, vmag-rw-retries]
+    refs: [vmag-rule-rw-errors, vmag-rw-retries, exp-vm-queue]
+    tested_by: ["exp-vm-queue#r1-503-retry", "exp-vm-queue#r4-alerts"]
     upstream: { status: yes }
     rules: [rules/victoriametrics/meta.yml#MetaVMAgentRemoteWriteRetries]
 
@@ -176,9 +269,30 @@ blind_spots:
   - id: buffer-dropped-range
     what: Buffer 丟掉的是哪一段時間的資料
     category: exporter
-    why: "`vm_persistentqueue_bytes_dropped_total` 只有位元組數，沒有時間範圍"
+    why: "`vm_persistentqueue_bytes_dropped_total` 只有位元組數，沒有時間範圍；被強制結束或 queue 檔案被清空時連位元組數都沒有"
     workaround: 記下 drop 開始增加的時間，對照 rule 視窗
     options: "建議：把 MetaVMAgentDataDropped 的觸發時間記進事件紀錄，事後查那段的 rule 結果"
+  - id: kill9-loss-size
+    what: 被強制結束時少了多少資料
+    category: database
+    why: 只有 `vm_app_prev_shutdown_unclean` 記「上次不是正常結束」，沒有 metric 記 worker 手上與還沒排進 queue 的資料量；丟棄數不會增加
+    workaround: 看 `UncleanShutdown`，並對照那段時間每個關鍵 job 的資料新鮮度
+    options: "建議：vmagent 的停止寬限時間設得比 5 秒長，記憶體上限留餘裕避免 OOM"
+    section: architecture/vmagent.md#queue-loss
+  - id: queue-wipe-size
+    what: queue 檔案被清掉時少了多少資料
+    category: database
+    why: "啟動時檔案不對就清空或略過，丟棄數不增加；`metainfo.json` 不見時連 log 都沒有"
+    workaround: "看 `vm_log_messages_total{level=\"error\"}` 裡 location 是 `persistentqueue.go` 的條目（只涵蓋有寫 error 的兩種情況）"
+    options: "建議：重啟前後各記一次 `vmagent_remotewrite_pending_data_bytes`，重啟後突然歸零而遠端沒有收到對應的資料就是被清掉了（本 repo 沒有做成規則）"
+    section: architecture/vmagent.md#queue-loss
+  - id: nodisk-scrape-drop-no-rule
+    what: "`-remoteWrite.disableOnDiskQueue` 時被丟掉的 scrape 資料"
+    category: other
+    why: "metric 有（`vmagent_remotewrite_samples_dropped_total`），但官方規則與本 repo 的 MetaVMAgentDataDropped 都沒有用到"
+    workaround: "不要開這個旗標；開了就自己加一條 `increase(vmagent_remotewrite_samples_dropped_total[5m]) > 0`"
+    options: "建議：把這個 metric 加進 MetaVMAgentDataDropped（本 repo 還沒有加，也還沒有實測這條算式）"
+    section: architecture/vmagent.md#queue-loss
 
 # 會改變結論的必問題（tools/inventory.py 在盤點裡有這張卡時優先問）。
 must_ask:

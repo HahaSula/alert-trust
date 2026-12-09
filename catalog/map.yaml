@@ -464,6 +464,9 @@ cards:
     - disk-buffer-limit
     - keep-disk-queue
     - remote-write-queues
+    - stop-gracefully
+    - queue-dir-untouched
+    - no-4xx-from-middle
     observe:
     - vmagent-down
     - job-freshness
@@ -477,6 +480,9 @@ cards:
     blind:
     - 補回的資料 rule 不會補判
     - Buffer 丟掉的是哪一段時間的資料
+    - 被強制結束時少了多少資料
+    - queue 檔案被清掉時少了多少資料
+    - '`-remoteWrite.disableOnDiskQueue` 時被丟掉的 scrape 資料'
     must_ask:
     - id: remote-write-target
       question: vmagent 的 `-remoteWrite.url` 寫到哪裡（幾個目的地）？和 vmalert 查的是不是同一套 VictoriaMetrics？
@@ -592,6 +598,8 @@ cards:
     - state-restore
     - state-write-queue
     - operator-selector
+    - restore-datasource-first
+    - restore-same-labels
     observe:
     - vmalert-down
     - watchdog
@@ -2938,8 +2946,12 @@ systems:
       card: vmagent
       anchor: remote-write
       signals: []
-      silent_failures: []
-      blind_spots: []
+      silent_failures:
+      - kill9-loses-inflight
+      - nodisk-drops-scraped
+      blind_spots:
+      - kill9-loss-size
+      - nodisk-scrape-drop-no-rule
     - id: vmagent-disk-buffer
       name: 磁碟 buffer
       card: vmagent
@@ -2949,16 +2961,19 @@ systems:
       - buffer-time-to-full
       silent_failures:
       - backfill-hides-gap
+      - queue-wiped-on-start
       blind_spots:
       - backfill-not-rejudged
       - buffer-dropped-range
+      - queue-wipe-size
     - id: vmagent-sender
       name: Worker 送出
       card: vmagent
       anchor: remote-write
       signals:
       - remote-write-retries
-      silent_failures: []
+      silent_failures:
+      - rejected-blocks-dropped
       blind_spots: []
     - id: vmagent-process
       name: 行程與設定
@@ -3120,7 +3135,11 @@ systems:
       card: vmalert
       anchor: restore
       signals: []
-      silent_failures: []
+      silent_failures:
+      - restore-ignores-downtime
+      - restore-skipped-no-log
+      - keep-firing-lost-on-restart
+      - ha-restore-other-instance
       blind_spots:
       - for-restore-result
     - id: vmalert-process

@@ -41,6 +41,43 @@ silent_failures:
     source: art-vm
     refs: [exp-vm-stops]
     tested_by: ["exp-vm-stops#s1-alert-dropped-from-alertmanager"]
+  - id: restore-ignores-downtime
+    text: >-
+      重啟還原只看停機前最後一筆 `activeAt`：停機的時間算進 `for`，停機期間條件中斷過也看不出來。
+      lab 中停機約 255 秒、期間條件中斷過，重啟的那台第一次出現就是 firing，比不重啟的對照組早約 180 秒 firing。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-restore, vma-rs-set-activeat, vma-rs-to-firing, vma-stale-on-resolve]
+    tested_by: ["exp-vm-restore#d1-downtime-counts-toward-for", "exp-vm-restore#d2-gap-during-downtime-ignored"]
+  - id: restore-skipped-no-log
+    text: >-
+      三種情況不還原、`for` 從頭計時，而且沒有還原相關的 log 或 metric：啟動後第一次評估的查詢失敗（之後不再試）、
+      存著的狀態比 `-remoteRead.lookback` 舊、寫出去的路上多了 label。lab 中分別約 193、184、184 秒才 firing。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-restore, vma-rs-first-eval, vma-rs-query-fail, vma-rs-hash]
+    tested_by: ["exp-vm-restore#n1-first-eval-error-no-restore", "exp-vm-restore#d3-lookback-exceeded-no-restore", "exp-vm-restore#d5-extra-label-no-restore"]
+    also:
+      - text: 第一次評估時條件還不成立的 alert 也不會還原（沒有實測）
+        evidence: code
+        refs: [vma-rs-need-alerts, vma-rs-later-nil]
+  - id: keep-firing-lost-on-restart
+    text: >-
+      `keep_firing_for` 的計時不保存：靠它撐著 firing 的 alert 在 vmalert 重啟後不見，也不送 resolved。
+      lab 中 Alertmanager 上在 vmalert stop 回傳後約 54 秒消失、重啟後沒有回來；不重啟的對照組整段 firing。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-restore, vma-keepfiring-mem, vma-alerts-empty-at-start]
+    tested_by: ["exp-vm-restore#d4-keep-firing-not-restored"]
+  - id: ha-restore-other-instance
+    text: >-
+      兩台設定相同的 vmalert 寫同一條 `ALERTS_FOR_STATE`。其中一台的 `activeAt` 比較晚時（例如它啟動時沒還原成功），
+      另一台重啟會還原成比較晚的那個值：lab 中已經 firing 的 alert 重啟後是 pending，約 114 秒才再 firing，
+      Alertmanager 的 active 清單有 13 筆取樣沒有它；狀態用的 VictoriaMetrics 設了 dedup 也一樣（14 筆）。
+    evidence: tested
+    source: art-vm
+    refs: [exp-vm-restore, vma-state-labels, vma-doc-ha-dedup]
+    tested_by: ["exp-vm-restore#h1-ha-restores-other-instance", "exp-vm-restore#h2-ha-dedup-same-result"]
 
 contracts: [vm-range-window, resend-endsat, group-within-interval, vl-log-delay]
 
@@ -90,8 +127,8 @@ usage:
       同時設 `-remoteWrite.url` 與 `-remoteRead.url`，啟動時才會從 `ALERTS_FOR_STATE` 還原 `for`；`-remoteRead.lookback`（預設 1h） 要不小於可能的停機時間
     if_not: 狀態用的 VictoriaMetrics 掛掉時重啟，`for` 從頭計時；lab 中已經 firing 的 alert 因此在 Alertmanager 上消失約 110 秒
     evidence: tested
-    refs: [vma-rr-lookback, exp-vm-state, exp-vm-stops]
-    tested_by: ["exp-vm-state#r1-restore-firing", "exp-vm-state#r3-restore-fails-for-from-zero", "exp-vm-state#r3-alertmanager-gap", "exp-vm-stops#s1-restart-for-from-zero"]
+    refs: [vma-rr-lookback, exp-vm-state, exp-vm-stops, exp-vm-restore]
+    tested_by: ["exp-vm-state#r1-restore-firing", "exp-vm-state#r3-restore-fails-for-from-zero", "exp-vm-state#r3-alertmanager-gap", "exp-vm-stops#s1-restart-for-from-zero", "exp-vm-restore#d3-lookback-exceeded-no-restore"]
   - id: state-write-queue
     text: >-
       Recording 結果與 ALERTS 先進記憶體 queue（`-remoteWrite.maxQueueSize` 100000），重試超過 `-remoteWrite.retryMaxTime`（30s）就丟棄；
@@ -103,6 +140,22 @@ usage:
     if_not: 都沒設時一條 rule 都不選，也沒有錯誤
     evidence: code
     refs: [op-vmalert-selector]
+  - id: restore-datasource-first
+    text: 重啟 vmalert（或整組一起重啟）時，先確認 `-datasource.url` 查得到再啟動 vmalert：還原只在啟動後第一次評估做一次
+    if_not: >-
+      第一次評估的查詢失敗就不還原、之後不再試；lab 中已經 firing 的 alert 在資料來源回來後約 193 秒才再 firing，
+      Alertmanager 上從停掉資料來源後約 60 秒到約 260 秒沒有它
+    evidence: tested
+    refs: [exp-vm-restore, vma-rs-first-eval, vma-rs-query-fail]
+    tested_by: ["exp-vm-restore#n1-first-eval-error-no-restore"]
+  - id: restore-same-labels
+    text: >-
+      `-remoteWrite.url` 寫出去的 `ALERTS_FOR_STATE`，從 `-remoteRead.url` 查回來時 label 要一模一樣：
+      中間的 vmagent 不要對這些 series 加 `-remoteWrite.label` 或 relabel
+    if_not: 多一個 label 就對不上，不還原、沒有 log；lab 中重啟後約 184 秒才 firing
+    evidence: tested
+    refs: [exp-vm-restore, vma-rs-hash]
+    tested_by: ["exp-vm-restore#d5-extra-label-no-restore"]
 
 signals:
   - id: vmalert-down
@@ -280,9 +333,9 @@ blind_spots:
   - id: for-restore-result
     what: 重啟後 `for` 有沒有還原成功
     category: exporter
-    why: 只在啟動時還原一次、hot reload 不觸發；還原失敗只寫 log，評估照常繼續
-    workaround: 重啟後查 UI 的 restored 標記與 log 裡的 restore 錯誤
-    options: "建議：收 vmalert log 的 restore 錯誤成告警；狀態用的 VictoriaMetrics 和資料用的分開"
+    why: 還原只在啟動後第一次評估做一次；沒還原的幾種情況（還原查詢本身失敗以外）沒有 log，vmalert 也沒有任何還原相關的 metric
+    workaround: 重啟後查 `/api/v1/alerts` 的 `restored` 欄位（UI 的 restored 標記）：重啟前就在 pending 或 firing 的 alert 應該是 true
+    options: "建議：收 vmalert log 的 restore 錯誤成告警；狀態用的 VictoriaMetrics 和資料用的分開；狀態直接寫進 `-remoteRead.url` 查得到的地方，路上不加 label"
     section: architecture/vmalert.md#restore
   - id: window-too-short-empty
     what: 視窗太短而永遠回空的 rule

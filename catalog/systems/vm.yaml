@@ -81,6 +81,12 @@ map:
     title: 每個 -remoteWrite.url 的記憶體 queue
     card: vmagent
     anchor: remote-write
+    silent_failures:
+    - kill9-loses-inflight
+    - nodisk-drops-scraped
+    blind_spots:
+    - kill9-loss-size
+    - nodisk-scrape-drop-no-rule
   - id: vmagent-disk-buffer
     name: 磁碟 buffer
     title: 磁碟 buffer（-remoteWrite.tmpDataPath）
@@ -91,9 +97,11 @@ map:
     - buffer-time-to-full
     silent_failures:
     - backfill-hides-gap
+    - queue-wiped-on-start
     blind_spots:
     - backfill-not-rejudged
     - buffer-dropped-range
+    - queue-wipe-size
   - id: vmagent-sender
     name: Worker 送出
     title: worker 送出（HTTP 到遠端）
@@ -101,6 +109,8 @@ map:
     anchor: remote-write
     signals:
     - remote-write-retries
+    silent_failures:
+    - rejected-blocks-dropped
   - id: vmagent-process
     name: 行程與設定
     title: vmagent 行程與設定
@@ -252,6 +262,11 @@ map:
     title: 重啟與還原（ALERTS_FOR_STATE）
     card: vmalert
     anchor: restore
+    silent_failures:
+    - restore-ignores-downtime
+    - restore-skipped-no-log
+    - keep-firing-lost-on-restart
+    - ha-restore-other-instance
     blind_spots:
     - for-restore-result
   - id: vmalert-process
@@ -296,10 +311,11 @@ map:
     to: vmagent-queue
     kind: blocks
     view: write
-    text: 關掉磁碟 buffer（-remoteWrite.disableOnDiskQueue）時：遠端跟不上，資料直接消失
+    text: 開了 -remoteWrite.disableOnDiskQueue、記憶體那一段滿了之後：推進來的收到 429，vmagent 自己 scrape 的直接丟
     evidence: code
     refs:
-    - vmag-nodisk
+    - vmag-rw-429
+    - vmag-rw-samples-dropped
   - from: vmagent-process
     to: vmstorage
     kind: blocks
@@ -370,7 +386,7 @@ map:
     to: vmagent-disk-buffer
     kind: handoff
     view: write
-    text: queue 記憶體滿了時，交給磁碟 buffer（頁面的流程圖）
+    text: queue 記憶體滿了，或 5 秒沒被讀走時，交給磁碟 buffer（頁面的流程圖）
     evidence: inferred
   - from: vmagent-queue
     to: vmagent-sender

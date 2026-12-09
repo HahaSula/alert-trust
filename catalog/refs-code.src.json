@@ -10837,5 +10837,481 @@
   "v1.155.0",
   "deployment/docker/rules/alerts-cluster.yml",
   "sum(vm_data_size_bytes) by(job, instance) /"
+ ],
+ "vma-rs-first-eval": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/group.go",
+  "pass getRemoteReadQuerier to the first evaluation"
+ ],
+ "vma-rs-later-nil": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/group.go",
+  "eval(evalCtx, evalTS, nil)"
+ ],
+ "vma-rs-reload-no-restore": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/main.go",
+  "m.update(ctx, newGroupsCfg, false)"
+ ],
+ "vma-rs-in-exec": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "err := ar.restore(ctx, rr, ts)"
+ ],
+ "vma-rs-need-for": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "if ar.For < 1 {"
+ ],
+ "vma-rs-need-alerts": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "if len(ar.alerts) < 1 {"
+ ],
+ "vma-rs-query": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "expr := fmt.Sprintf(\"%s{%s%s}\", alertForStateMetricName"
+ ],
+ "vma-rs-query-ts": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "res, _, err := q.Query(ctx, expr, ts)"
+ ],
+ "vma-rs-plain-selector": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "use plain series selector to account for possible staleness markers"
+ ],
+ "vma-rs-lookback-param": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/group.go",
+  "lookback := fmt.Sprintf(\"%ds\", int(remoteReadLookBack.Seconds()))"
+ ],
+ "vma-rs-hash": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "id := hash(labelSet)"
+ ],
+ "vma-rs-set-activeat": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "a.ActiveAt = time.Unix(int64(series.Values[0]), 0)"
+ ],
+ "vma-rs-log-ok": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "restored to state at"
+ ],
+ "vma-rs-log-err": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "error while restoring ruleState for group"
+ ],
+ "vma-rs-no-result-debug": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "no response was received from restore query"
+ ],
+ "vma-rs-to-firing": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "a.State == notifier.StatePending && ts.Sub(a.ActiveAt) >= ar.For"
+ ],
+ "vma-rs-query-fail": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "fmt.Errorf(\"failed to execute query %q: %w\", ar.Expr, err)"
+ ],
+ "vma-state-labels": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "prompb.Label{Name: \"__name__\", Value: alertForStateMetricName}"
+ ],
+ "vma-state-value": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "newTimeSeries([]float64{float64(a.ActiveAt.Unix())}"
+ ],
+ "vma-stale-on-resolve": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "firingAlertStaleTimeSeries(a.Labels, ts.Unix())"
+ ],
+ "vma-alerts-empty-at-start": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/alerting.go",
+  "alerts: make(map[uint64]*notifier.Alert),"
+ ],
+ "vma-keepfiring-mem": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/notifier/alert.go",
+  "KeepFiringSince time.Time"
+ ],
+ "vma-rs-api-field": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/web.go",
+  "`json:\"restored\"`"
+ ],
+ "vma-resolve-duration": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmalert/rule/group.go",
+  "resolveDuration := delta * 4"
+ ],
+ "vma-doc-restore-once": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmalert.md",
+  "The restore happens only once when"
+ ],
+ "vma-doc-ha-dedup": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmalert.md",
+  "to set `-dedup.minScrapeInterval` as equal to vmalert's `-evaluationInterval`"
+ ],
+ "vma-chlog-restore-slow-group": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG.md",
+  "when a group contains many rules and is slow to complete evaluation"
+ ],
+ "vma-chlog-restore-direct-firing": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG.md",
+  "skip a redundant pending state when an alert can be"
+ ],
+ "vma-chlog-restore-prom-compat": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG.md",
+  "restore Prometheus compatibility for alerts state restoration"
+ ],
+ "vmag-q-chunk-size": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "const DefaultChunkFileSize = (MaxBlockSize + 8) * 16"
+ ],
+ "vmag-q-open-error-wipe": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "cleaning it up and trying again"
+ ],
+ "vmag-q-metainfo-missing-nolog": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "if !os.IsNotExist(err) {"
+ ],
+ "vmag-q-metainfo-wipe": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "path contents is broken or missing. Re-create it from scratch."
+ ],
+ "vmag-q-writer-small": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "is smaller than the writer offset"
+ ],
+ "vmag-q-writer-big-warn": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "is bigger than writer offset"
+ ],
+ "vmag-q-drop-oldest": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "q.blocksDropped.Inc()"
+ ],
+ "vmag-q-write-panic": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "if err := q.writeBlock(block); err != nil {"
+ ],
+ "vmag-q-skip-bigblock": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "since too big block size is read from it"
+ ],
+ "vmag-q-skip-chunk": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "q.readerOffset += q.chunkFileSize - q.readerOffset%q.chunkFileSize"
+ ],
+ "vmag-q-metainfo-1s": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/persistentqueue.go",
+  "if t == q.lastMetainfoFlushTime {"
+ ],
+ "vmag-q-write-blocked": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/fastqueue.go",
+  "return len(fq.ch) == cap(fq.ch) || (fq.pq.GetPendingBytes() > 0"
+ ],
+ "vmag-q-stop-5s": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/fastqueue.go",
+  "fq.stopDeadline = fasttime.UnixTimestamp() + 5"
+ ],
+ "vmag-q-close-flush": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/fastqueue.go",
+  "flush blocks from fq.ch to fq.pq, so they can be persisted"
+ ],
+ "vmag-q-inmem-5s": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/fastqueue.go",
+  "fq.lastInmemoryBlockReadTime+5"
+ ],
+ "vmag-q-inmem-full": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/persistentqueue/fastqueue.go",
+  "There is no space left in the in-memory queue. Put the data to file-based queue."
+ ],
+ "vmag-rw-retry-min": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "NewArrayDuration(\"remoteWrite.retryMinInterval\""
+ ],
+ "vmag-rw-retry-max": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "NewArrayDuration(\"remoteWrite.retryMaxInterval\""
+ ],
+ "vmag-rw-worker-holds-block": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "ch <- c.sendBlock(block)"
+ ],
+ "vmag-rw-return-unsent": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "c.fq.MustWriteBlockIgnoreDisabledPQ(block)"
+ ],
+ "vmag-rw-stop-wait-5s": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "Wait up to 5 seconds for the in-flight request to complete."
+ ],
+ "vmag-rw-retry-forever": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "it tries sending the block to remote storage indefinitely"
+ ],
+ "vmag-rw-409-drop": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "Just drop block on 409 status code like Prometheus does."
+ ],
+ "vmag-rw-400-repack": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "Re-packing the block to Prometheus remote write and retrying."
+ ],
+ "vmag-rw-400-downgrade": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "Downgrading protocol from VictoriaMetrics to Prometheus remote write for all future requests."
+ ],
+ "vmag-rw-400-repack-retry": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "c.retriesCount.Inc()",
+  2
+ ],
+ "vmag-rw-400-drop": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "Just drop snappy blocks on 400 or 415 status codes like Prometheus does."
+ ],
+ "vmag-rw-rejected-throttle": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "logger.WithThrottler(\"remoteWriteRejected\", 5*time.Second)"
+ ],
+ "vmag-rw-rejected-log": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/client.go",
+  "was rejected (skipping the block)",
+  2
+ ],
+ "vmag-rw-429": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "StatusCode: http.StatusTooManyRequests,"
+ ],
+ "vmag-rw-unclean-marker": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "appmetrics.MustCreateUncleanShutdownMarker(*tmpDataPath)"
+ ],
+ "vmag-rw-drop-multi-url": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "dropSamplesOnFailureGlobal = *dropSamplesOnOverload || disableOnDiskQueueAny && len(*remoteWriteURLs) > 1"
+ ],
+ "vmag-rw-queue-path": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "queuePath := filepath.Join(*tmpDataPath, persistentQueueDirname,"
+ ],
+ "vmag-rw-maxdisk-min": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "maxPendingBytes < persistentqueue.DefaultChunkFileSize"
+ ],
+ "vmag-rw-queue-blocked": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "vmagent_remotewrite_queue_blocked{path=%q, url=%q}"
+ ],
+ "vmag-rw-push-failures": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "vmagent_remotewrite_push_failures_total{path=%q,url=%q}"
+ ],
+ "vmag-rw-samples-dropped": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "vmagent_remotewrite_samples_dropped_total{path=%q,url=%q}"
+ ],
+ "vmag-rw-flush-interval": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/pendingseries.go",
+  "flag.Duration(\"remoteWrite.flushInterval\""
+ ],
+ "vmag-rule-pq-drop-for": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-vmagent.yml",
+  "for: 10m"
+ ],
+ "vmag-rule-rejected-dropped": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-vmagent.yml",
+  "- alert: RejectedRemoteWriteDataBlocksAreDropped"
+ ],
+ "vmag-rule-rejected-for": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-vmagent.yml",
+  "for: 15m"
+ ],
+ "vm-rule-unclean-shutdown": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-health.yml",
+  "- alert: UncleanShutdown"
+ ],
+ "vmag-doc-nodisk-429": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmagent.md",
+  "* It returns `429 Too Many Requests` HTTP error to clients, which send data to `vmagent`"
+ ],
+ "vmag-doc-nodisk-multi-url": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmagent.md",
+  "If the `-remoteWrite.dropSamplesOnOverload` command-line flag is set or if multiple `-remoteWrite.url` command-line flags are set,"
+ ],
+ "vmag-doc-nodisk-scrape-drop": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmagent.md",
+  "* It drops samples [scraped from Prometheus-compatible targets]"
+ ],
+ "vmag-doc-samples-dropped": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmagent.md",
+  "The number of dropped samples because of overloaded remote storage can be [monitored](#monitoring) via `vmagent_remotewrite_samples_dropped_total` metric."
+ ],
+ "vmag-doc-drop-400-409": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmagent.md",
+  "drops data blocks if remote storage replies with `400 Bad Request` or `409 Conflict` HTTP responses"
+ ],
+ "vmag-chlog-queue-flush-order": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG.md",
+  "flush pending persistent queue data to chunk file before updating the metadata"
+ ],
+ "vmag-chlog-queue-metainfo-atomic": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG.md",
+  "atomically write persistent queue metainfo to prevent possible file corruption on ungraceful shutdown"
+ ],
+ "vmag-chlog-stop-drain-5s": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG.md",
+  "drain in-memory remote write queue on shutdown within the 5-second grace period"
  ]
 }
