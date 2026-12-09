@@ -1,0 +1,136 @@
+# vmalert 重啟後的還原（lab/vm/restore）。四輪：downtime（停三台被測的 vmalert 約 255 秒，對照組不重啟）、
+# nodata（第一次評估時資料來源連不上）、ha 與 ha-dedup（兩台設定相同的 vmalert 寫同一條 ALERTS_FOR_STATE；後者狀態用的 VictoriaMetrics 設 -dedup.minScrapeInterval=15s）。
+# 每個情境只做一次。每個假設的字串都取自 results/run-20261208.md；秒數是 monotonic 相減、每 5 秒取樣、約 ±5 秒，會隨執行變動。
+refs:
+  exp-vm-restore:
+    kind: experiment
+    title: "VictoriaMetrics 實驗：vmalert 同時設 -remoteWrite.url 與 -remoteRead.url 時，重啟後還原 for 計時的邊界：停機時間算不算進 for、停機期間條件中斷、超過 -remoteRead.lookback、keep_firing_for、寫出去的路上多了 label、第一次評估時資料來源連不上、兩台設定相同的 vmalert（VM single、vmagent、vmalert v1.155.0，Alertmanager v0.27.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/restore/results/run-20261208.md"
+    hypotheses:
+      - id: d0-start-state
+        claim: "downtime 輪的起始狀態：各元件版本是 v1.155.0 與 Alertmanager 0.27.0；四台 vmalert 的 /metrics 都沒有名稱含 restor 的 metric；經過加 label 的 vmagent 寫出去的 LabRelay 那條 ALERTS_FOR_STATE 多了 site=\"lab\"；停機前（T0+75）LabSteady、LabGap、LabShort、LabRelay 都是 pending，LabKeep 在條件不成立後靠 keep_firing_for 仍是 firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "downtime 輪 D0、D1：compose 起來後每 5 秒取樣；T0 把 lab_a、lab_b 設 1、lab_k 設 0，T0+75 檢查各 alert 的 state，對狀態用的 VictoriaMetrics 即時查 ALERTS_FOR_STATE"
+        expect:
+          appear:
+            - "| vmalert-main | v1.155.0 |"
+            - "| vmagent-relay | v1.155.0 |"
+            - "| alertmanager | 0.27.0 |"
+            - "| D0 | 各台 vmalert 載入的 rule 數（`/api/v1/rules`） | main 3、short 1、relay 1、control 3 |"
+            - "| D0 | 各台 vmalert `/metrics` 名稱含 restor 的 metric | main 沒有、short 沒有、relay 沒有、control 沒有 |"
+            - "| D1 | T0+75 的前提（7 項） | main LabSteady pending：是、main LabGap pending：是、short LabShort pending：是、relay LabRelay pending：是、main LabKeep firing：是、control LabKeep firing：是、Alertmanager 有 LabKeep：是 |"
+            - "；有 site=\"lab\"：是 |"
+        result: pass
+        limits: "一台假 target、三個 gauge；Alertmanager 的 receiver 是空的"
+      - id: d1-downtime-counts-toward-for
+        claim: "for: 3m 的 LabSteady 停機前是 pending，停機約 255 秒（條件一直成立），重啟後約 14 秒第一次出現就是 firing、restored true、activeAt 和停機前相同，觀察約 299 秒內沒有一筆是 pending；Alertmanager 上啟動後約 14 秒出現：停機的時間算進 for"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "downtime 輪 D2、D3：T0+90 docker compose stop vmalert-main（與另兩台），T0+345 start，之後觀察 300 秒；比較停機前後 /api/v1/alerts 的 state、restored、activeAt，讀 log"
+        expect:
+          appear:
+            - "| D2 | 三台停機的秒數（stop 回傳到 start 回傳，monotonic） | 約 255 秒 |"
+            - "| D3 | main 的 LabSteady 第一次出現 | 啟動後約 14 秒；state firing；restored true；activeAt 和停機前相同：是 |"
+            - "| D3 | main 的 LabSteady 是 pending 的取樣 | 0／60 筆（觀察約 299 秒、60 筆） |"
+            - "| D3 | Alertmanager 的 LabSteady 出現 | 啟動後約 14 秒（停機前出現過：否） |"
+            - "| D3 | vmalert-main 的 log：含 `restored to state at` 的行 | 2 |"
+        result: pass
+        limits: "停機用 docker compose stop（SIGTERM），kill -9 沒有測；for 3m、group interval 15s 是縮小版；停機時間與 for 的其他組合沒有測"
+      - id: d2-gap-during-downtime-ignored
+        claim: "停機期間 LabGap 的條件中斷（停機後把 lab_b 設 0，啟動前約 60 秒再設回 1）：不重啟的對照組 vmalert 上 LabGap 在 lab_b=0 後約 75 秒消失、lab_b=1 後約 75 秒以新的 activeAt 重新 pending；被測的 vmalert 重啟後 LabGap 第一次出現就是 firing、restored true、activeAt 是停機前的值，比對照組早約 180 秒 firing：還原不檢查停機期間條件有沒有中斷"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "downtime 輪 D2、D3：停機後 T0+105 把 lab_b 設 0、T0+285 設 1，T0+345 啟動；對照組 vmalert-control 同樣的 rule、整輪不重啟、不設 remoteWrite／remoteRead"
+        expect:
+          appear:
+            - "| D2 | control 的 LabGap 在 lab_b=0 之後消失 | lab_b=0 後約 75 秒 |"
+            - "| D2 | control 的 LabGap 在 lab_b=1 之後再出現 | lab_b=1 後約 75 秒；state pending；activeAt 和停機前不同：是 |"
+            - "| D3 | main 的 LabGap 第一次出現 | 啟動後約 14 秒；state firing；restored true；activeAt 和停機前相同：是 |"
+            - "| D3 | main 的 LabGap 是 pending 的取樣 | 0／60 筆（觀察約 299 秒、60 筆） |"
+            - "| D3 | main 的 LabGap 比 control 的 LabGap 早 firing | 約 180 秒（monotonic） |"
+            - "| D3 | Alertmanager 的 LabGap 出現 | 啟動後約 14 秒（停機前出現過：否） |"
+        result: pass
+        limits: "lab_b=1 到啟動只隔約 60 秒，第一次評估時條件已經成立；若第一次評估時條件還不成立，alert 不會被建立、也就不會還原（見 n1-first-eval-error-no-restore 的機制），這個組合沒有單獨測"
+      - id: d3-lookback-exceeded-no-restore
+        claim: "-remoteRead.lookback=2m 的 vmalert 停機約 255 秒後重啟：還原查詢照樣送出（max_lookback=120s），但 LabShort 第一次出現是 pending、restored false、activeAt 是新的，約 184 秒才 firing；log 沒有任何含 restor 的行。同樣停機秒數、lookback 預設 1h 的 LabSteady 被還原"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "downtime 輪 D3：vmalert-short 與 vmalert-main 一起停、一起啟動，只差 -remoteRead.lookback=2m；狀態用的 VictoriaMetrics 設 -search.logSlowQueryDuration=1us，從它的 log 讀還原查詢的 requestURI"
+        expect:
+          appear:
+            - "| D3 | short 的 LabShort 第一次出現 | 啟動後約 4 秒；state pending；restored false；activeAt 和停機前相同：否 |"
+            - "| D3 | short 的 LabShort firing | 啟動後約 184 秒 |"
+            - "| D3 | vmalert-short 的 log：含 restor 的行（不分大小寫，不含啟動時列印旗標的行） | 0 |"
+            - "| D3 | vm-state 收到的還原查詢（alertgroup=\"lab-short\"） | 1 個；LabShort；參數（time 以外）：lookback_delta=120s、max_lookback=120s、step=120s |"
+            - "| D3 | vm-state 收到的還原查詢（alertgroup=\"lab\"） | 2 個；LabGap、LabSteady；參數（time 以外）：lookback_delta=3600s、max_lookback=3600s、step=3600s |"
+            - "| D3 | Alertmanager 的 LabShort 出現 | 啟動後約 184 秒（停機前出現過：否） |"
+        result: pass
+        limits: "lookback 2m 是縮小版（預設 1h）；只測一個停機秒數（約 255 秒），沒有找 lookback 的確切邊界；rule 沒有開 debug，debug log 沒有看"
+      - id: d4-keep-firing-not-restored
+        claim: "條件已經不成立、靠 keep_firing_for: 15m 撐著 firing 的 LabKeep：被測的 vmalert 停機後 Alertmanager 上的 LabKeep 在 stop 回傳後約 54 秒從 active 清單消失（最後看到的 endsAt 比 stop 回傳晚約 54 秒，消失時已經過了 endsAt）；重啟後觀察約 299 秒 vmalert 上沒有出現 LabKeep、Alertmanager 上也沒有回來。不重啟的對照組 LabKeep 整段 firing"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "downtime 輪 D1–D3：T0 把 lab_k 設 0，T0+90 停機，T0+345 啟動；每 5 秒看 Alertmanager /api/v2/alerts?active=true（含 endsAt）與兩台 vmalert 的 /api/v1/alerts"
+        expect:
+          appear:
+            - "| D2 | Alertmanager 的 LabKeep 從 active 清單消失 | stop 回傳後約 54 秒 |"
+            - "比 stop 回傳的牆上時間晚約 54 秒；消失後第一筆取樣的牆上時間晚於這個 endsAt：是 |"
+            - "| D3 | main 的 LabKeep 出現過的取樣 | 0／60 筆（觀察約 299 秒、60 筆） |"
+            - "| D3 | Alertmanager 的 LabKeep 消失後回來 | 沒有（觀察約 299 秒、60 筆） |"
+            - "| D3 | control 的 LabKeep 是 firing 的取樣（T0 到輪末） | 132／132 筆 |"
+        result: pass
+        limits: "Alertmanager 的 receiver 是空的，通知端實際收到 resolved 的時間沒有測；「沒有送 resolved」是從 vmalert 上沒有這個 alert 推得，沒有直接看 vmalert 送出的請求；條件在重啟時又成立的情況沒有測"
+      - id: d5-extra-label-no-restore
+        claim: "經過加 -remoteWrite.label=site=lab 的 vmagent 寫出去的狀態：還原查詢送出了，但 LabRelay 重啟後第一次出現是 pending、restored false、activeAt 是新的，約 184 秒才 firing；log 沒有任何含 restor 的行。同樣停機秒數、直接寫進狀態用 VictoriaMetrics 的 LabSteady 被還原"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "vmagent v1.155.0", "Alertmanager v0.27.0"]
+        method: "downtime 輪 D3：vmalert-relay 的 -remoteWrite.url 指向 vmagent-relay（不抓 target，只加 label 轉寫到狀態用的 VictoriaMetrics），-remoteRead.url 仍指狀態用的 VictoriaMetrics；和 vmalert-main 一起停、一起啟動"
+        expect:
+          appear:
+            - "| D3 | relay 的 LabRelay 第一次出現 | 啟動後約 4 秒；state pending；restored false；activeAt 和停機前相同：否 |"
+            - "| D3 | relay 的 LabRelay firing | 啟動後約 184 秒 |"
+            - "| D3 | vmalert-relay 的 log：含 restor 的行（不分大小寫，不含啟動時列印旗標的行） | 0 |"
+            - "| D3 | vm-state 收到的還原查詢（alertgroup=\"lab-relay\"） | 1 個；LabRelay；參數（time 以外）：lookback_delta=3600s、max_lookback=3600s、step=3600s |"
+        result: pass
+        limits: "只測一個多出來的 label；查詢有回結果、但被略過這一點是從「查詢送出、series 帶 site=\"lab\"、沒有還原」推得，vmalert 這一側沒有 log 可以直接看到"
+      - id: n1-first-eval-error-no-restore
+        claim: "資料用的 VictoriaMetrics 停著時重啟 vmalert：第一次評估的查詢失敗（log 是 failed to execute query），約 60 秒內 /api/v1/alerts 沒有任何 alert；狀態用的 VictoriaMetrics 一直正常、查得到重啟前的 ALERTS_FOR_STATE，但整輪沒有收到任何還原查詢。資料來源回來後 LabSteady 先是 pending、restored false、activeAt 是新的，約 193 秒才 firing；log 沒有任何含 restor 的行；Alertmanager 上的 LabSteady 從 stop vm-data 回傳後約 60 秒到約 260 秒不在 active 清單"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "nodata 輪 N0、N1：LabSteady firing 後，stop vm-data → stop vmalert-main → 等 10 秒 → start vmalert-main → 等 60 秒 → start vm-data，觀察 300 秒；對照是 exp-vm-state#r1-restore-firing（一切正常時重啟會還原），沒有重做"
+        expect:
+          appear:
+            - "| N1 | main 重啟後、vm-data 啟動前（約 60 秒）/api/v1/alerts 有 alert 的取樣 | 0／13 筆（有回應的 13 筆） |"
+            - "| N1 | 那段時間 vm-state 查得到重啟前的 ALERTS_FOR_STATE（`last_over_time(ALERTS_FOR_STATE[1h])`，LabSteady） | 13／13 筆查得到；值等於重啟前的 activeAt：是 |"
+            - "| N1 | vm-state 收到的還原查詢（整輪） | 0 個 |"
+            - "| N1 | vm-data 啟動後 main 的 LabSteady 第一次出現 | start vm-data 回傳後約 13 秒；state pending；restored false；activeAt 和重啟前相同：否 |"
+            - "| N1 | vm-data 啟動後 main 的 LabSteady firing | start vm-data 回傳後約 193 秒 |"
+            - "| N1 | vmalert-main 的 log：含 restor 的行（不分大小寫，不含啟動時列印旗標的行） | 0 |"
+            - "| N1 | Alertmanager 的 LabSteady 不在 active 清單的取樣 | 42／75 筆；stop vm-data 回傳後約 60 秒到約 260 秒 |"
+            - "failed to execute query"
+        result: pass
+        limits: "資料來源停機用 docker compose stop，錯誤是連不上；查詢逾時、回 5xx 沒有測；Alertmanager 上消失的秒數包含 vmalert 停機前送出的 endsAt 到期的時間"
+      - id: h1-ha-restores-other-instance
+        claim: "兩台設定相同的 vmalert 寫同一條 ALERTS_FOR_STATE（沒有區分是哪一台的 label）；狀態用的 VictoriaMetrics 不設 dedup 時，同一個時間戳存了兩個值（TA、TB 都在），即時查詢回的是後啟動那台的 TB。已經 firing 的那台（activeAt 是 TA）重啟後還原成 TB：第一次出現是 pending、restored true，約 114 秒才再 firing；這段期間另一台還是 pending，Alertmanager 的 active 清單有 13 筆取樣沒有這個 alert，條件一直成立"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "ha 輪 H0–H2：只啟動 vmalert-a 到 LabHA（for: 3m）firing；停狀態用的 VictoriaMetrics、第一次啟動 vmalert-b（還原失敗，activeAt 是新的 TB）、再啟動狀態用的 VictoriaMetrics、等 45 秒，用 /api/v1/export 看原始樣本、即時查詢 5 次；之後 vmalert-a stop、等 10 秒、start，觀察 240 秒"
+        expect:
+          appear:
+            - "| H1（ha） | b 第一次啟動後出現 LabHA | b 啟動後約 9 秒；state pending；restored false |"
+            - "TB 比 TA 晚約 210 秒（牆上時間）；TB 等於 TA：否 |"
+            - "| H1（ha） | vm-state 啟動後約 45 秒 export 的 series 數 | 1 條 |"
+            - "| H1（ha） | export 最近 8 個時間戳，每個時間戳的值 | TA：4 個時間戳；TA、TB：3 個時間戳；TB：1 個時間戳 |"
+            - "| H1（ha） | 即時查 `ALERTS_FOR_STATE{alertname=\"LabHA\"}`（不帶 time） 連續 5 次 | TB：5 次 |"
+            - "| H2（ha） | a 重啟後 LabHA 第一次出現 | a 啟動後約 9 秒；state pending；restored true；activeAt 是 TB |"
+            - "| H2（ha） | a 的 LabHA firing | a 啟動後約 114 秒（a 停機前 a 是 firing） |"
+            - "| H2（ha） | Alertmanager 的 active 清單沒有 LabHA 的取樣（a stop 回傳到輪末） | 13／51 筆；a 啟動後約 49 秒到約 109 秒 |"
+            - "error while restoring ruleState"
+        result: pass
+        limits: "兩個不同的 activeAt 是用「狀態用的 VictoriaMetrics 停著時啟動第二台」做出來的；同一個時間戳有兩個值時查詢回哪一個的規則沒有讀原始碼（這次 TB 比 TA 大，回的是 TB）；只做一次"
+      - id: h2-ha-dedup-same-result
+        claim: "同樣的步驟，狀態用的 VictoriaMetrics 設 -dedup.minScrapeInterval=15s（官方對 HA 的建議）：每個時間戳只剩一個值（a、b 都在寫之後是 TB），即時查詢回 TB；重啟的那台同樣還原成 TB，第一次出現是 pending、restored true，約 114 秒才再 firing，Alertmanager 的 active 清單有 14 筆取樣沒有這個 alert：dedup 沒有改變還原到哪個值"
+        versions: ["VictoriaMetrics v1.155.0", "vmalert v1.155.0", "Alertmanager v0.27.0"]
+        method: "ha-dedup 輪：和 ha 輪相同，只差狀態用的 VictoriaMetrics 加 -dedup.minScrapeInterval=15s"
+        expect:
+          appear:
+            - "`-dedup.minScrapeInterval=\"15s\"`"
+            - "| H1（ha-dedup） | export 最近 8 個時間戳，每個時間戳的值 | TA：4 個時間戳；TB：4 個時間戳 |"
+            - "| H1（ha-dedup） | export 全部 18 個時間戳裡，同一個時間戳有 2 個以上的值 | 0 個（其中 TA、TB 都在的 0 個） |"
+            - "| H2（ha-dedup） | a 重啟後 LabHA 第一次出現 | a 啟動後約 9 秒；state pending；restored true；activeAt 是 TB |"
+            - "| H2（ha-dedup） | Alertmanager 的 active 清單沒有 LabHA 的取樣（a stop 回傳到輪末） | 14／51 筆；a 啟動後約 44 秒到約 109 秒 |"
+        result: pass
+        limits: "dedup 留哪一個值的規則沒有讀原始碼（這次 TB 比 TA 大，留下的是 TB）；activeAt 較早的那台後啟動、或兩台順序相反的情況沒有測；只做一次"

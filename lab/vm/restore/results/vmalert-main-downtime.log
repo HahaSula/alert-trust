@@ -1,0 +1,3 @@
+# vmalert-main 的 log，輪 downtime：共 35 行，只留含 restor|error|warn|fail（不分大小寫）的 2 行；IPv4 位址換成 <ip>。含 restored to state at 的行：2；含 restor 的行（不含啟動時列印旗標的行）：2
+2026-12-08T17:04:44.513Z	info	VictoriaMetrics/app/vmalert/rule/alerting.go:866	alert "LabSteady" (335675387428715357) restored to state at 2026-12-08 16:59:00 +0000 UTC
+2026-12-08T17:04:44.515Z	info	VictoriaMetrics/app/vmalert/rule/alerting.go:866	alert "LabGap" (9092179598626239195) restored to state at 2026-12-08 16:59:00 +0000 UTC

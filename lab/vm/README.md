@@ -1,6 +1,6 @@
 # VictoriaMetrics／VictoriaLogs 輕量 lab
 
-重做 VM 系列元件卡與信任契約引用的實驗。六個情境，各自一個 compose project，都是小容器、沒有負載。
+重做 VM 系列元件卡與信任契約引用的實驗。下表的情境各自一個 compose project，都是小容器、沒有負載；另有幾個小實驗列在文末「其他小實驗」。
 
 | 目錄 | 情境 | 版本 | 時間 |
 |---|---|---|---|
@@ -15,7 +15,7 @@
 
 ## 執行
 
-需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20123（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123）。
+需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20145（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123、`restore/` 20130–20139、`queue/` 20140–20145）。
 
 ```bash
 cd lab/vm
@@ -38,10 +38,20 @@ python3 crash/summarize.py > crash/results/run-YYYYMMDD.md
 python3 disk/run.py readonly             # 切唯讀與恢復，約 6 分鐘
 python3 disk/run.py zero                 # 先唯讀再到 0、一下子到 0，約 11 分鐘（兩輪分開跑）
 python3 disk/summarize.py > disk/results/run-YYYYMMDD.md
+python3 restore/run.py downtime          # vmalert 重啟還原：停機時間、lookback、keep_firing_for、多一個 label，約 14 分
+python3 restore/run.py nodata            # 第一次評估時資料來源連不上，約 11 分
+python3 restore/run.py ha                # 兩台設定相同的 vmalert，約 10 分
+python3 restore/run.py ha-dedup          # 同上，狀態用的 VM 加 -dedup.minScrapeInterval=15s，約 10 分
+python3 restore/summarize.py > restore/results/run-YYYYMMDD.md
+python3 queue/run.py kill                # vmagent 磁碟 queue：SIGTERM 與 kill -9，約 13 分
+python3 queue/run.py wipe                # queue 的檔案不對，約 11 分
+python3 queue/run.py reject              # 遠端回 503／400／409，約 10 分
+python3 queue/run.py nodisk              # -remoteWrite.disableOnDiskQueue，約 7 分
+python3 queue/summarize.py > queue/results/run-YYYYMMDD.md
 ```
 
-各情境可以平行跑（project 名稱與 port 不重疊）。腳本結束時會 `docker compose down -v`；中斷時手動跑
-`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`。
+各情境可以平行跑（project 名稱與 port 不重疊）；`restore/` 與 `queue/` 的 README 都寫一次只跑一輪。腳本結束時會 `docker compose down -v`；中斷時手動跑
+`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`、`at-vm-restore`、`at-vm-queue`。
 
 ## 怎麼量
 
@@ -53,11 +63,11 @@ python3 disk/summarize.py > disk/results/run-YYYYMMDD.md
 
 ## 限制（讀結果前先看）
 
-- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）容器內的 monotonic 時鐘比牆上時鐘慢，實測 10 秒的 `sleep` 在牆上是 10–13 秒。vmalert 的 30s group `interval` 在牆上約 33 秒，查詢時間 `ts` 落後牆上時間 50–77 秒，而不是設定的 30 秒（matrix 的 debug log 可以看到）。所有以「故障後幾秒」表示的數字都是牆上時間，在正常機器上應該略短。延遲矩陣因此改用逐次 evaluation 比對（`check_evals.py`），不只看 alert 有沒有 firing。
+- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）的牆上時鐘會跳動。較新的實驗每一筆取樣同時記 monotonic 與牆上時間，看得到跳動：`queue/results/run-20261209.md` 的 reject 輪（約 9.3 分，monotonic）跨到往回 18 次（−11.0～−8.4 秒）、往前 18 次（+11.0～+11.1 秒）；`restore/results/run-20261208.md` 的 downtime 輪往回 0 次、往前 3 次（合計約 +4.9 秒）。較早的 `matrix/`、`faults/`、`vl/`（以及 `stops/`、`state/`、`up/`）用牆上時間算秒數，會受這個影響：當時用牆上時間量到，10 秒的 `sleep` 是 10–13 秒，vmalert 的 30s group `interval` 約 33 秒，查詢時間 `ts` 落後牆上時間 50–77 秒，而不是設定的 30 秒（matrix 的 debug log 可以看到）。這幾個較早的實驗裡以「故障後幾秒」表示的數字都是牆上時間，在正常機器上應該略短。延遲矩陣另外改用逐次 evaluation 比對（`check_evals.py`），不只看 alert 有沒有 firing。較新的實驗處理跳動的方式不同：`restore/`、`queue/` 的秒數用 monotonic 相減，`crash/` 的 C1 (a)(b)(c) 按輪詢次數換算、C3 按筆數換算；`drops/`、`disk/` 與 `crash/` 的其他秒數仍是牆上時間，各自的 README 有說明哪些跨過跳動。
 - 每個故障只跑一次，持續 3–7 分鐘，比原始研究短；只能說明機制與量級，不是統計。
 - 流量極低（30 條 series、10 秒 scrape）。和流量有關的現象（例如 vmagent 的 pending bytes）不能外推。
 - log 產生器被拒絕（429）時不重送，真正的 shipper 通常會重送。
-- 沒有測：查詢飽和（429）、VL `allow_partial_response`、operator。磁碟真的寫滿時的 panic 已在 `disk/` 測過，只測了 single，cluster 的 vmstorage 寫到 0 沒有測。vmalert、Alertmanager、vmagent、VM single 本身停機與 vmalert 的狀態寫回／還原另見文末「其他小實驗」。
+- 沒有測：查詢飽和（429）、VL `allow_partial_response`、operator。磁碟真的寫滿時的 panic 已在 `disk/` 測過，只測了 single，cluster 的 vmstorage 寫到 0 沒有測。vmalert、Alertmanager、vmagent、VM single 本身停機、vmalert 的狀態寫回／還原與 vmagent 的磁碟 queue 另見文末「其他小實驗」。
 
 ## 結果：延遲矩陣（`matrix/`）
 
@@ -170,10 +180,12 @@ Log rule 視窗（`vl-logdelay.json`，唯讀前 11.7 分鐘）：
 
 ## 其他小實驗
 
-各自一個 compose project，VM single、一個假 target、`scrape_interval` 15s，每個情境只跑一次。
+各自一個 compose project、VM single，其餘條件（假 target、`scrape_interval`、每個情境跑幾回）見各目錄的 README。
 
 | 目錄 | 回答什麼 | 說明 |
 |---|---|---|
 | `stops/` | vmalert、Alertmanager 自己停機時，`up{job="vmalert"}`／`MetaTargetDown`、`vmalert_alerts_send_errors_total`／`MetaNotifierErrors` 第幾秒看得到；vmalert 停機時 Alertmanager 上的 alert 何時消失、重啟後 `for` 是否從頭算（實驗參考 `exp-vm-stops`） | [stops/README.md](stops/README.md) |
 | `state/` | vmalert 設了 `-remoteWrite.url` 與 `-remoteRead.url` 時，重啟後 `for` 有沒有還原、狀態寫回失敗時 `vmalert_remotewrite_errors_total`／`MetaNoRuleWrites` 的反應、狀態用的 VictoriaMetrics 停著時重啟的結果（`exp-vm-state`） | [state/README.md](state/README.md) |
 | `up/` | vmagent 或 VM single 自己停機時，同一組資料上的 `up` 與資料新鮮度心跳看不看得到、另一個觀測端第幾秒看到、停機那段的資料補不補得回（`exp-vm-up`） | [up/README.md](up/README.md) |
+| `restore/` | vmalert 重啟後從 `ALERTS_FOR_STATE` 還原 `for` 時，結果和直覺不同的情況：停機時間算進 `for`、停機期間條件中斷、停機超過 lookback、`keep_firing_for`、路上多了 label、第一次評估時資料來源連不上、兩台設定相同（實驗參考 `exp-vm-restore`） | [restore/README.md](restore/README.md) |
+| `queue/` | vmagent 已經對寫入端回 204 的資料什麼時候還是會不見：SIGTERM 與 kill -9、queue 的檔案不對、遠端回 503／400／409、`-remoteWrite.disableOnDiskQueue`，以及 log、metric、規則看不看得到（`exp-vm-queue`） | [queue/README.md](queue/README.md) |

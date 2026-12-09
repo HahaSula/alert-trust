@@ -1,0 +1,8 @@
+# vmalert-short 載入的 rule（這台另加 -remoteRead.lookback=2m）。
+groups:
+  - name: lab-short
+    interval: 15s
+    rules:
+      - alert: LabShort
+        expr: lab_a > 0
+        for: 3m

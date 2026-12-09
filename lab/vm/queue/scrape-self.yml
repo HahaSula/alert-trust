@@ -1,0 +1,7 @@
+# nodisk 輪：被測的 vmagent 自己 scrape 自己的 /metrics（scrape_interval 5s），讓它有「自己 scrape 來的」資料。
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+scrape_configs:
+  - job_name: self
+    static_configs: [{ targets: ["127.0.0.1:8429"] }]

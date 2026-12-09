@@ -1,0 +1,8 @@
+# vmalert-relay 載入的 rule（這台的 -remoteWrite.url 是加 label 的 vmagent-relay）。
+groups:
+  - name: lab-relay
+    interval: 15s
+    rules:
+      - alert: LabRelay
+        expr: lab_a > 0
+        for: 3m

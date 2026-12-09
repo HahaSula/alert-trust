@@ -61,7 +61,7 @@ Driver 每 5 秒取樣一次，寫成 `results/stops-s1.jsonl`、`results/stops-
 
 ## 限制
 
-- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）容器內的 monotonic 時鐘比牆上時鐘慢（見 `lab/vm/README.md` 的限制），所有秒數都是牆上時間，只代表量級，正常機器上應該略短。
+- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）的牆上時鐘會跳動（見 `lab/vm/README.md` 的限制），所有秒數都是牆上時間，只代表量級，正常機器上應該略短。
 - 每個停機只做一次；S1、S2 是兩次分開的啟動，S0 各記一次。
 - 停機用 `docker compose stop`（正常結束）。OOM、kill -9、網路斷線（行程還在但連不到）沒有測。
 - vmalert-main 沒有設 `-remoteWrite.url`／`-remoteRead.url`，所以沒有測重啟後還原 alert 狀態的情況。

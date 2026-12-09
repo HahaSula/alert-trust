@@ -62,7 +62,7 @@ Driver 每 5 秒取樣一次，寫成 `results/up-u1.jsonl`、`up-u2.jsonl`：�
 
 ## 限制
 
-- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）容器內的 monotonic 時鐘比牆上時鐘慢（見 `lab/vm/README.md` 的限制），所有秒數都是牆上時間，只代表量級。
+- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）的牆上時鐘會跳動（見 `lab/vm/README.md` 的限制），所有秒數都是牆上時間，只代表量級。
 - 每個情境只做一次；u1、u2 是兩次分開的啟動，U0 各記一次。
 - 只測 VictoriaMetrics single。cluster 的 vminsert、vmselect、vmstorage 停掉時各自的 `up` 從哪裡看得到沒有測。
 - 停機用 `docker compose stop`（正常結束）。OOM、kill -9、網路斷線（行程還在但連不到）沒有測；vmagent 被 kill 時是否一樣沒有 staleness marker 沒有測。

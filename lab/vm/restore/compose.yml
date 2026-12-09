@@ -1,0 +1,123 @@
+# vmalert 重啟後的還原：兩個 VM single（vm-data 放資料、vm-state 只放 vmalert 的狀態）、vmagent、Alertmanager、假 target，
+# 加上每一輪自己的 vmalert（compose profile：downtime、nodata、ha；ha-dedup 也用 ha，另設 STATE_DEDUP=15s）。
+# Host port 20130–20139。沒有 profile 的五個服務每一輪都會啟動。
+# vm-state 的 -search.logSlowQueryDuration=1us：每一個查詢都寫一行 log（含 requestURI），用來看還原查詢實際帶的參數。
+# vm-state 的 -dedup.minScrapeInterval 預設 0s（不 dedup）；ha-dedup 輪設成 15s。
+services:
+  vm-data:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20130:8428"]
+  vm-state:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=1d
+      - -search.logSlowQueryDuration=1us
+      - -dedup.minScrapeInterval=${STATE_DEDUP:-0s}
+    mem_limit: 384m
+    ports: ["20131:8428"]
+  vmagent:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-data:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20132:8429"]
+  target:
+    image: python:3.12.7-alpine
+    command: [python, -u, /app/target.py]
+    environment: ["LAB_INIT=${LAB_INIT:-lab_a=0,lab_b=0,lab_k=1}"]
+    volumes: [./target.py:/app/target.py:ro]
+    mem_limit: 256m
+    ports: ["20133:8000"]
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    volumes: [./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    mem_limit: 256m
+    ports: ["20134:9093"]
+
+  # ---- 輪 downtime、nodata ----
+  vmalert-main:
+    profiles: [downtime, nodata]
+    image: victoriametrics/vmalert:v1.155.0
+    command:
+      - -datasource.url=http://vm-data:8428
+      - -remoteWrite.url=http://vm-state:8428
+      - -remoteRead.url=http://vm-state:8428
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/rules.yml
+    volumes: [./rules-main.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20135:8880"]
+
+  # ---- 輪 downtime ----
+  vmalert-short:
+    profiles: [downtime]
+    image: victoriametrics/vmalert:v1.155.0
+    command:
+      - -datasource.url=http://vm-data:8428
+      - -remoteWrite.url=http://vm-state:8428
+      - -remoteRead.url=http://vm-state:8428
+      - -remoteRead.lookback=2m
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/rules.yml
+    volumes: [./rules-short.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20136:8880"]
+  vmalert-relay:
+    profiles: [downtime]
+    image: victoriametrics/vmalert:v1.155.0
+    command:
+      - -datasource.url=http://vm-data:8428
+      - -remoteWrite.url=http://vmagent-relay:8429
+      - -remoteRead.url=http://vm-state:8428
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/rules.yml
+    volumes: [./rules-relay.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20137:8880"]
+  vmagent-relay:
+    profiles: [downtime]
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -remoteWrite.url=http://vm-state:8428/api/v1/write
+      - -remoteWrite.label=site=lab
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    mem_limit: 256m
+    ports: ["20138:8429"]
+  vmalert-control:
+    profiles: [downtime]
+    image: victoriametrics/vmalert:v1.155.0
+    command:
+      - -datasource.url=http://vm-data:8428
+      - -notifier.blackhole
+      - -rule=/etc/rules.yml
+    volumes: [./rules-main.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20139:8880"]
+
+  # ---- 輪 ha、ha-dedup（兩台設定完全相同）----
+  vmalert-a:
+    profiles: [ha]
+    image: victoriametrics/vmalert:v1.155.0
+    command: &ha
+      - -datasource.url=http://vm-data:8428
+      - -remoteWrite.url=http://vm-state:8428
+      - -remoteRead.url=http://vm-state:8428
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/rules.yml
+    volumes: [./rules-ha.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20135:8880"]
+  vmalert-b:
+    profiles: [ha]
+    image: victoriametrics/vmalert:v1.155.0
+    command: *ha
+    volumes: [./rules-ha.yml:/etc/rules.yml:ro]
+    mem_limit: 256m
+    ports: ["20136:8880"]

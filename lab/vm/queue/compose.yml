@@ -1,0 +1,75 @@
+# vmagent 的磁碟 queue：什麼時候會少一段資料、看不看得到。Host port 20140–20145，compose project at-vm-queue。
+# 被測的 vmagent（profile main；nodisk 輪用 vmagent-nodisk，網路別名同樣是 vmagent）把資料寫給 gate，
+# gate 依模式轉給 vm 或直接回 503／400／409。/queue 是 named volume，同時掛給 helper（列出、讀、改檔）。
+# 觀測的一組：vm-obs、vmagent-obs（抓被測的 vmagent，job vmagent，寫進 vm-obs）、
+# vmalert-obs（查 vm-obs，唯讀掛 repo 的 rules/victoriametrics/meta.yml 與照抄的官方規則，通知丟掉）。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20140:8428"]
+  gate:
+    image: python:3.12.7-alpine
+    command: [python, -u, /app/gate.py]
+    volumes: [./gate.py:/app/gate.py:ro]
+    mem_limit: 256m
+    ports: ["20141:8000"]
+  vmagent:
+    profiles: [main]
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -remoteWrite.url=http://gate:8000/api/v1/write
+      - -remoteWrite.tmpDataPath=/queue
+    volumes: [queue:/queue]
+    mem_limit: 256m
+    ports: ["20142:8429"]
+  vmagent-nodisk:
+    profiles: [nodisk]
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -remoteWrite.url=http://gate:8000/api/v1/write
+      - -remoteWrite.tmpDataPath=/queue
+      - -remoteWrite.disableOnDiskQueue
+      - -promscrape.config=/etc/self.yml
+    volumes: [queue:/queue, ./scrape-self.yml:/etc/self.yml:ro]
+    mem_limit: ${AGENT_MEM:-256m}
+    ports: ["20142:8429"]
+    networks:
+      default:
+        aliases: [vmagent]
+  helper:
+    image: python:3.12.7-alpine
+    command: [sleep, infinity]
+    volumes: [queue:/queue]
+    mem_limit: 256m
+  vm-obs:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20143:8428"]
+  vmagent-obs:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-obs:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape-obs.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20144:8429"]
+  vmalert-obs:
+    image: victoriametrics/vmalert:v1.155.0
+    command:
+      - -datasource.url=http://vm-obs:8428
+      - -notifier.blackhole
+      - -rule=/etc/rules/meta.yml
+      - -rule=/etc/rules/official-vmagent.yml
+      - -rule=/etc/rules/official-health.yml
+    volumes:
+      - ../../../rules/victoriametrics/meta.yml:/etc/rules/meta.yml:ro
+      - ./rules-official-vmagent.yml:/etc/rules/official-vmagent.yml:ro
+      - ./rules-official-health.yml:/etc/rules/official-health.yml:ro
+    mem_limit: 256m
+    ports: ["20145:8880"]
+volumes:
+  queue: {}

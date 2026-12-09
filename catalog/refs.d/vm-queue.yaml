@@ -1,0 +1,230 @@
+# vmagent 的磁碟 queue：什麼時候會少一段資料、看不看得到（lab/vm/queue）。
+# 四輪：kill（SIGTERM 與 kill -9）、wipe（queue 的檔案不對時）、reject（遠端回 503、400、409）、nodisk（-remoteWrite.disableOnDiskQueue）。
+# 每個假設的字串都取自 results/run-20261209.md。這台 host 的牆上時鐘會跳，秒數都是 monotonic 或「筆數 × 0.5 秒」。
+refs:
+  exp-vm-queue:
+    kind: experiment
+    title: "vmagent 實驗：遠端回 503 時 SIGTERM 與 kill -9 各少哪一段資料、queue 的 metainfo.json 不見／chunk 檔截短／長度頭壞掉時會怎樣、遠端回 503／400／409 時資料留不留、-remoteWrite.disableOnDiskQueue 時記憶體滿了會怎樣，以及 meta.yml 與官方規則看不看得到（VM single、vmagent、vmalert v1.155.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/queue/results/run-20261209.md"
+    hypotheses:
+      - id: k0-start-state
+        claim: "被測 vmagent 的旗標除了 -remoteWrite.url、-remoteWrite.tmpDataPath 都是預設：-remoteWrite.flushInterval 1s，-remoteWrite.queues、-remoteWrite.maxDiskUsagePerURL、-remoteWrite.disableOnDiskQueue 在 /metrics 的 flag 是空字串（預設），實際的 queue 數 vmagent_remotewrite_queues 是 32（沒有 CPU 限制）；vmalert-obs 載入 meta.yml 與官方 alerts-vmagent.yml、alerts-health.yml 共 5 個 group、52 條 rule，health 都是 ok"
+        versions: ["VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "每輪開始讀被測 vmagent 的 /metrics（flag、vmagent_remotewrite_queues、vm_app_version）與 /flags，vmalert-obs 的 /api/v1/rules"
+        expect:
+          appear:
+            - "| kill | 起始 | 版本 vmagent | v1.155.0 |"
+            - "| kill | 起始 | `/metrics` 的 flag `-remoteWrite.queues` | 空字串（預設） |"
+            - "| kill | 起始 | `/metrics` 的 flag `-remoteWrite.flushInterval` | 1s（預設） |"
+            - "| kill | 起始 | `/metrics` 的 flag `-remoteWrite.maxDiskUsagePerURL` | 空字串（預設） |"
+            - "| kill | 起始 | `/metrics` 的 flag `-remoteWrite.disableOnDiskQueue` | 空字串（預設） |"
+            - "| kill | 起始 | `vmagent_remotewrite_queues`（實際的 queue 數） | 32 |"
+            - "| kill | 起始 | vmalert-obs 載入 5 個 group、52 條 rule（vm-health 13 條、vm-meta 14 條、vm-meta-health 6 條、vm-meta-vmagent 3 條、vmagent 16 條） | health 不是 ok 的 rule：0 條 |"
+        result: pass
+        limits: "queue 數 32 取決於這台機器的 CPU 數；其他 -remoteWrite.* 旗標沒有逐一記"
+      - id: k1-sigterm-no-loss
+        claim: "遠端回 503 60 秒後 docker compose stop -t 30（SIGTERM），2 回都是 ExitCode 0；停止前 pending_inmemory_blocks 是 0，停止後檔案 queue 比停止前大（還拿在 worker 手上的 block 被寫進檔案），.vm_app_running 不在了；重啟後 vm_app_prev_shutdown_unclean 是 0、log 沒有 unclean 那一行；收到 204 的寫入 0 筆不見，export 沒有重複；UncleanShutdown、MetaVMUncleanShutdown 沒有 pending／firing"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "輪 kill 的 S1、S2：每 0.5 秒寫一筆 queue_probe 到被測 vmagent（值是序號），gate=ok 20 秒 → 503 60 秒 → 停止前後用 helper 讀 metainfo.json 與 chunk 檔 → start、gate=ok；7 回做完後停止寫入、等 pending 回到 0 再 15 秒，用 vm 的 export 比對序號"
+        expect:
+          appear:
+            - "| kill | S1 | 收到成功回應但 export 裡沒有 | **0 筆，換算 0.0 秒（筆數 × 0.5 秒）** |"
+            - "| kill | S2 | 收到成功回應但 export 裡沒有 | **0 筆，換算 0.0 秒（筆數 × 0.5 秒）** |"
+            - "| kill | S1 | 重啟後 `vm_app_prev_shutdown_unclean` | 0 |"
+            - "| kill | S2 | 重啟後 log 的 unclean 那一行 | 沒有 |"
+            - "| kill | S1 | vmalert-obs | UncleanShutdown：沒有 pending／firing（看了約 103 秒，到下一次停止或輪結束）；MetaVMUncleanShutdown：沒有 pending／firing"
+            - "停止前 60 秒 gate 是 503；指令約"
+            - "| kill | S1 小結 | 0 筆（0.0 秒） | 沒有 | 0 |"
+            - "| kill | S2 小結 | 0 筆（0.0 秒） | 沒有 | 0 |"
+        result: pass
+        limits: "只做 2 回；停止只花不到 1 秒，超過 -t 30 被強制結束的情況沒有出現；遠端恢復時資料還在檔案 queue 的情況下才停止，遠端一直不通時停止要多久沒有測"
+      - id: k2-kill9-remote-down
+        claim: "遠端回 503 60 秒後 kill -9，3 回不見 33、33、34 筆（約 16.5、16.5、17.0 秒）：每回都有從 503 開始算的最前面一段（K1、K3 是 32 筆，K2 是第 −1 到 29 筆的 31 筆加上第 31 筆，約 16 秒）與停止前最後 1–2 筆；32 和 vmagent_remotewrite_queues 的值相同。停止前 pending_inmemory_blocks 是 0、metainfo.json 的 WriterOffset − ReaderOffset 大於 0，停止後檔案不變；重啟後 vm_app_prev_shutdown_unclean 是 1，log 有一行 warn「Previous shutdown was unclean since file \"/queue/.vm_app_running\" exists」；第一次 kill 後 UncleanShutdown、MetaVMUncleanShutdown 都在約 74 秒 firing"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "輪 kill 的 K1–K3：和 S 一樣，改成 docker compose kill -s SIGKILL；位置是 gate 切到 503 之後的第幾個寫入請求"
+        expect:
+          appear:
+            - "| kill | K1 小結 | 33 筆（16.5 秒） | 開頭 32 筆；結尾 1 筆 |"
+            - "| kill | K2 小結 | 33 筆（16.5 秒） | 開頭 31 筆；中間 1 筆；結尾 1 筆 |"
+            - "| kill | K3 小結 | 34 筆（17.0 秒） | 開頭 32 筆；結尾 2 筆 |"
+            - "| kill | K1 | 不見的位置（從 503 開始算） | 第 1 到 32 筆（32 筆）、第 121 筆；依序是 開頭、結尾 |"
+            - "| kill | K2 | 不見的位置（從 503 開始算） | 第 -1 到 29 筆（31 筆）、第 31 筆、第 120 筆；依序是 開頭、中間、結尾 |"
+            - "- `vmagent_remotewrite_queues` 是 32；開頭那一段不見的回：K1 32 筆、K2 31 筆、K3 32 筆。"
+            - "| kill | K1 | 重啟後 `vm_app_prev_shutdown_unclean` | 1 |"
+            - "| kill | K1 | 重啟後 log 的 unclean 那一行 | `warn VictoriaMetrics/lib/appmetrics/unclean_shutdown.go:36: Previous shutdown was unclean since file \"/queue/.vm_app_running\" exists."
+            - "| kill | K1 | vmalert-obs | UncleanShutdown：停止前最後一筆取樣 沒有；重啟後約 74 秒第一次是 firing；MetaVMUncleanShutdown：停止前最後一筆取樣 沒有；重啟後約 74 秒第一次是 firing |"
+          disappear:
+            - "| kill | K1 小結 | 0 筆"
+        result: pass
+        limits: "只做 3 回，每秒 2 筆、一個 series；32 筆對上 queue 數是這組數據（block 很小，log 裡被重送的 block 是 54 bytes），開頭那一段是不是每個 worker 各拿一個 block 沒有分開驗證；不見的筆數不能外推成正式流量下的資料量；遠端不通是用回 503 的轉送器做的"
+      - id: k3-kill9-remote-ok
+        claim: "遠端一直正常時 kill -9，2 回不見 2 筆與 0 筆（約 1.0 秒以內，停止前最後的寫入）；重啟後 vm_app_prev_shutdown_unclean 是 1，log 除了 unclean 那一行，還有一行 persistentqueue 的 warn（chunk 檔比 writer offset 大）"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 kill 的 H1、H2：gate 一直是 ok，寫入 80 秒後 docker compose kill -s SIGKILL"
+        expect:
+          appear:
+            - "| kill | H1 小結 | 2 筆（1.0 秒） | 結尾 2 筆 | 0 | 0 | 1 |"
+            - "| kill | H2 小結 | 0 筆（0.0 秒） | 沒有 | 0 | 0 | 1 |"
+            - "| kill | H1 | 重啟後 log 裡 persistentqueue 的 warn／error | 1 行：`warn VictoriaMetrics/lib/persistentqueue/persistentqueue.go:288:"
+            - "is bigger than writer offset"
+        result: pass
+        limits: "只做 2 回；流量極低"
+      - id: k4-replay-duplicates
+        claim: "kill -9 之後有重複：K3 那一回（從 503 開始算）第 64 到 118 筆與第 133 筆的序號在 export 裡出現不只一次（56 個，其中 55 個出現 3 次）。H1、H2 停止前 vm_persistentqueue_bytes_pending 是 0，但 metainfo.json 的 WriterOffset − ReaderOffset 大於 0；推論是 metainfo 的 ReaderOffset 落後，H1、H2 重啟時把已經送過的 block 再送一次"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 kill 最後的 export（vm 沒有設 dedup）數每個序號出現幾次；停止前後用 helper 讀 metainfo.json"
+        expect:
+          appear:
+            - "| kill | K3 | export 裡重複的序號 | 56 個（出現 2 次的 1 個、出現 3 次的 55 個；位置（從 503 開始算）第 64 到 118 筆（55 筆）、第 133 筆） |"
+            - "| kill | S1 | export 裡重複的序號 | 0 個 |"
+            - "| kill | H1 | 停止前的記憶體與檔案 queue | `pending_inmemory_blocks` 0、`vm_persistentqueue_bytes_pending` 0、`pending_data_bytes` 0；metainfo.json："
+        result: pass
+        limits: "重複發生在哪一次重啟是推論（三次出現對上 K3 重啟、H1、H2 各一次），沒有逐次 export；重複出現在 K3 的哪一段與 metainfo 落後多少有關，會隨執行變動；VM 設 dedup 時重複的值會被去掉，這裡沒有設"
+      - id: w0-control
+        claim: "對照：遠端回 503 60 秒、SIGTERM 停止後不動檔案再啟動，503 那 60 秒收到 204 的 120 筆在 export 裡都在（0 筆不見），啟動後 log 沒有 error，vm_log_messages_total 沒有 level error／warn 的條目"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 wipe 的 W0：一組新的容器，ok 20 秒 → 503 60 秒 → docker compose stop -t 30 → 確認 WriterOffset − ReaderOffset 大於 0 → gate=ok、start → 60 秒 → 停止寫入、等 pending 回到 0 再 15 秒 export"
+        expect:
+          appear:
+            - "| wipe | W0 | 503 那 60 秒裡收到成功回應的筆數 | 120 筆 |"
+            - "| wipe | W0 | 其中 export 裡沒有的筆數 | **0 筆**（換算 0.0 秒）"
+            - "| wipe | W0 | 啟動後 log 裡 error 等級的行數 | 0 行 |"
+            - "| wipe | W0 小結 | 120 筆 | 0 筆 | 0 行 |"
+        result: pass
+        limits: "每個情境一次"
+      - id: w1-metainfo-missing
+        claim: "手動刪掉 metainfo.json 再啟動：queue 被清空，503 那 60 秒收到 204 的 120 筆全部不見（約 60 秒）；啟動後 log 沒有任何 error 或 warn，和 queue 有關的只有 info「opened fast queue … it contains 0 pending bytes」；vm_persistentqueue_bytes_dropped_total、blocks_dropped_total 是 0，vm_app_prev_shutdown_unclean 是 0，vm_log_messages_total 沒有 level error／warn 的條目"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "輪 wipe 的 W1：同 W0，啟動前用 helper 刪掉 metainfo.json（被測 vmagent 停著）；檔案狀態是手動做出來的"
+        expect:
+          appear:
+            - "| wipe | W1 | 其中 export 裡沒有的筆數 | **120 筆**（換算 60.0 秒）"
+            - "| wipe | W1 | 啟動後 log 裡 error 等級的行數 | 0 行 |"
+            - "it contains 0 pending bytes, persistence is enabled"
+            - "| wipe | W1 | 啟動後約 60 秒內 `vm_persistentqueue_bytes_dropped_total` 的最大值 | 0"
+            - "| wipe | W1 | 啟動後約 60 秒內 `vm_persistentqueue_blocks_dropped_total` 的最大值 | 0"
+            - "| wipe | W1 | 啟動後 `vm_app_prev_shutdown_unclean` | 0 |"
+            - "| wipe | W1 | 啟動後約 60 秒 `vm_log_messages_total`（level error／warn）裡 location 含 persistentqueue 的 | 沒有（level error／warn 的共 0 條） |"
+            - "| wipe | W1 小結 | 120 筆 | 120 筆 | 0 行 |"
+        result: pass
+        limits: "metainfo.json 不見是手動做出來的，實際上怎麼產生沒有重現；每個情境一次；vmalert-obs 上的 alert 只看了約 60 秒，而且包含前面 503 那 60 秒的影響"
+      - id: w2-chunk-truncated
+        claim: "手動把 chunk 檔截成一半（比 writer offset 小）再啟動：log 兩行 error（「size … is smaller than the writer offset …; removing the file」與「cannot open persistent queue … cleaning it up and trying again」），queue 被清空，503 那 60 秒收到 204 的 120 筆全部不見；vm_persistentqueue_bytes_dropped_total、blocks_dropped_total 是 0；vm_log_messages_total 有這兩行的 location（各 1）"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 wipe 的 W2：同 W0，啟動前用 helper 把 writer offset 所在的 chunk 檔 os.truncate 成一半；檔案狀態是手動做出來的"
+        expect:
+          appear:
+            - "| wipe | W2 | 其中 export 裡沒有的筆數 | **120 筆**（換算 60.0 秒）"
+            - "is smaller than the writer offset"
+            - "cleaning it up and trying agai"
+            - "| wipe | W2 | 啟動後 log 裡 error 等級的行數 | 2 行 |"
+            - "| wipe | W2 | 啟動後約 60 秒內 `vm_persistentqueue_bytes_dropped_total` 的最大值 | 0"
+            - "`VictoriaMetrics/lib/persistentqueue/persistentqueue.go:140` 1、`VictoriaMetrics/lib/persistentqueue/persistentqueue.go:283` 1"
+            - "| wipe | W2 小結 | 120 筆 | 120 筆 | 2 行 |"
+        result: pass
+        limits: "截短是手動做出來的；只有一個 chunk 檔、reader 與 writer 在同一個檔；每個情境一次"
+      - id: w3-corrupt-header
+        claim: "手動把 reader offset 位置的 8 byte（下一個 block 的長度頭）改成 0xFF×8 再啟動：log 一行 error「skipping corrupted … since too big block size is read from it: 18446744073709551615 bytes; cannot exceed 33554432 bytes」，這個 chunk 剩下的全部略過，503 那 60 秒收到 204 的 120 筆全部不見；vm_persistentqueue_bytes_dropped_total、blocks_dropped_total 是 0；vm_log_messages_total 有這一行的 location（1）。chunk 檔名 0000000000000000 對應起點 offset 0，改之前那 8 byte 讀成 big-endian 是 54（一個 block 的長度）"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 wipe 的 W3：同 W0，啟動前用 helper 在 chunk 檔的（ReaderOffset − 檔名代表的起點）位置寫 8 個 0xFF；檔案狀態是手動做出來的"
+        expect:
+          appear:
+            - "| wipe | W3 | 其中 export 裡沒有的筆數 | **120 筆**（換算 60.0 秒）"
+            - "since too big block size is read from it: 18446744073709551615 bytes; cannot exceed 33554432 bytes"
+            - "| wipe | W3 | 啟動後 log 裡 error 等級的行數 | 1 行 |"
+            - "| wipe | W3 | 啟動後約 60 秒內 `vm_persistentqueue_blocks_dropped_total` 的最大值 | 0"
+            - "`VictoriaMetrics/lib/persistentqueue/persistentqueue.go:501` 1"
+            - "（讀成 big-endian 是 54）→ `ffffffffffffffff` |"
+            - "| wipe | W3 小結 | 120 筆 | 120 筆 | 1 行 |"
+        result: pass
+        limits: "長度頭壞掉是手動做出來的；壞的是 reader 的第一個 block，壞在中間時略過多少沒有測；每個情境一次"
+      - id: r0-official-rules-data
+        claim: "官方 alerts-vmagent.yml 的 16 條規則裡，用到的 metric 在這個 lab（job=\"vmagent\"）都有 series 的 10 條，缺 metric 的 6 條（ScrapePoolHasNoTargets、SeriesLimitHourReached、SeriesLimitDayReached、ConfigurationReloadFailure、StreamAggrFlushTimeout、StreamAggrDedupFlushTimeout；被測 vmagent 沒有 scrape、沒有設限制與 stream aggregation）；正常時算式有結果的 0 條，R4（R1 開始後約 480 秒）時 2 條（RejectedRemoteWriteDataBlocksAreDropped、TooManyRemoteWriteErrors）"
+        versions: ["vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "輪 reject 的 R0（ok 60 秒後）與 R4：從照抄的規則檔取出每條 expr，對 vm-obs 做 instant 查詢，並查每個 metric 名稱在 job=\"vmagent\" 有沒有 series"
+        expect:
+          appear:
+            - "| reject | R0 官方 `alerts-vmagent.yml` | 16 條規則；用到的 metric 在 vm-obs 裡（job=\"vmagent\"）都有 series 的 10 條"
+            - "算式本身查得到結果的 0 條（沒有） |"
+            - "算式本身查得到結果的 2 條（RejectedRemoteWriteDataBlocksAreDropped、TooManyRemoteWriteErrors） |"
+            - "| reject | R0 官方規則裡缺 metric 的 | ScrapePoolHasNoTargets（vm_promscrape_scrape_pool_targets）"
+        result: pass
+        limits: "metric 有沒有 series 取決於被測 vmagent 的設定（這裡沒有 scrape）；只看了 alerts-vmagent.yml；R4 時算式有沒有結果取決於查詢的時間點離 R1–R3 多遠（5m 視窗）"
+      - id: r1-503-retry
+        claim: "遠端回 503 90 秒：gate 收到 224 個請求，retries_count_total +192、requests_total{status_code=\"503\"} +224，packets_dropped_total 不變；log 新增 224 行，224 行都是 error「unexpected status code … during retry #N: 503 … re-sending the block in …」。切回 ok 之後 30 秒內 gate 在 ok 模式收到 0 個請求、pending_data_bytes 從 9176 增加到 12834（worker 還在重試的等待裡）；接著 R2 回 400，這批還在 queue 裡的資料被送出去而被拒收，R1 收到 204 的 180 筆最後 export 裡都沒有"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 reject 的 R1：gate=503 90 秒 → ok → 30 秒後進 R2（gate=400）；counter 是 R1 開始與結束時的 /metrics 相減；log 的行數是在這段新增的所有行裡數；最後停止寫入、等 pending 回到 0 再 15 秒 export"
+        expect:
+          appear:
+            - "| reject | R1（503） | gate 收到的請求 | 503 模式 224 個（依 Content-Encoding：zstd 224）"
+            - "| reject | R1（503） | counter 增加 | `retries_count_total` +192、`requests_total{status_code=\"503\"}` +224、`packets_dropped_total` +0、`vm_persistentqueue_bytes_dropped_total` +0 |"
+            - "| reject | R1（503） | log（這段新增 224 行，含 `re-sending` 的 224 行）第一行 |"
+            - "during retry #1: 503; response body="
+            - "re-sending the block in 1s"
+            - "| reject | R1（503） | 切回 ok 之後、下一段開始前（約 30 秒） | gate 在 ok 模式收到 0 個請求；`pending_data_bytes` 從 9176 變成 12834；`retries_count_total` +0 |"
+            - "| reject | R1（503） | 這段收到成功回應的筆數、export 裡沒有的筆數 | 成功 180 筆；export 裡沒有 **180 筆**（換算 90.0 秒） |"
+        result: pass
+        limits: "503 本身沒有丟資料；R1 的資料不見是因為恢復後 30 秒內還沒送出，接著被 R2 的 400 拒收（照固定順序做，沒有加長等待）；恢復後 worker 多久才重送取決於當時的重試等待（最長 -remoteWrite.retryMaxInterval 1m），沒有逐一量；retries_count_total +192 比 503 請求數 224 少 32，關係沒有查；只做一次"
+      - id: r2-400-drop
+        claim: "遠端回 400 90 秒：gate 收到 681 個請求（zstd 260、snappy 421），packets_dropped_total +419、requests_total{status_code=\"400\"} +679、retries_count_total +292；log 有 260 行 info「received unsupported media type or bad request from remote storage at … Re-packing the block to Prometheus remote write and retrying.」、1 行 info「… Downgrading protocol from VictoriaMetrics to Prometheus remote write for all future requests.」，error「… was rejected (skipping the block): status code 400 …」18 行；之後送到 ok 與 409 的請求都是 snappy；這段收到 204 的 180 筆有 179 筆 export 裡沒有；MetaVMAgentDataDropped 在 400 開始後約 94 秒 firing，到輪結束（R3 結束後約 164 秒）都還在"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "輪 reject 的 R2：gate=400 90 秒 → ok；gate 依 Content-Encoding 數請求；log 的行數是在這段新增的所有行裡數（不分大小寫）"
+        expect:
+          appear:
+            - "| reject | R2（400） | gate 收到的請求 | 400 模式 681 個（依 Content-Encoding：zstd 260、snappy 421）"
+            - "| reject | R2（400） | counter 增加 | `retries_count_total` +292、`requests_total{status_code=\"400\"}` +679、`packets_dropped_total` +419、`vm_persistentqueue_bytes_dropped_total` +0 |"
+            - "| reject | R2（400） | log（這段新增 297 行，含 `rejected` 的 18 行）第一行 |"
+            - "was rejected (skipping the block): status code 400; response body: gate mode 400"
+            - "| reject | R2（400） | log 裡含 `Re-packing` 的行 | 260 行；第一行 `info VictoriaMetrics/app/vmagent/remotewrite/client.go:472: received unsupported media type or bad request from remote storage at"
+            - "Re-packing the block to Prometheus remote write and retrying."
+            - "| reject | R2（400） | log 裡含 `Downgrading` 的行 | 1 行；第一行 `info VictoriaMetrics/app/vmagent/remotewrite/client.go:479:"
+            - "Downgrading protocol from VictoriaMetrics to Prometheus remote write for all future requests."
+            - "| reject | R2（400） | 這段收到成功回應的筆數、export 裡沒有的筆數 | 成功 180 筆；export 裡沒有 **179 筆**（換算 89.5 秒） |"
+            - "ok：479 個（zstd 120、snappy 359）"
+            - "| reject | MetaVMAgentDataDropped | R2 開始（gate=400）後約 94 秒 firing；R3 結束後約 164 秒（到輪結束）都還在 |"
+        result: pass
+        limits: "packets_dropped 包含 R1 留下來的資料；log 的 Re-packing 260 行與 gate 收到的 zstd 260 個相同，retries_count_total +292 和 zstd 260、snappy 421 都對不上，原因沒有查；rejected 只有 18 行而 packets_dropped +419，log 有沒有被抑制沒有查；requests_total{400} +679 比 gate 的 681 少 2（counter 在切回 ok 時讀，推論是讀的時間差）；只做一次"
+      - id: r3-409-drop
+        claim: "遠端回 409 90 秒：gate 收到 179 個請求（都是 snappy），packets_dropped_total +177、requests_total{status_code=\"409\"} +177、retries_count_total 不變，log 是 error「… was rejected (skipping the block): status code 409 …」19 行，沒有 Re-packing、Downgrading 的行；這段收到 204 的 180 筆有 179 筆不見"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0"]
+        method: "輪 reject 的 R3：gate=409 90 秒 → ok；log 的行數是在這段新增的所有行裡數"
+        expect:
+          appear:
+            - "| reject | R3（409） | gate 收到的請求 | 409 模式 179 個（依 Content-Encoding：snappy 179）"
+            - "| reject | R3（409） | counter 增加 | `retries_count_total` +0、`requests_total{status_code=\"409\"}` +177、`packets_dropped_total` +177、`vm_persistentqueue_bytes_dropped_total` +0 |"
+            - "| reject | R3（409） | log（這段新增 38 行，含 `rejected` 的 19 行）第一行 |"
+            - "was rejected (skipping the block): status code 409; response body: gate mode 409"
+            - "| reject | R3（409） | log 裡含 `Re-packing` 的行 | 0 行 |"
+            - "| reject | R3（409） | log 裡含 `Downgrading` 的行 | 0 行 |"
+            - "| reject | R3（409） | 這段收到成功回應的筆數、export 裡沒有的筆數 | 成功 180 筆；export 裡沒有 **179 筆**（換算 89.5 秒） |"
+        result: pass
+        limits: "R2 之後協定已經改成 snappy，409 遇到 zstd 的情況沒有測；rejected 19 行而 packets_dropped +177，log 有沒有被抑制沒有查；180 筆裡留下的 1 筆是哪一筆、為什麼留下沒有查；只做一次"
+      - id: r4-alerts
+        claim: "R1 開始後約 495 秒裡：repo 的 MetaVMAgentRemoteWriteRetries 約 95 秒 pending、約 395 秒 firing；官方 RejectedRemoteWriteDataBlocksAreDropped（for: 15m）約 210 秒 pending、沒有到 firing；官方 TooManyRemoteWriteErrors（for: 15m）約 90 秒 pending、沒有到 firing"
+        versions: ["vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "輪 reject：每 5 秒讀 vmalert-obs 的 /api/v1/alerts，觀察到 R1 開始後滿 480 秒"
+        expect:
+          appear:
+            - "| reject | MetaVMAgentRemoteWriteRetries | 到過的狀態：firing、pending；R1 開始後約 95 秒第一次 pending、約 395 秒 firing（從 R1 開始看了約 495 秒） |"
+            - "| reject | RejectedRemoteWriteDataBlocksAreDropped | 到過的狀態：pending；R1 開始後約 210 秒第一次 pending、沒有到 firing（從 R1 開始看了約 495 秒） |"
+            - "| reject | TooManyRemoteWriteErrors | 到過的狀態：pending；R1 開始後約 90 秒第一次 pending、沒有到 firing（從 R1 開始看了約 495 秒） |"
+        result: pass
+        limits: "只看了約 495 秒，for: 15m 的兩條規則不可能 firing；alert 秒數誤差約 ±5 秒；只做一次"
+      - id: n1-nodisk-full
+        claim: "-remoteWrite.disableOnDiskQueue、遠端回 503 時：pending_inmemory_blocks 最大 161，約 90 秒 vmagent_remotewrite_queue_blocked 變 1；寫入從 503 開始算第 176 筆（約 88 秒）開始收到 HTTP 429，503 期間 204 有 175 筆、429 有 425 筆；自己 scrape 的資料被丟，vmagent_remotewrite_samples_dropped_total +43188、push_failures_total +493；恢復後 export 裡沒有的 448 筆都是收到 429 的，收到 204 的 0 筆不見；官方兩個規則檔裡含 samples_dropped、push_failures、queue_blocked 的行數都是 0；vmalert-obs 上出現的只有 pending（包含官方 TooManyWriteErrors）"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "輪 nodisk：被測 vmagent 加 -remoteWrite.disableOnDiskQueue、scrape 自己的 /metrics（5s）；ok 30 秒 → 503 300 秒 → ok 60 秒 → 停止寫入、等 pending 回到 0 再 15 秒 export"
+        expect:
+          appear:
+            - "| nodisk | 起始 | `/metrics` 的 flag `-remoteWrite.disableOnDiskQueue` | true（有設定） |"
+            - "| nodisk | `vmagent_remotewrite_queue_blocked` 變 1 | 503 開始後約 90 秒 |"
+            - "| nodisk | 寫入第一次收到非 204 | 從 503 開始算第 176 筆（約 88 秒），HTTP 429；503 期間的狀態碼：204：175 筆、429：425 筆 |"
+            - "| nodisk | `vmagent_remotewrite_samples_dropped_total` 增加 | 43188"
+            - "| nodisk | `vmagent_remotewrite_push_failures_total` 增加 | 493"
+            - "| nodisk | `pending_inmemory_blocks` 的最大值 | 161 |"
+            - "| nodisk | 恢復後 export 裡沒有的序號 | 448 筆（依寫入時收到的狀態碼：429：448 筆）；收到 204 卻不見的 0 筆 |"
+            - "| nodisk | 官方 `rules-official-vmagent.yml` 裡含 samples_dropped／push_failures／queue_blocked 的行數 | 0／0／0 |"
+            - "| nodisk | 官方 `rules-official-health.yml` 裡含 samples_dropped／push_failures／queue_blocked 的行數 | 0／0／0 |"
+            - "TooManyWriteErrors=pending"
+        result: pass
+        limits: "滿的時間取決於 mem_limit 256m 算出的 maxInmemoryBlocks（161）與流量；429 有 448 筆而 503 期間只有 425 筆，多的是切回 ok 之後還收到的 429；alert 只看了約 390 秒；只做一次"

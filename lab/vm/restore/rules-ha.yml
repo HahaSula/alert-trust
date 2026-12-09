@@ -1,0 +1,8 @@
+# vmalert-a 與 vmalert-b 載入的 rule（同一個檔，兩台旗標也相同）。
+groups:
+  - name: lab
+    interval: 15s
+    rules:
+      - alert: LabHA
+        expr: lab_a > 0
+        for: 3m

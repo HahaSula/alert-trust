@@ -61,7 +61,7 @@ Driver 每 5 秒取樣一次，寫成 `results/state-a.jsonl`、`-b.jsonl`、`-c
 
 ## 限制
 
-- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）容器內的 monotonic 時鐘比牆上時鐘慢（見 `lab/vm/README.md` 的限制），所有秒數都是牆上時間，只代表量級。
+- **容器內的時鐘**：這台機器（Docker Desktop on WSL2）的牆上時鐘會跳動（見 `lab/vm/README.md` 的限制），所有秒數都是牆上時間，只代表量級。
 - 每個情境只做一次；三輪是三次分開的啟動，R0 各記一次。
 - 停機用 `docker compose stop`，連線錯誤都是 DNS 查不到主機。連得到但回 5xx、寫入或查詢很慢、網路斷線、OOM、kill -9 沒有測。
 - 只有一條 alerting rule、一條 recording rule；`-remoteRead.lookback`、`-remoteWrite.retryMaxTime`、`-remoteWrite.maxQueueSize` 都是預設值，停機超過 lookback、queue 滿的情況沒有測。

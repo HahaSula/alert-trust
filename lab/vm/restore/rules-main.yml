@@ -1,0 +1,15 @@
+# vmalert-main 與 vmalert-control 載入的 rule（同一個檔）。
+groups:
+  - name: lab
+    interval: 15s
+    rules:
+      - alert: LabSteady
+        expr: lab_a > 0
+        for: 3m
+      - alert: LabGap
+        expr: lab_b > 0
+        for: 3m
+      - alert: LabKeep
+        expr: lab_k > 0
+        for: 30s
+        keep_firing_for: 15m
