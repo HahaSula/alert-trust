@@ -86,7 +86,6 @@ map:
     - nodisk-drops-scraped
     blind_spots:
     - kill9-loss-size
-    - nodisk-scrape-drop-no-rule
   - id: vmagent-disk-buffer
     name: 磁碟 buffer
     title: 磁碟 buffer（-remoteWrite.tmpDataPath）
@@ -150,6 +149,9 @@ map:
     - disk-zero-panic
     blind_spots:
     - merge-no-space
+    - disk-space-fast-fill
+    - disk-space-old-version
+    - readonly-soon-needs-history
   - id: vmstorage-ingest
     name: 寫入到查得到
     title: vmstorage：寫入先進緩衝，幾秒後才查得到

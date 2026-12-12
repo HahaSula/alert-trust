@@ -1,0 +1,45 @@
+# VictoriaMetrics single：可用空間平平地低於 20%、再慢慢減少到切唯讀時，「不看原因」的兩條可用空間規則
+# （rules/victoriametrics/meta.yml 的 MetaVMDiskSpaceLow、MetaVMReadOnlySoon）與官方三條磁碟規則的反應。
+# 被測的 vm：/storage 是 200MB 的 tmpfs named volume，同一個 volume 也掛給佔空間的 filler；
+# -storage.minFreeDiskSpaceBytes 設成 10MB（預設 100MB 佔掉這個小磁碟的一半，見 README 的「限制」）。
+# 觀測的一組：vm-obs、vmagent-obs（抓 vm，job victoriametrics，寫進 vm-obs）、
+# vmalert-obs（查 vm-obs，唯讀掛 repo 的 rules/victoriametrics/meta.yml 與只給這個 lab 用的對照組 rules-variants.yml，通知丟掉）。
+# Host port 20150–20153。
+# run.py 先只起 vm 與 filler，佔好空間後才起觀測的三個容器。
+services:
+  vm:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d, -storage.minFreeDiskSpaceBytes=10000000]
+    volumes: [storage:/storage]
+    mem_limit: 384m
+    ports: ["20150:8428"]
+  filler:
+    image: python:3.12.7-alpine
+    command: [sleep, infinity]
+    volumes: [storage:/storage]
+    mem_limit: 256m
+  vm-obs:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    command: [-storageDataPath=/storage, -retentionPeriod=1d]
+    mem_limit: 384m
+    ports: ["20151:8428"]
+  vmagent-obs:
+    image: victoriametrics/vmagent:v1.155.0
+    command:
+      - -promscrape.config=/etc/scrape.yml
+      - -remoteWrite.url=http://vm-obs:8428/api/v1/write
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: [./scrape-obs.yml:/etc/scrape.yml:ro]
+    mem_limit: 256m
+    ports: ["20152:8429"]
+  vmalert-obs:
+    image: victoriametrics/vmalert:v1.155.0
+    command: [-datasource.url=http://vm-obs:8428, -notifier.blackhole, -rule=/etc/meta.yml, -rule=/etc/variants.yml]
+    volumes:
+      - ../../../rules/victoriametrics/meta.yml:/etc/meta.yml:ro
+      - ./rules-variants.yml:/etc/variants.yml:ro
+    mem_limit: 256m
+    ports: ["20153:8880"]
+volumes:
+  storage:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=200m"}

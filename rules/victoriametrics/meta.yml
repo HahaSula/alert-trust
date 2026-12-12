@@ -48,6 +48,23 @@ groups:
         annotations:
           summary: "vmstorage 唯讀；rule 不會報錯，官方規則也沒有對應告警"
           runbook_url: https://hahasula.github.io/alert-trust/components/victoriametrics/#read-only
+      - alert: MetaVMDiskSpaceLow
+        expr: vm_free_disk_space_bytes / vm_total_disk_space_bytes < 0.2
+        for: 5m
+        labels: { severity: warning, component: victoriametrics, tier: "1" }
+        annotations:
+          summary: "VictoriaMetrics 資料目錄的可用空間不到 20%，不管是誰佔掉的；官方文件建議至少留 20%，低於 -storage.minFreeDiskSpaceBytes 會切成唯讀"
+          runbook_url: https://hahasula.github.io/alert-trust/components/victoriametrics/#disk-space
+      - alert: MetaVMReadOnlySoon
+        expr: |
+          (vm_free_disk_space_bytes / vm_total_disk_space_bytes < 0.2)
+            and (predict_linear(vm_free_disk_space_bytes[6h], 4 * 3600) < vm_free_disk_space_limit_bytes)
+            and (max_over_time(vm_free_disk_space_bytes[5m] offset 1h))
+        for: 5m
+        labels: { severity: critical, component: victoriametrics, tier: "1" }
+        annotations:
+          summary: "可用空間不到 20%，而且照最近 6 小時減少的速度，4 小時內會低於 -storage.minFreeDiskSpaceBytes 而切成唯讀；不管空間是誰佔掉的。這個 series 至少要有 1 小時的資料才會算"
+          runbook_url: https://hahasula.github.io/alert-trust/components/victoriametrics/#disk-space
       - alert: MetaVLReadOnly
         expr: max(vl_storage_is_read_only) == 1
         for: 15s
@@ -121,9 +138,10 @@ groups:
         expr: |
           sum by (job, instance) (increase(vm_persistentqueue_bytes_dropped_total[5m])) > 0
           or sum by (job, instance, url) (increase(vmagent_remotewrite_packets_dropped_total[5m])) > 0
+          or sum by (job, instance, url) (increase(vmagent_remotewrite_samples_dropped_total[5m])) > 0
         labels: { severity: critical, component: vmagent, tier: "1" }
         annotations:
-          summary: "vmagent 丟掉資料（磁碟 buffer 到上限丟最舊的，或遠端拒收的封包）；丟掉的資料不會回補，rule 也不會報錯"
+          summary: "vmagent 丟掉資料（磁碟 buffer 到上限丟最舊的、遠端拒收的封包，或開了 -remoteWrite.disableOnDiskQueue 之後記憶體那一段滿了丟掉的 sample）；丟掉的資料不會回補，rule 也不會報錯"
           runbook_url: https://hahasula.github.io/alert-trust/components/vmagent/#data-dropped
       - alert: MetaVMAgentRemoteWriteRetries
         expr: sum by (job, instance, url) (rate(vmagent_remotewrite_retries_count_total[5m])) > 0

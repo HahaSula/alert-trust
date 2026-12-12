@@ -482,7 +482,6 @@ cards:
     - Buffer 丟掉的是哪一段時間的資料
     - 被強制結束時少了多少資料
     - queue 檔案被清掉時少了多少資料
-    - '`-remoteWrite.disableOnDiskQueue` 時被丟掉的 scrape 資料'
     must_ask:
     - id: remote-write-target
       question: vmagent 的 `-remoteWrite.url` 寫到哪裡（幾個目的地）？和 vmalert 查的是不是同一套 VictoriaMetrics？
@@ -504,6 +503,7 @@ cards:
     - latency-offset
     - select-concurrency
     - min-free-disk
+    - keep-20pct-free
     - retention-window
     - series-limit-watch
     - graceful-stop
@@ -529,6 +529,9 @@ cards:
     - Partial response 少的是哪些 series
     - Merge 因為空間不夠而沒有做
     - 值是 NaN 的 sample 被丟掉
+    - 可用空間掉得很快的情況
+    - v1.124.0 之前的版本
+    - 這個 series 出現後的第一個小時（新裝、`job`／`instance` label 換了、觀測端中斷超過 1 小時之後）
     must_ask:
     - id: mode
       question: VictoriaMetrics 是 single 還是 cluster（vminsert／vmselect／vmstorage 各幾台、`-replicationFactor` 多少）？請回答 single 或 cluster
@@ -2951,7 +2954,6 @@ systems:
       - nodisk-drops-scraped
       blind_spots:
       - kill9-loss-size
-      - nodisk-scrape-drop-no-rule
     - id: vmagent-disk-buffer
       name: 磁碟 buffer
       card: vmagent
@@ -3018,6 +3020,9 @@ systems:
       - disk-zero-panic
       blind_spots:
       - merge-no-space
+      - disk-space-fast-fill
+      - disk-space-old-version
+      - readonly-soon-needs-history
     - id: vmstorage-ingest
       name: 寫入到查得到
       card: victoriametrics

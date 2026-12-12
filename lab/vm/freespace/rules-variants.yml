@@ -1,0 +1,13 @@
+# 對照組：只給 lab/vm/freespace 用，不是建議使用的規則。
+# 和 rules/victoriametrics/meta.yml 的 MetaVMReadOnlySoon 相同，只是少了「1 小時前的 5 分鐘內有這個 series 的資料」那個條件，
+# 用來在同一輪裡看兩種寫法的差別。vmalert-obs 除了 meta.yml 也載入這個檔。
+groups:
+  - name: lab-variants
+    interval: 15s
+    rules:
+      - alert: LabReadOnlySoonNoHistory
+        expr: |
+          (vm_free_disk_space_bytes / vm_total_disk_space_bytes < 0.2)
+            and (predict_linear(vm_free_disk_space_bytes[6h], 4 * 3600) < vm_free_disk_space_limit_bytes)
+        for: 5m
+        labels: { severity: none }

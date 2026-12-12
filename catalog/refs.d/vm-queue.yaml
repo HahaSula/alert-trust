@@ -228,3 +228,22 @@ refs:
             - "TooManyWriteErrors=pending"
         result: pass
         limits: "滿的時間取決於 mem_limit 256m 算出的 maxInmemoryBlocks（161）與流量；429 有 448 筆而 503 期間只有 425 筆，多的是切回 ok 之後還收到的 429；alert 只看了約 390 秒；只做一次"
+      - id: n2-nodisk-rule-fires
+        claim: "MetaVMAgentDataDropped 加上第三行 sum by (job, instance, url) (increase(vmagent_remotewrite_samples_dropped_total[5m])) > 0 之後，用和 nodisk 相同的步驟再跑一輪（nodisk-rule）：samples_dropped_total 在 503 開始後約 90 秒第一次增加，MetaVMAgentDataDropped 約 95 秒後出現，第一次出現就是 firing（這條沒有 for）；那時 vm_persistentqueue_bytes_dropped_total、packets_dropped_total 都是 +0，samples_dropped_total +19037，所以是第三行讓它響的；遠端恢復後約 60 秒（到最後一筆取樣）還是 firing，沒有看到解除（samples_dropped_total 最後一次增加在恢復後約 15 秒）。其他數字和 nodisk 相近：429 從第 177 筆開始，503 期間 204 有 176 筆、429 有 424 筆，samples_dropped_total +43938、push_failures_total +501，export 裡沒有的 455 筆都是收到 429 的，收到 204 的 0 筆不見"
+        versions: ["vmagent v1.155.0", "VictoriaMetrics v1.155.0", "vmalert v1.155.0"]
+        method: "輪 nodisk-rule：和輪 nodisk 完全相同的步驟與秒數（ok 30 秒 → 503 300 秒 → ok 60 秒 → 停止寫入、等 pending 回到 0 再 15 秒 export），vmalert-obs 唯讀掛改過的 meta.yml；每 5 秒讀被測 vmagent 的 /metrics 與 vmalert-obs 的 /api/v1/alerts"
+        expect:
+          appear:
+            - "| nodisk-rule | 起始 | `/metrics` 的 flag `-remoteWrite.disableOnDiskQueue` | true（有設定） |"
+            - "| nodisk-rule | 起始 | vmalert-obs 載入 5 個 group、54 條 rule（vm-health 13 條、vm-meta 16 條、vm-meta-health 6 條、vm-meta-vmagent 3 條、vmagent 16 條） | health 不是 ok 的 rule：0 條 |"
+            - "| nodisk-rule | `samples_dropped_total` 第一次增加 | 503 開始後約 90 秒（那一筆取樣比 503 前多 947） |"
+            - "| nodisk-rule | MetaVMAgentDataDropped pending／firing（從 `samples_dropped_total` 第一次增加算起） | 約 95 秒第一次是 firing；約 95 秒 firing（第一次出現就是 firing，沒有看到 pending） |"
+            - "| nodisk-rule | firing 那一筆取樣時三個丟棄數比 503 前增加 | `vm_persistentqueue_bytes_dropped_total` +0、`vmagent_remotewrite_packets_dropped_total` +0、`vmagent_remotewrite_samples_dropped_total` +19037 |"
+            - "| nodisk-rule | MetaVMAgentDataDropped 在遠端恢復（gate=ok）之後 | 到最後一筆取樣（恢復後約 60 秒）都還是 firing，沒有看到解除 |"
+            - "| nodisk-rule | 寫入第一次收到非 204 | 從 503 開始算第 177 筆（約 88 秒），HTTP 429；503 期間的狀態碼：204：176 筆、429：424 筆 |"
+            - "| nodisk-rule | `vmagent_remotewrite_samples_dropped_total` 增加 | 43938"
+            - "| nodisk-rule | `vmagent_remotewrite_push_failures_total` 增加 | 501"
+            - "| nodisk-rule | 恢復後 export 裡沒有的序號 | 455 筆（依寫入時收到的狀態碼：429：455 筆）；收到 204 卻不見的 0 筆 |"
+            - "MetaVMAgentDataDropped=firing"
+        result: pass
+        limits: "約 95 秒包含觀測端的延遲（vmagent-obs 每 15 秒 scrape、vm-obs 預設查詢的 -search.latencyOffset 30s、group vm-meta-vmagent 的 interval 30s）與每 5 秒取樣的誤差；increase[5m] 讓它在最後一次丟棄後約 5 分鐘才會解除，這一輪恢復後只看了約 60 秒，解除沒有量到；只做一次"

@@ -18,6 +18,7 @@
 | 遠端回 409 90 秒 | block 被丟，`packets_dropped_total` +177，不重試；180 筆有 179 筆不見 |
 | 官方規則（看了約 495 秒） | `RejectedRemoteWriteDataBlocksAreDropped`（`for: 15m`，約 210 秒 pending）、`TooManyRemoteWriteErrors`（`for: 15m`，約 90 秒 pending）只到 pending；`alerts-vmagent.yml` 16 條裡有 6 條用到的 metric 在這個 lab 沒有 series |
 | `-remoteWrite.disableOnDiskQueue`，遠端回 503 300 秒 | `pending_inmemory_blocks` 到 161 後，約 90 秒 `queue_blocked` 變 1，寫入改回 **429**；自己 scrape 的被丟（`samples_dropped_total` +43188）；收到 204 的 0 筆不見；官方兩個規則檔沒有一行用 `samples_dropped`、`push_failures`、`queue_blocked`，vmalert-obs 只有 pending（含官方 `TooManyWriteErrors`） |
+| 同上，`MetaVMAgentDataDropped` 加上 `samples_dropped_total` 之後再跑一輪（nodisk-rule） | `samples_dropped_total` 在 503 開始後約 90 秒第一次增加，約 95 秒後 `MetaVMAgentDataDropped` **firing**（沒有 `for`，第一次出現就是 firing）；那時 `persistentqueue_bytes_dropped`、`packets_dropped` 都是 +0、`samples_dropped` +19037，是第三行讓它響的；遠端恢復後約 60 秒（輪結束）還沒解除（`increase[5m]`）。其他和 nodisk 相近：429 從第 177 筆開始、`samples_dropped_total` +43938、`push_failures_total` +501、收到 204 的 0 筆不見 |
 
 - kill -9 時不見的除了最後一兩筆，還有 503 開始後最前面的一段，筆數和 queue 數相同；檔案 queue 裡的資料沒有不見。推論是那一段在記憶體裡重試的 block（每個 worker 一個），沒有分開驗證。
 - 檔案狀態不對時（W1–W3）丟掉的資料沒有任何 dropped counter；W1 連 log 都沒有，W2、W3 只有 error log 與 `vm_log_messages_total`。
@@ -33,6 +34,7 @@ python3 run.py kill        # 約 13 分
 python3 run.py wipe        # 約 11 分（每個情境一組新的容器）
 python3 run.py reject      # 約 10 分
 python3 run.py nodisk      # 約 7 分；nodisk128 是同樣步驟、被測 vmagent mem_limit 128m（這次不需要，沒有跑）
+python3 run.py nodisk-rule # 約 7 分；和 nodisk 同樣的步驟與秒數，在 MetaVMAgentDataDropped 加上 samples_dropped_total 之後跑，結果另存成 nodisk-rule.jsonl
 python3 summarize.py > results/run-YYYYMMDD.md
 ```
 
@@ -54,6 +56,7 @@ python3 summarize.py > results/run-YYYYMMDD.md
 | wipe | W0–W3 | 各自一組容器：ok 20 秒 → 503 60 秒 → `stop -t 30` → 動檔案（W0 不動、W1 刪 `metainfo.json`、W2 chunk 檔截成一半、W3 reader offset 位置的 8 byte 改成 `0xFF`）→ gate=ok、`start` → 60 秒 |
 | reject | R0–R4 | ok 60 秒 → 503 90 秒 → ok → 30 秒 → 400 90 秒 → ok → 30 秒 → 409 90 秒 → ok → 觀察到 R1 開始後滿 480 秒 |
 | nodisk | N1 | ok 30 秒 → 503 300 秒 → ok 60 秒 |
+| nodisk-rule | N1 | 同 nodisk；vmalert-obs 載入的 `meta.yml` 裡 `MetaVMAgentDataDropped` 多了 `samples_dropped_total` 那一行 |
 
 ### 怎麼量
 
@@ -66,7 +69,7 @@ python3 summarize.py > results/run-YYYYMMDD.md
 
 ## 結果
 
-完整的表、log 原句與逐筆變化在 `results/run-20261209.md`（由 `summarize.py` 從四個 jsonl 產生）。
+完整的表、log 原句與逐筆變化在 `results/run-20261209.md`（由 `summarize.py` 從五個 jsonl 產生）。
 
 | 輪 | 主要數字 |
 |---|---|
@@ -74,12 +77,13 @@ python3 summarize.py > results/run-YYYYMMDD.md
 | wipe | 503 那 60 秒收到 204 的 120 筆：W0 0 筆不見，W1、W2、W3 都 120 筆不見；啟動後 error log：W0 0、W1 0、W2 2、W3 1 行；dropped counter 都是 0 |
 | reject | R1 180 筆、R2 179 筆、R3 179 筆不見；`packets_dropped_total` R1 +0、R2 +419、R3 +177；R2 的 log：Re-packing 260 行、Downgrading 1 行；`MetaVMAgentDataDropped` firing，官方兩條 `for: 15m` 只到 pending |
 | nodisk | 約 90 秒 `queue_blocked` 1；429 從第 176 筆開始；收到 204 的 0 筆不見，收到 429 的 448 筆不在 export |
+| nodisk-rule | 約 90 秒 `queue_blocked` 1；429 從第 177 筆開始；收到 204 的 0 筆不見，收到 429 的 455 筆不在 export；`MetaVMAgentDataDropped` 在 `samples_dropped_total` 第一次增加後約 95 秒 firing |
 
 ## 限制
 
 - 流量極低：每秒 2 筆、一個 series，block 很小（log 裡是 47–54 bytes），queue 只有幾 KB。「不見幾筆」不能直接外推成正式流量下的資料量，只說明哪一段會不見；開頭那一段的筆數和 queue 數相同，在正式流量下一個 block 裡有很多筆。
 - 遠端不通是用回 503 的轉送器做的，不是真的斷線、逾時或 DNS 失敗。
-- 回數：S 2 回、K 3 回、H 2 回；W0–W3、R1–R3、N1 各一次。
+- 回數：S 2 回、K 3 回、H 2 回；W0–W3、R1–R3 各一次；N1 在 nodisk 與 nodisk-rule 各一次。
 - W1–W3 的檔案狀態是**手動做出來的**（被測 vmagent 停著時用 `helper` 改），用來看 vmagent 遇到這種狀態會怎樣；這種狀態實際上怎麼產生沒有重現（官方 changelog 的 v1.148.0 記了兩個會造成 writer offset 超前的原因已修正）。只有一個 chunk 檔、reader 與 writer 在同一個檔。chunk 檔名是起點 offset 的 16 位大寫十六進位（這次都是 `0000000000000000`），檔內位置＝offset − 起點，和看到的一致。
 - reject 輪照固定順序做：R1 的資料不見是 R1 之後 30 秒還沒送出、接著被 R2 的 400 拒收，不是 503 本身丟的；恢復後要等多久才重送沒有單獨量。
 - `-remoteWrite.maxDiskUsagePerURL` 超過時丟最舊資料（最小值約 512MiB）與磁碟寫滿都沒有測；`vm_persistentqueue_*_dropped_total` 整個 lab 都是 0。

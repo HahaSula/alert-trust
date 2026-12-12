@@ -1,4 +1,4 @@
-"""vmagent 的磁碟 queue：什麼時候會少一段資料、看不看得到。python3 run.py kill|wipe|reject|nodisk|nodisk128。
+"""vmagent 的磁碟 queue：什麼時候會少一段資料、看不看得到。python3 run.py kill|wipe|reject|nodisk|nodisk128|nodisk-rule。
 
 kill：一組容器連做 7 回（S1、S2：SIGTERM；K1–K3：kill -9；遠端在停止前 60 秒回 503；H1、H2：kill -9，遠端一直正常）。
       每回：gate=ok 20 秒 → gate=503 60 秒（H 是 ok）→ 記檔案狀態與記憶體 → 停 vmagent → 5 秒後再記檔案狀態
@@ -12,6 +12,8 @@ reject：R0 ok 60 秒 → R1 503 90 秒 → ok → 30 秒 → R2 400 90 秒 → 
       → R4 觀察到 R1 開始後滿 480 秒 → 等 pending 是 0 → export 比對。
 nodisk（nodisk128 是同樣步驟、被測 vmagent 的 mem_limit 128m）：被測 vmagent 加 -remoteWrite.disableOnDiskQueue、
       自己 scrape 自己（5s）；ok 30 秒 → 503 300 秒 → ok 60 秒 → 等 pending 是 0 → export 比對。
+nodisk-rule：和 nodisk 完全相同的步驟與秒數；在 MetaVMAgentDataDropped 加上 vmagent_remotewrite_samples_dropped_total 之後跑，
+      結果另存成 results/nodisk-rule.jsonl 與 results/vmagent-nodisk-rule.log。
 
 寫入：背景執行緒每 0.5 秒（monotonic 格子，錯過的格子跳過不補）POST /api/v1/import/prometheus 一筆
 queue_probe（值是序號、時間戳是 host 的現在），每一筆記 HTTP 狀態碼（連不上記 null），不重送。
@@ -30,7 +32,7 @@ RES = os.path.join(HERE, "results")
 COMPOSE = os.path.join(HERE, "compose.yml")
 PROJECT = "at-vm-queue"
 ROUND = sys.argv[1] if len(sys.argv) > 1 else ""
-assert ROUND in ("kill", "wipe", "reject", "nodisk", "nodisk128"), "用法：python3 run.py kill|wipe|reject|nodisk|nodisk128"
+assert ROUND in ("kill", "wipe", "reject", "nodisk", "nodisk128", "nodisk-rule"), "用法：python3 run.py kill|wipe|reject|nodisk|nodisk128|nodisk-rule"
 OUT = os.environ.get("OUT", ROUND)  # 試跑時改輸出檔名用
 SCALE = float(os.environ.get("SCALE", "1"))  # 試跑時縮短步驟用，正式跑 1
 SUBS = os.environ.get("SUBS", "").split(",") if os.environ.get("SUBS") else None  # 試跑時只做其中幾回（kill、wipe）
@@ -662,7 +664,7 @@ def main():
     rc = 0
     try:
         {"kill": round_kill, "wipe": round_wipe, "reject": round_reject,
-         "nodisk": round_nodisk, "nodisk128": round_nodisk}[ROUND]()
+         "nodisk": round_nodisk, "nodisk128": round_nodisk, "nodisk-rule": round_nodisk}[ROUND]()
         REC.mark("end")
     except PreconditionFailed as e:
         print(f"前提不成立：{e}", flush=True)

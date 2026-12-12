@@ -11313,5 +11313,249 @@
   "v1.155.0",
   "docs/victoriametrics/changelog/CHANGELOG.md",
   "drain in-memory remote write queue on shutdown within the 5-second grace period"
+ ],
+ "vst-free-metric": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmstorage/main.go",
+  "vm_free_disk_space_bytes{path=%q}"
+ ],
+ "vst-free-limit-metric": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmstorage/main.go",
+  "vm_free_disk_space_limit_bytes{path=%q}"
+ ],
+ "vst-total-metric": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmstorage/main.go",
+  "vm_total_disk_space_bytes{path=%q}"
+ ],
+ "vst-free-metric-cluster": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "vm_free_disk_space_bytes{path=%q}"
+ ],
+ "vst-free-limit-metric-cluster": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "vm_free_disk_space_limit_bytes{path=%q}"
+ ],
+ "vst-total-metric-cluster": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "app/vmstorage/main.go",
+  "vm_total_disk_space_bytes{path=%q}"
+ ],
+ "vst-fs-linux-free": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/fs/fs_linux.go",
+  "return uint64(stat.Bavail) * uint64(stat.Bsize)"
+ ],
+ "vst-fs-linux-total": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/fs/fs_linux.go",
+  "return uint64(stat.Blocks) * uint64(stat.Bsize)"
+ ],
+ "vst-fs-cache-2s-free": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "lib/fs/fs.go",
+  "fasttime.UnixTimestamp()-e.updateTime < 2"
+ ],
+ "vst-minfree-single": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmstorage/main.go",
+  "\"storage.minFreeDiskSpaceBytes\", 100e6,"
+ ],
+ "vm-doc-cap-20": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/README.md",
+  "At least [20% of free storage space](#storage)"
+ ],
+ "vm-doc-merge-skip": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/README.md",
+  "VictoriaMetrics does not merge parts if their combined size exceeds the available free disk space."
+ ],
+ "vm-doc-merge-skip-20": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/README.md",
+  "It is recommended to keep at least 20% of disk space free"
+ ],
+ "vm-doc-ts-20": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/README.md",
+  "has at least 20% of free space."
+ ],
+ "vm-doc-trouble-merge": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/Troubleshooting.md",
+  "If free disk space is below 20%, then VictoriaMetrics may be unable to perform optimal"
+ ],
+ "vm-doc-cluster-20": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "docs/victoriametrics/Cluster-VictoriaMetrics.md",
+  "At least 20% of free storage space at the directory pointed by `-storageDataPath`"
+ ],
+ "vm-doc-cluster-monthly-dedup": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0-cluster",
+  "docs/victoriametrics/Cluster-VictoriaMetrics.md",
+  "the monthly final deduplication process will temporarily need as much space"
+ ],
+ "vm-rule-single-disk-80-desc": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-single-node.yml",
+  "Having less than 20% of free disk space could cripple merge"
+ ],
+ "vm-chlog-total-space": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG_2025.md",
+  "expose `vm_total_disk_space_bytes` metric at the"
+ ],
+ "vm-chlog-total-space-ver": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG_2025.md",
+  "## [v1.124.0]("
+ ],
+ "vm-chlog-total-space-date": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/changelog/CHANGELOG_2025.md",
+  "Released at 2025-08-15"
+ ],
+ "vm-rule-single-runout-3d-free": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-single-node.yml",
+  "sum(vm_free_disk_space_bytes) without(path) /"
+ ],
+ "vm-rule-single-readonly-3d": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-single-node.yml",
+  "sum(vm_free_disk_space_bytes - vm_free_disk_space_limit_bytes) without(path) /"
+ ],
+ "vm-rule-single-disk-free-in-expr": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-single-node.yml",
+  "sum(vm_free_disk_space_bytes) by(job, instance) +"
+ ],
+ "nex1121-mixin-fill-crit-pct": [
+  "prometheus/node_exporter",
+  "v1.12.1",
+  "docs/node-mixin/alerts/alerts.libsonnet",
+  "* 100 < %(fsSpaceFillingUpCriticalThreshold)d"
+ ],
+ "nex1121-mixin-fill-crit-predict": [
+  "prometheus/node_exporter",
+  "v1.12.1",
+  "docs/node-mixin/alerts/alerts.libsonnet",
+  "predict_linear(node_filesystem_avail_bytes{%(nodeExporterSelector)s,%(fsSelector)s,%(fsMountpointSelector)s}[6h], %(nodeCriticalWindowHours)s*60*60) < 0"
+ ],
+ "nex1121-mixin-fill-crit-for": [
+  "prometheus/node_exporter",
+  "v1.12.1",
+  "docs/node-mixin/alerts/alerts.libsonnet",
+  "'for': '1h',",
+  2
+ ],
+ "nex1121-mixin-cfg-crit-hours": [
+  "prometheus/node_exporter",
+  "v1.12.1",
+  "docs/node-mixin/config.libsonnet",
+  "nodeCriticalWindowHours: '4',"
+ ],
+ "nex1121-mixin-cfg-crit-pct": [
+  "prometheus/node_exporter",
+  "v1.12.1",
+  "docs/node-mixin/config.libsonnet",
+  "fsSpaceFillingUpCriticalThreshold: 20,"
+ ],
+ "nex1121-mixin-cfg-window": [
+  "prometheus/node_exporter",
+  "v1.12.1",
+  "docs/node-mixin/config.libsonnet",
+  "fsSpaceFillingUpPredictionWindow: '6h',"
+ ],
+ "vm-doc-predict-linear": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/MetricsQL.md",
+  "`predict_linear(series_selector[d], t)` is a [rollup function]"
+ ],
+ "vmsel-predict-linear-call": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmselect/promql/rollup.go",
+  "v, k := linearRegression(rfa.values, rfa.timestamps, rfa.currTimestamp)"
+ ],
+ "vmsel-linreg-empty": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmselect/promql/rollup.go",
+  "if len(values) == 0 {",
+  6
+ ],
+ "vmsel-linreg-const": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmselect/promql/rollup.go",
+  "if areConstValues(values) {"
+ ],
+ "vmag-rw-drop-on-blocked": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "rwctx.rowsDroppedOnPushFailure.Add(rowsCount)"
+ ],
+ "vmag-rw-drop-on-push-fail": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "rwctx.rowsDroppedOnPushFailure.Add(rowsCount)",
+  2
+ ],
+ "vmag-rw-drop-track-internal": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "rwctx.rowsDroppedOnPushFailure.Add(rowsCount)",
+  3
+ ],
+ "vmag-doc-push-failures": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "docs/victoriametrics/vmagent.md",
+  "The number of unsuccessful attempts to send data to overloaded remote storage can be [monitored](#monitoring) via `vmagent_remotewrite_push_failures_total` metric."
+ ],
+ "vmag-rule-packets-dropped-expr": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "deployment/docker/rules/alerts-vmagent.yml",
+  "sum(increase(vmagent_remotewrite_packets_dropped_total[5m])) without (url) > 0"
+ ],
+ "vmag-rw-track-dropped-assert": [
+  "VictoriaMetrics/VictoriaMetrics",
+  "v1.155.0",
+  "app/vmagent/remotewrite/remotewrite.go",
+  "BUG: tryPushInternal must return true if -remoteWrite.disableOnDiskQueue isn't set"
  ]
 }

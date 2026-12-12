@@ -94,13 +94,16 @@ silent_failures:
   - id: nodisk-drops-scraped
     text: >-
       開了 `-remoteWrite.disableOnDiskQueue`、記憶體那一段滿了之後，vmagent 自己 scrape 的資料直接丟（推進來的收到 429）；
-      官方規則與 repo 的 MetaVMAgentDataDropped 都沒有用到 `vmagent_remotewrite_samples_dropped_total`。
-      lab：約 90 秒 `vmagent_remotewrite_queue_blocked` 變 1，`vmagent_remotewrite_samples_dropped_total` 增加 43188，
+      官方規則沒有用到 `vmagent_remotewrite_samples_dropped_total`；repo 的 `MetaVMAgentDataDropped` 有。
+      lab（規則改之前那一輪）：約 90 秒 `vmagent_remotewrite_queue_blocked` 變 1，`vmagent_remotewrite_samples_dropped_total` 增加 43188，
       vmalert 上出現的 alert 只有 pending。
+      lab（同樣步驟、規則加了第三行之後再跑一輪）：`vmagent_remotewrite_samples_dropped_total` 在 503 開始後約 90 秒第一次增加，
+      `MetaVMAgentDataDropped` 約 95 秒後第一次出現就是 firing（沒有 `for`），那時另外兩個丟棄數都是 +0、`samples_dropped_total` +19037；
+      遠端恢復後約 60 秒（到最後一筆取樣）還是 firing，解除沒有量到。
     evidence: tested
     source: art-vm
     refs: [exp-vm-queue, vmag-rw-samples-dropped, vmag-doc-nodisk-scrape-drop]
-    tested_by: ["exp-vm-queue#n1-nodisk-full"]
+    tested_by: ["exp-vm-queue#n1-nodisk-full", "exp-vm-queue#n2-nodisk-rule-fires"]
     also:
       - text: 有多個 `-remoteWrite.url` 或設了 `-remoteWrite.dropSamplesOnOverload` 時，推進來的資料也是直接丟、不回 429（沒有實測）
         evidence: code
@@ -195,13 +198,13 @@ signals:
     section: observe
     tier: 1
     question: 有沒有丟資料
-    signal: persistent queue 或 remote write 丟棄數增加
-    metrics: [vm_persistentqueue_bytes_dropped_total, vmagent_remotewrite_packets_dropped_total]
+    signal: persistent queue、remote write 的封包或 sample 丟棄數增加（開了 `-remoteWrite.disableOnDiskQueue` 時，記憶體那一段滿了丟掉的 sample 也算）
+    metrics: [vm_persistentqueue_bytes_dropped_total, vmagent_remotewrite_packets_dropped_total, vmagent_remotewrite_samples_dropped_total]
     evaluate_on: observer
     evidence: tested
     source: vm-rules
-    refs: [vmag-rule-pq-drop, vmag-rw-packets-dropped, exp-vm-queue]
-    tested_by: ["exp-vm-queue#r2-400-drop", "exp-vm-queue#r3-409-drop"]
+    refs: [vmag-rule-pq-drop, vmag-rw-packets-dropped, vmag-rw-samples-dropped, vmag-rw-drop-on-blocked, exp-vm-queue]
+    tested_by: ["exp-vm-queue#r2-400-drop", "exp-vm-queue#r3-409-drop", "exp-vm-queue#n2-nodisk-rule-fires"]
     upstream: { status: yes }
     rules: [rules/victoriametrics/meta.yml#MetaVMAgentDataDropped]
 
@@ -285,13 +288,6 @@ blind_spots:
     why: "啟動時檔案不對就清空或略過，丟棄數不增加；`metainfo.json` 不見時連 log 都沒有"
     workaround: "看 `vm_log_messages_total{level=\"error\"}` 裡 location 是 `persistentqueue.go` 的條目（只涵蓋有寫 error 的兩種情況）"
     options: "建議：重啟前後各記一次 `vmagent_remotewrite_pending_data_bytes`，重啟後突然歸零而遠端沒有收到對應的資料就是被清掉了（本 repo 沒有做成規則）"
-    section: architecture/vmagent.md#queue-loss
-  - id: nodisk-scrape-drop-no-rule
-    what: "`-remoteWrite.disableOnDiskQueue` 時被丟掉的 scrape 資料"
-    category: other
-    why: "metric 有（`vmagent_remotewrite_samples_dropped_total`），但官方規則與本 repo 的 MetaVMAgentDataDropped 都沒有用到"
-    workaround: "不要開這個旗標；開了就自己加一條 `increase(vmagent_remotewrite_samples_dropped_total[5m]) > 0`"
-    options: "建議：把這個 metric 加進 MetaVMAgentDataDropped（本 repo 還沒有加，也還沒有實測這條算式）"
     section: architecture/vmagent.md#queue-loss
 
 # 會改變結論的必問題（tools/inventory.py 在盤點裡有這張卡時優先問）。

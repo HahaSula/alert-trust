@@ -120,7 +120,12 @@ usage:
     also:
       - text: 預設值是 100MB
         evidence: code
-        refs: [vst-minfree]
+        refs: [vst-minfree, vst-minfree-single]
+  - id: keep-20pct-free
+    text: 資料目錄至少留 20% 可用空間（官方文件的建議）
+    if_not: merge 需要空間，合併後的大小超過可用空間就不 merge，part 變多；再低到 `-storage.minFreeDiskSpaceBytes` 就切唯讀
+    evidence: code
+    refs: [vm-doc-cap-20, vm-doc-merge-skip, vm-doc-merge-skip-20, vst-minfree, vst-readonly]
   - id: retention-window
     text: "`-retentionPeriod` 預設 1 個月；rule 的視窗、回補的舊資料、長範圍的查詢都要落在它裡面"
     if_not: 超出的資料寫入時被丟（寫入端收到成功），查詢超出的範圍回空的結果，兩邊都不報錯
@@ -215,14 +220,17 @@ signals:
     section: misuse
     tier: 1
     question: 磁碟夠嗎
-    signal: DiskRunsOutOfSpace
-    metrics: [vm_free_disk_space_bytes, vm_data_size_bytes]
+    signal: "vm_free_disk_space_bytes / vm_total_disk_space_bytes < 0.2（不管空間是誰佔掉的）；再加上照最近 6 小時的趨勢，4 小時內會低於唯讀門檻 vm_free_disk_space_limit_bytes（這個 series 要有 1 小時的資料才會算）"
+    metrics: [vm_free_disk_space_bytes, vm_total_disk_space_bytes, vm_free_disk_space_limit_bytes, vm_data_size_bytes]
     evaluate_on: observer
-    evidence: upstream
+    evidence: tested
     source: vm-rules
-    refs: [vm-rule-disk-own-data, vm-rule-disk-80, exp-vm-disk]
-    upstream: { status: partial, note: "比的是 VM 自己的資料量 ÷（可用空間 + 自己的資料量）；空間被別的東西佔掉時不會響（lab：一路到唯讀都沒有結果）" }
-    rules: []
+    refs: [vm-rule-disk-own-data, vm-rule-disk-80, exp-vm-disk, exp-vm-freespace, vst-total-metric, vm-doc-cap-20, vm-chlog-total-space]
+    tested_by: ["exp-vm-freespace#f1-flat-low-warns", "exp-vm-freespace#f1b-no-history-variant-noise", "exp-vm-freespace#f2-decline-critical-before-readonly", "exp-vm-freespace#f3-release-resolves"]
+    upstream: { status: partial, note: "官方 DiskRunsOutOfSpace 比的是 VM 自己的資料量 ÷（可用空間 + 自己的資料量），空間被別的東西佔掉時不響。兩個 lab：空間一下子被佔掉的那個一路到唯讀官方三條都沒有結果；慢慢減少的那個只有 NodeBecomesReadonlyIn3Days 的算式在切唯讀前約 24 秒有過一次結果，它的 for 是 30m。本 repo 的兩條看可用空間 ÷ 總量" }
+    rules:
+      - rules/victoriametrics/meta.yml#MetaVMDiskSpaceLow
+      - rules/victoriametrics/meta.yml#MetaVMReadOnlySoon
 
   - id: query-saturation
     section: misuse
@@ -326,7 +334,7 @@ blind_spots:
     why: >-
       背景 merge 的輸出大小用可用空間 ÷ 4 封頂，湊不出放得下的組合就跳過這一輪；這個版本的 `/metrics` 裡找不到對應的 metric
     workaround: >-
-      看 `vm_parts` 有沒有一直增加，加上官方 `DiskRunsOutOfSpace`（VM 自己的資料佔「可用空間 + 自己的資料」的 8 成）
+      看 `vm_parts` 有沒有一直增加，加上 `MetaVMDiskSpaceLow`（可用空間 ÷ 總量低於 20%，官方文件建議至少留 20% 就是為了 merge）與官方 `DiskRunsOutOfSpace`（VM 自己的資料佔「可用空間 + 自己的資料」的 8 成）
     section: architecture/victoriametrics.md#vmstorage-disk
   - id: nan-dropped
     what: 值是 NaN 的 sample 被丟掉
@@ -335,6 +343,28 @@ blind_spots:
     workaround: >-
       比較 `vm_rows_received_by_storage_total` 與 `vm_rows_added_to_storage_total` 的增加量；在產生資料的那一端（exporter、recording rule）檢查 NaN
     section: architecture/victoriametrics.md#vmstorage-drops
+  - id: disk-space-fast-fill
+    what: 可用空間掉得很快的情況
+    category: other
+    why: >-
+      從 20% 掉到唯讀門檻的時間比 `for`（5 分鐘）短時，`MetaVMDiskSpaceLow` 與 `MetaVMReadOnlySoon` 都來不及在唯讀之前 firing（從算式推的）；
+      lab 寫入正常時一下子把可用空間寫到 0，約 1.1 秒就切唯讀
+    workaround: "`MetaStorageReadOnly`（已經唯讀時會響）與主機層的檔案系統規則"
+    section: architecture/victoriametrics.md#vmstorage-free-space
+  - id: disk-space-old-version
+    what: v1.124.0 之前的版本
+    category: other
+    why: >-
+      `vm_total_disk_space_bytes` 是 v1.124.0 才加的（changelog）；之前的版本沒有這個 metric，兩條可用空間規則沒有結果、也不報錯（從算式推的）
+    workaround: 升級，或用主機層的檔案系統規則
+    section: architecture/victoriametrics.md#vmstorage-free-space
+  - id: readonly-soon-needs-history
+    what: 這個 series 出現後的第一個小時（新裝、`job`／`instance` label 換了、觀測端中斷超過 1 小時之後）
+    category: other
+    why: >-
+      `MetaVMReadOnlySoon` 要 1 小時前的 5 分鐘內有這個 series 的資料才會算，這段時間沒有結果（lab：這個條件在觀測端起來後約 3531 秒才第一次有結果）
+    workaround: 這段時間看 `MetaVMDiskSpaceLow`（warning）與 `MetaStorageReadOnly`
+    section: architecture/victoriametrics.md#vmstorage-free-space
 
 # 會改變結論的必問題（tools/inventory.py 在盤點裡有這張卡時優先問）。
 must_ask:

@@ -15,7 +15,7 @@
 
 ## 執行
 
-需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20145（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123、`restore/` 20130–20139、`queue/` 20140–20145）。
+需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20153（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123、`restore/` 20130–20139、`queue/` 20140–20145、`freespace/` 20150–20153）。
 
 ```bash
 cd lab/vm
@@ -47,11 +47,14 @@ python3 queue/run.py kill                # vmagent 磁碟 queue：SIGTERM 與 ki
 python3 queue/run.py wipe                # queue 的檔案不對，約 11 分
 python3 queue/run.py reject              # 遠端回 503／400／409，約 10 分
 python3 queue/run.py nodisk              # -remoteWrite.disableOnDiskQueue，約 7 分
+python3 queue/run.py nodisk-rule         # 和 nodisk 相同的步驟，MetaVMAgentDataDropped 加了 samples_dropped 之後再跑一輪，約 7 分
 python3 queue/summarize.py > queue/results/run-YYYYMMDD.md
+python3 freespace/run.py free            # 可用空間的兩條規則：平平地低於 20% 約 61 分，再慢慢減少到唯讀，約 97 分
+python3 freespace/summarize.py > freespace/results/run-YYYYMMDD.md
 ```
 
-各情境可以平行跑（project 名稱與 port 不重疊）；`restore/` 與 `queue/` 的 README 都寫一次只跑一輪。腳本結束時會 `docker compose down -v`；中斷時手動跑
-`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`、`at-vm-restore`、`at-vm-queue`。
+各情境可以平行跑（project 名稱與 port 不重疊）；`restore/`、`queue/` 與 `freespace/` 一次只跑一輪。腳本結束時會 `docker compose down -v`；中斷時手動跑
+`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`、`at-vm-restore`、`at-vm-queue`、`at-vm-freespace`。
 
 ## 怎麼量
 
@@ -67,7 +70,7 @@ python3 queue/summarize.py > queue/results/run-YYYYMMDD.md
 - 每個故障只跑一次，持續 3–7 分鐘，比原始研究短；只能說明機制與量級，不是統計。
 - 流量極低（30 條 series、10 秒 scrape）。和流量有關的現象（例如 vmagent 的 pending bytes）不能外推。
 - log 產生器被拒絕（429）時不重送，真正的 shipper 通常會重送。
-- 沒有測：查詢飽和（429）、VL `allow_partial_response`、operator。磁碟真的寫滿時的 panic 已在 `disk/` 測過，只測了 single，cluster 的 vmstorage 寫到 0 沒有測。vmalert、Alertmanager、vmagent、VM single 本身停機、vmalert 的狀態寫回／還原與 vmagent 的磁碟 queue 另見文末「其他小實驗」。
+- 沒有測：查詢飽和（429）、VL `allow_partial_response`、operator。磁碟真的寫滿時的 panic 已在 `disk/` 測過，只測了 single，cluster 的 vmstorage 寫到 0 沒有測。vmalert、Alertmanager、vmagent、VM single 本身停機、vmalert 的狀態寫回／還原、vmagent 的磁碟 queue 與可用空間的規則另見文末「其他小實驗」。
 
 ## 結果：延遲矩陣（`matrix/`）
 
@@ -189,3 +192,4 @@ Log rule 視窗（`vl-logdelay.json`，唯讀前 11.7 分鐘）：
 | `up/` | vmagent 或 VM single 自己停機時，同一組資料上的 `up` 與資料新鮮度心跳看不看得到、另一個觀測端第幾秒看到、停機那段的資料補不補得回（`exp-vm-up`） | [up/README.md](up/README.md) |
 | `restore/` | vmalert 重啟後從 `ALERTS_FOR_STATE` 還原 `for` 時，結果和直覺不同的情況：停機時間算進 `for`、停機期間條件中斷、停機超過 lookback、`keep_firing_for`、路上多了 label、第一次評估時資料來源連不上、兩台設定相同（實驗參考 `exp-vm-restore`） | [restore/README.md](restore/README.md) |
 | `queue/` | vmagent 已經對寫入端回 204 的資料什麼時候還是會不見：SIGTERM 與 kill -9、queue 的檔案不對、遠端回 503／400／409、`-remoteWrite.disableOnDiskQueue`，以及 log、metric、規則看不看得到（`exp-vm-queue`） | [queue/README.md](queue/README.md) |
+| `freespace/` | 空間被別的東西佔掉時，`rules/victoriametrics/meta.yml` 的 `MetaVMDiskSpaceLow`（可用空間 ÷ 總量 < 20%）與 `MetaVMReadOnlySoon`（再加上照最近 6 小時的趨勢 4 小時內會低於唯讀門檻、至少要有 1 小時的資料）什麼時候響、比切唯讀早多久；沒有「1 小時的資料」這個條件的寫法在開頭會不會誤判；官方三條磁碟規則的算式有沒有結果（`exp-vm-freespace`） | [freespace/README.md](freespace/README.md) |

@@ -455,9 +455,12 @@ def round_nodisk(R, name):
     S, W = samples(R), writes(R)
     info = mark(R, "info")
     T = f"| {name} |"
-    o = [f"## 輪 {name}：`-remoteWrite.disableOnDiskQueue`" + ("（被測 vmagent `mem_limit` 128m）" if name == "nodisk128" else ""), "",
+    o = [f"## 輪 {name}：`-remoteWrite.disableOnDiskQueue`" + ("（被測 vmagent `mem_limit` 128m）" if name == "nodisk128" else "")
+         + ("（`MetaVMAgentDataDropped` 加上 `samples_dropped_total` 之後）" if name == "nodisk-rule" else ""), "",
          "被測 vmagent 加 `-remoteWrite.disableOnDiskQueue`、自己 scrape 自己的 `/metrics`（`scrape_interval` 5s）；"
-         "ok 30 秒 → 503 300 秒 → ok 60 秒 → 等 pending 是 0 → export 比對。", "",
+         "ok 30 秒 → 503 300 秒 → ok 60 秒 → 等 pending 是 0 → export 比對。"
+         + ("和輪 nodisk 相同的步驟與秒數；vmalert-obs 載入的是 `MetaVMAgentDataDropped` 加了第三行 "
+            "`or sum by (job, instance, url) (increase(vmagent_remotewrite_samples_dropped_total[5m])) > 0` 之後的 `meta.yml`。" if name == "nodisk-rule" else ""), "",
          f"| {name} | 項目 | 結果 |", "|---|---|---|"] + info_rows(R, f"{T} 起始 |", info)
     ex = mark(R, "export", "N1")
     if ex is None:
@@ -499,7 +502,59 @@ def round_nodisk(R, name):
     for f, d in mark(R, "final-alerts")["official_grep"].items():
         o.append(f"{T} 官方 `{f}` 裡含 samples_dropped／push_failures／queue_blocked 的行數 | "
                  f"{d['samples_dropped']}／{d['push_failures']}／{d['queue_blocked']} |")
+    if name == "nodisk-rule":
+        o += dropped_rule_rows(R, S, T, g503, gok, base)
     return o + [""]
+
+
+DROPS = ("vm_persistentqueue_bytes_dropped_total", "vmagent_remotewrite_packets_dropped_total",
+         "vmagent_remotewrite_samples_dropped_total")
+
+
+def dropped_rule_rows(R, S, T, g503, gok, base):
+    """MetaVMAgentDataDropped（加上 samples_dropped 那一行之後）：samples_dropped_total 第一次增加後幾秒 pending／firing、
+    當時三個丟棄數各自的增量、遠端恢復後多久解除。秒數是 mono 相減，取樣每 5 秒一筆。"""
+    name = "MetaVMAgentDataDropped"
+    o = []
+    b0 = agent_of(base[-1]) if base else {}
+    sd = "vmagent_remotewrite_samples_dropped_total"
+    inc = next((s for s in S if s["mono"] >= g503["mono"] and agent_of(s).get(sd) is not None and b0.get(sd) is not None
+                and agent_of(s)[sd] > b0[sd]), None)
+    before = sorted({alert_state(s, name) or "沒有" for s in S if s["mono"] < (inc or g503)["mono"]})
+    o.append(f"{T} {name} 在 `samples_dropped_total` 第一次增加之前 | 狀態：{'、'.join(before)} |")
+    if inc is None:
+        o.append(f"{T} `samples_dropped_total` 第一次增加 | 沒有 |")
+        return o
+    o.append(f"{T} `samples_dropped_total` 第一次增加 | 503 開始後約 {round(inc['mono'] - g503['mono'])} 秒（那一筆取樣比 503 前多 {fmt(agent_of(inc)[sd] - b0[sd])}） |")
+    p = first_state(S, name, inc["mono"], 1e18)
+    f = first_state(S, name, inc["mono"], 1e18, ("firing",))
+    o.append(f"{T} {name} pending／firing（從 `samples_dropped_total` 第一次增加算起） | "
+             + (f"約 {round(p['mono'] - inc['mono'])} 秒第一次是 {alert_state(p, name)}" if p else "沒有 pending／firing")
+             + (f"；約 {round(f['mono'] - inc['mono'])} 秒 firing" if f else "；沒有 firing")
+             + ("（第一次出現就是 firing，沒有看到 pending）" if p and f and p is f else "") + " |")
+    if f:
+        a = agent_of(f)
+        o.append(f"{T} firing 那一筆取樣時三個丟棄數比 503 前增加 | "
+                 + "、".join(f"`{g}` +{fmt(None if a.get(g) is None or b0.get(g) is None else a[g] - b0[g])}" for g in DROPS) + " |")
+        win = [s for s in S if f["mono"] - 300 <= s["mono"] <= f["mono"] and agent_of(s)]
+        if win:
+            a0 = agent_of(win[0])
+            o.append(f"{T} firing 前 5 分鐘內（被測 vmagent 的 `/metrics`，{len(win)} 筆取樣）三個丟棄數的增量 | "
+                     + "、".join(f"`{g}` +{fmt(None if a.get(g) is None or a0.get(g) is None else a[g] - a0[g])}" for g in DROPS) + " |")
+    last = S[-1]["mono"]
+    gone = next((s for s in S if s["mono"] > gok["mono"] and f and s["mono"] > f["mono"] and alert_state(s, name) is None), None)
+    o.append(f"{T} {name} 在遠端恢復（gate=ok）之後 | "
+             + (f"約 {round(gone['mono'] - gok['mono'])} 秒解除" if gone else
+                f"到最後一筆取樣（恢復後約 {round(last - gok['mono'])} 秒）都還是 {alert_state(S[-1], name) or '沒有'}，沒有看到解除") + " |")
+    lastinc = None
+    for a_, b_ in zip(S, S[1:]):
+        x, y = agent_of(a_).get(sd), agent_of(b_).get(sd)
+        if x is not None and y is not None and y > x:
+            lastinc = b_
+    if lastinc:
+        o.append(f"{T} `samples_dropped_total` 最後一次增加 | 503 開始後約 {round(lastinc['mono'] - g503['mono'])} 秒"
+                 f"（遠端恢復{'前' if lastinc['mono'] < gok['mono'] else '後'}約 {abs(round(gok['mono'] - lastinc['mono']))} 秒） |")
+    return o
 
 
 def changes(R, name):
@@ -527,7 +582,7 @@ def changes(R, name):
 
 
 def main():
-    rounds = {n: load(n) for n in ("kill", "wipe", "reject", "nodisk", "nodisk128")}
+    rounds = {n: load(n) for n in ("kill", "wipe", "reject", "nodisk", "nodisk128", "nodisk-rule")}
     have = {n: R for n, R in rounds.items() if R}
     first = min(R[0]["wall"] for R in have.values())
     day = time.strftime("%Y-%m-%d", time.localtime(first))
@@ -554,7 +609,7 @@ def main():
         L += round_wipe(have["wipe"])
     if "reject" in have:
         L += round_reject(have["reject"])
-    for n in ("nodisk", "nodisk128"):
+    for n in ("nodisk", "nodisk128", "nodisk-rule"):
         if n in have:
             L += round_nodisk(have[n], n)
     L += ["## 逐筆變化", ""]
