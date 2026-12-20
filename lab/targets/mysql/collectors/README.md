@@ -5,14 +5,16 @@
 資料庫那邊被丟下的查詢會不會繼續跑；`collect[]` 怎麼篩；同時幾個請求時資料庫看到幾條連線、帳號有連線上限時會怎樣；等鎖時 exporter 自己設的 `lock_wait_timeout`。
 MariaDB 11.4 做全部輪次，MySQL 8.4.7 只做 R0 與 R1。
 第三輪（R11–R15，只有 MariaDB 11.4）補前兩輪沒有變過的事：表的樣子（索引數、分區）、資料量、開著的交易與等鎖的連線、binlog 檔數、回應大小與 exporter 自己的記憶體與 CPU；見下面「第三輪」一節。
+第四輪（R16 與 pfs，只有 MariaDB 11.4）量連續抓或隔開抓一個 collector 時，另一條連線上每一筆單列更新的延遲分布，與 lock_sys 那把 latch（`lock_latch`）的等待；見下面「第四輪」一節。
 
-## 三輪
+## 各輪
 
 | 輪 | 目錄 | 實驗記錄 | 內容 |
 |---|---|---|---|
 | 第一輪 | `results/`（摘要 `results/run-20261219.md`） | `catalog/refs.d/mysql-collectors.yaml` 的 `exp-mysql-collectors` | R0–R8；14 個假設，一句裡預測好幾件事 |
 | 第二輪 | `results-2/`（摘要 `results-2/run-YYYYMMDD.md`） | 同一個檔的 `exp-mysql-collectors-2` | R0–R8 整套重跑並改六處，加 R5d、R9、R10；56 個一句一件事的假設，跑之前寫定在 `run.py` 開頭與實驗記錄 |
 | 第三輪 | `results-3/`（摘要 `results-3/run-20261219.md`）；試跑在 `results-3-pilot/` | 同一個檔的 `exp-mysql-collectors-3` | R13、R12、R11（含 R11b）、R14、R15；`run3.py`、`summarize3.py`、`compose-3.yml`、`init-3.sql`；58 個假設，跑之前寫定在 `run3.py` 開頭與實驗記錄 |
+| 第四輪 | `results-4/`（摘要 `results-4/run-20261220.md`）；三次試跑在 `results-4-pilot/`、`results-4-pilot2/`、`results-4-pilot3/` | 同一個檔的 `exp-mysql-collectors-4` | R16 與 pfs：連續抓或隔開抓一個 collector 時，另一條連線上每一筆更新的延遲分布，與 `lock_latch` 的等待；`run4.py`、`summarize4.py`、`compose-4.yml`、`init-4.sql`；18 個假設，跑之前寫定在 `run4.py` 開頭與實驗記錄；見下面「第四輪」一節 |
 
 第二輪改的六處：
 
@@ -122,6 +124,60 @@ python3 summarize3.py results-3 > results-3/run-YYYYMMDD.md  # 只讀 results-3/
 - R11 開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock。R12 的資料最多約 209 萬列，都在 buffer pool 與 tmpfs 裡。R14 的 binlog 檔都是 `FLUSH` 出來的小檔。
 - R15 的 `process_*`、`go_memstats_*` 是組回應時讀的值，所以相鄰兩次回應的差主要是前一次抓取的量。
 
+## 第四輪
+
+第三輪的 R11b 只量更新迴圈的總時間，分不出「每一筆都慢一點」和「少數幾筆被擋了幾毫秒」。第四輪改量**每一筆更新的延遲分布**，另外起一個只開 `lock_latch` instrument 的資料庫，看 lock_sys 那把 latch 的等待。前三輪的檔都沒有改。
+
+```bash
+python3 run4.py --out results-4 --reps 5 all            # 約 30 分鐘：A（R16）→ down -v → P（pfs）→ down -v
+python3 summarize4.py results-4 > results-4/run-YYYYMMDD.md  # 只讀 results-4/r16.jsonl、pfs.jsonl；結尾是假設的判定
+```
+
+也可以分段：`python3 run4.py --out DIR --reps N r16`、`... pfs`（pfs 讀 r16 的 n，要先有 `r16.jsonl`）；`--methods a,b` 只跑 R16 的幾種做法；`--out` 可以是絕對路徑；`python3 run4.py down` 清掉。
+runner 開始前會檢查沒有別的容器在跑（`alert-trust-docs` 除外）、沒有在跑的全套測試。
+
+兩個環境，都用 `compose-4.yml`（project `at-mycollectors4`，只開 `127.0.0.1:22711`），每個都是全新的資料庫：
+
+| 代號 | 怎麼起 | 給哪一段 |
+|---|---|---|
+| A | profile `a`：`mdb-a`（同第三輪 A 環境：MariaDB 11.4、`--max-connections=1200`、沒有 binlog、資料目錄 tmpfs）、`ex-all`（38 個全開）、`cli` | R16 |
+| P | profile `p`：`mdb-p`（同 `mdb-a`，啟動時加 `--performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON`）、`ex-all`、`cli` | pfs |
+
+`init-4.sql` 在第三輪的 `init.sql`、`init-mariadb.sql`、`init-3.sql` 之後跑，建程序 `lk.spin2(n)`：和 `lk.spin(n)` 相同的 n 次 autocommit 單列 `UPDATE lk.w`，每一次前後在程序裡讀 `SYSDATE(6)`（`NOW(6)` 在 routine 裡不會前進），把這一次的微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000）；小於 0 或大於 500000 微秒的筆是牆上時鐘跳動，另外算、不進分桶；最慢的 20 筆記在 MEMORY 引擎的暫存表。結束時回傳一列。
+
+| 段 | 做什麼 |
+|---|---|
+| R16 | L0（沒有額外連線）時先確認 exporter 首頁 `/` 回 200，並在連續抓 `/` 20 次的前後讀 `Connections`；再校正 n（沒有人抓時 `CALL lk.spin2(n)` 一次 2.0–3.0 秒），同一個 n 各跑一次 `lk.spin` 與 `lk.spin2`。級別 L0 與 L500W50（500 條連線各 `BEGIN` 後 `UPDATE lk.t` 自己那一列、閒著，再加 50 條等編號 1 那一列的連線），各 5 回；每一回裡 11 種做法各一次，順序每一回輪替一格：`alone`（沒有人抓）、`http_only`（連續抓 exporter 首頁，不查資料庫）、連續抓 `global_status`、`engine_innodb_status`、`info_schema.innodb_trx`、`info_schema.innodb_cmp`、`info_schema.userstats`、`info_schema.tablestats`，以及隔開抓（每次抓完等 0.15 秒）`info_schema.innodb_trx`、`global_status`、`engine_innodb_status`（名稱 `gap.<collector>`）。抓的執行緒在迴圈開始前 0.5 秒起、迴圈結束就停，每次抓取起一個 curl 行程，`collect[]` 只帶那一個 |
+| pfs | 環境 P，n 用 R16 校正的值。先在 L0 做 `alone`、`gap.info_schema.innodb_trx`、`gap.engine_innodb_status` 各 5 回（這一塊沒有假設，只記錄）；再在 L500W50 做 `alone`、連續抓 `global_status`、`engine_innodb_status`、`info_schema.innodb_trx`，與三個隔開抓的做法，各 5 回。每個迴圈開始前 `TRUNCATE TABLE performance_schema.events_waits_summary_global_by_event_name`，迴圈結束後讀 `lock_latch` 那一列的 `COUNT_STAR`、`SUM_TIMER_WAIT`、`MAX_TIMER_WAIT` |
+
+每個迴圈開始前把起始狀態弄成一樣：L500W50 先關掉全部撐鎖與等鎖的連線、等 `History list length` 降到 5000 以下（每秒看一次，最多 120 秒）、重建並核對（`innodb_trx` 的列數、`Innodb_row_lock_current_waits`、`work` 帳號的連線數），再固定等 5 秒；L0 只等 `History list length`。每個迴圈前後記 `History list length` 與主機的 `/proc/loadavg`，之後記資料庫容器的 `memory.current`（超過 2.7G 就停）。
+
+### 中斷與重跑
+
+某一段（R16 或 pfs）因為 runner 或環境出錯而中斷（連不上、級別核對不過、容器不見、記憶體守衛），runner 把那一段已經寫出的紀錄改名成 `<段>-aborted.jsonl` 留著（不用在任何表裡），結束並 `down -v`；之後用全新的容器把**那一段整段**重跑。假設不成立不是重跑的理由。
+正式跑（`results-4/`）只跑了一次：R16 1018 秒、pfs 583 秒（monotonic），兩段都沒有中斷，沒有重跑，目錄裡沒有 `-aborted` 的檔。
+
+### 三次試跑（都不被引用）
+
+| 目錄 | 和正式跑差在哪裡 |
+|---|---|
+| `results-4-pilot/` | 每種做法 2 回；分桶只有 11 桶（50 微秒以下一桶）；沒有 `http_only` 與隔開抓；L500W50 只建一次級別，各回之間 `History list length` 一直累積；pfs 是迴圈前後讀那一列再相減，沒有 TRUNCATE。摘要是當時的 `summarize4.py` 產生的，之後沒有重產 |
+| `results-4-pilot2/` | 每種做法 2 回；17 桶、有 `http_only`、每個迴圈前重建級別；沒有隔開抓，重建後沒有等 5 秒；pfs 只有 L500W50 的四種做法。摘要是當時的 `summarize4.py` 產生的 |
+| `results-4-pilot3/` | 每種做法 2 回；R16 只跑 `alone`、連續抓 `info_schema.innodb_trx` 與三個隔開抓的做法；pfs 沒有 L0 那一塊。第一次 pfs 中斷（`pfs-aborted.jsonl`：runner 讀狀態的用戶端碰到 `TLS/SSL error: certificate is not yet valid`），讀狀態的用戶端加 `--skip-ssl` 後整段重跑；那時 cli 容器裡的連線還沒有加 `--skip-ssl`。摘要是當時的 `summarize4.py` 產生的 |
+
+### 第四輪的限制
+
+- 單機、容器在同一台機器上，資料目錄在 tmpfs。只有 MariaDB 11.4.13 一個版本，MySQL 沒有量；每種做法 5 回，數字是這台機器這一次的。
+- 更新迴圈是一條連線連續做單列更新、每次各自 commit。每一筆的微秒數是程序裡 `SYSDATE(6)` 相減，所以 `lk.spin2` 比 `lk.spin` 慢：同一個 n、沒有人抓時，三次試跑各量一次，慢 32.7%、32.7%、47.7%；正式跑的那一次慢 50.3%。
+- 牆上時鐘會跳（約每 30 秒），`SYSDATE` 跟著跳；跳動的筆（小於 0 或大於 500000 微秒）不算進分桶、慢的更新與最大值，另外列；被跳動切到的那一筆更新本身的延遲量不到。
+- 只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量 latch 的持有時間怎麼隨交易數變。
+- 隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，所以「每抓一次」的數字可以搬過去，「整個迴圈合計」的不行。
+- 連續抓 `info_schema.innodb_trx` 走的是 MariaDB 的快取（距上次讀取超過 0.1 秒才重抓），所以連續抓的數字不是它平常的成本；隔開抓的才是。
+- 每次抓取起一個 curl 行程；不碰資料庫的 `http_only` 也讓迴圈變慢，所以迴圈總時間不拿來判斷鎖，只用每一筆的延遲與 `lock_latch` 的計數。
+- pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；它的數字和 R16 的不是同一個資料庫的。
+- 每個迴圈前重建級別（起約 1100 個行程）會讓主機的 loadavg 升高。正式跑 L500W50 開始迴圈時 1 分鐘的 loadavg：R16 1.07–14.85（中位 3.19）、pfs 0.88–18.39（中位 2.08）；L0 是 0.76–3.21。第二、三次試跑同一個位置的中位數在 19–26，那時同一台機器上另有別的工作在跑，高出來的部分有多少是重建造成的沒有分開量。每個迴圈的值都記在摘要裡。
+- 所有 `mariadb` 用戶端連線（runner 讀狀態的、撐鎖、等鎖、校正與更新迴圈的）都加 `--skip-ssl`：牆上時鐘往回跳時，資料庫啟動時自己產生的 TLS 憑證會變成「還沒生效」，用戶端驗證憑證就連不上（第三次試跑碰過）。每一筆更新的微秒數與 `lock_latch` 的計數都在伺服器裡算，連線有沒有 TLS 只影響建立連線那一下。
+
 ## 限制（前兩輪）
 
 - 只測到 2000 張空表、200 條閒著的連線、500 個沒有權限的帳號；單機、容器在同一台機器上，網路延遲幾乎是 0。每個量只有 5 次（R4 是 10 次），數字是這台機器這一次的，不代表其他環境。
@@ -136,4 +192,5 @@ python3 summarize3.py results-3 > results-3/run-YYYYMMDD.md  # 只讀 results-3/
 ## 清理
 
 `python3 run.py all` 與 `r8` 結束時會 `docker compose -p at-mycollectors down -v --remove-orphans`；分輪跑時用 `python3 run.py down`。第三輪是 `python3 run3.py down`（`all`、`r14`、`r15` 結束時會自己做）。
-確認：`docker ps -a --filter name=at-mycollectors` 與 `docker volume ls --filter name=at-mycollectors` 都沒有東西。
+第四輪是 `python3 run4.py down`（project `at-mycollectors4`；`all`、`r16`、`pfs` 結束或中斷時會自己做）。
+確認：`docker ps -a --filter name=at-mycollectors` 與 `docker volume ls --filter name=at-mycollectors` 都沒有東西（這兩個篩選也會列出 `at-mycollectors4`）。

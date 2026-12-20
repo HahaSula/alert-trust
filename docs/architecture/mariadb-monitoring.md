@@ -147,16 +147,36 @@ S 拉到 2m 以上時，沒有 range 的規則在 lookback 內可能撐不過一
 - `info_schema.innodb_trx` 在四個級別都小於 10ms（t3）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3]
 - 50 條連線等鎖時，`mysql_global_status_innodb_row_lock_current_waits` 讀到 50（t15）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3] `MariaDBRowLockWaits` 讀的就是這個值，看鎖不需要 `engine_innodb_status`。
 - 會不會拖慢別的連線：一條連線連續做單列更新，同時連續單獨抓某個 collector。500 筆交易加 50 條等鎖時，連續抓 `engine_innodb_status` 的更新迴圈比連續抓 `global_status` 的慢 9.2%（u3）。換算每抓一次 1.95ms（u5）。每一次抓取本身最大 17.8ms（u6）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3]
-- 但是沒有交易時，連續抓任何一個 collector 也讓更新迴圈慢 14.0%～24.4%（u1）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3] 這時 `engine_innodb_status` 那種做法也比 `global_status` 那種做法慢 9.1%，預期「差不到 8%」的那條假設不成立。所以這個實驗分不出那 9.2% 是不是鎖造成的。<span class="at-chip at-ev-inferred">推論</span>
-- 同樣 500 筆交易加 50 條等鎖時，連續抓 `info_schema.innodb_trx` 沒有比連續抓 `global_status` 慢：更新迴圈的中位數 2.466 秒對 2.688 秒（u4）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3]
+- 但是沒有交易時，連續抓任何一個 collector 也讓更新迴圈慢 14.0%～24.4%（u1）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3] 這時 `engine_innodb_status` 那種做法也比 `global_status` 那種做法慢 9.1%，預期「差不到 8%」的那條假設不成立。所以這個實驗分不出那 9.2% 是不是鎖造成的。下一小節改用每一筆更新的延遲來量。<span class="at-chip at-ev-inferred">推論</span>
+- 同樣 500 筆交易加 50 條等鎖時，連續抓 `info_schema.innodb_trx` 沒有比連續抓 `global_status` 慢：更新迴圈的中位數 2.466 秒對 2.688 秒（u4）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-3] 這是一個接一個抓，讀的是快取，見[下一小節](#split-locks)。<span class="at-chip at-ev-inferred">推論</span>
 - 這裡是一個做完馬上抓下一個，每回迴圈裡抓 123–230 次。平常的抓取間隔遠比這長。
+
+### 抓的時候拿的鎖擋別人多久 {#split-locks}
+
+一條連線在更新迴圈裡做 64,125 次單列更新（各自 commit），每一筆花多久在伺服器裡量。同時一個執行緒單獨抓某個 collector：「連續抓」是一個做完馬上下一個，「隔開抓」是每次抓完等 0.15 秒。每種做法 5 回。有交易的級別是 500 筆開著的交易加 50 條等鎖的連線，和上一小節最後一級相同。`lock_sys` 那把 latch 用另外起的資料庫量，只開 `wait/synch/rwlock/innodb/lock_latch` 這一個 performance_schema instrument。MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4]
+
+| 做法 | 有交易時每抓一次，花超過 1000 微秒的更新（筆） | 沒有交易時 | latch 每抓一次多拿（次） | latch 的等待每抓一次多（毫秒） | 單次最長的等待（毫秒，每一回） |
+|---|---|---|---|---|---|
+| 連續抓 `engine_innodb_status` | 0.97（w2） | 0.01（w5） | 1.15–1.16（w14） | 1.38（w16） | 2.03–3.35（w17） |
+| 隔開抓 `engine_innodb_status` | 0.93，已扣掉對照（w8） | -0.04（w9） | 1.18–1.24（w14） | 1.42（w16） | 2.11–2.92（w17） |
+| 連續抓 `info_schema.innodb_trx` | 0.00（w6） | — | 每一回只多 1 次（w13） | — | 中位數 0.019（w18） |
+| 隔開抓 `info_schema.innodb_trx` | 0.97，已扣掉對照（w7） | 0.00（w9） | 1.14–1.18（w12） | 1.51（w16） | 1.73–4.75（w17） |
+| `global_status`（連續與隔開） | 連續抓整回 0–4 筆，不是每抓一次（w4） | — | 0（w15） | — | 中位數 0.059／0.042（w18） |
+
+- 「對照」是同一級別隔開抓 `global_status` 的筆數。「多拿」「多」是和同一回沒有人抓時比。沒有人抓時，單次最長等待的中位數是 0.026 毫秒（w18）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4]
+- 有交易時，`engine_innodb_status` 每抓一次約有 1 筆更新花超過 1000 微秒；這些更新的微秒總和除以抓取次數是 1431.8 微秒（w2、w3）。同一回其他七種做法（沒有人抓、只抓 exporter 首頁、連續抓另外五個 collector）都不到它的一半（w4）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4]
+- `info_schema.innodb_trx` 一個接一個抓時，latch 每一回只多拿 1 次，慢的更新也幾乎沒有（w6、w13）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4] 這是因為快取距上次讀取超過 0.1 秒才重抓，一直有人讀就只重抓第一次。<span class="at-chip at-ev-inferred">推論</span> 隔開抓才每次重抓，慢的更新和 `engine_innodb_status` 差不多（w7、w12）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4] 所以上一小節 u4 的結果是讀快取，不是平常的成本。<span class="at-chip at-ev-inferred">推論</span>
+- 沒有交易時，兩個都量不到多出來的慢的更新（w5、w9）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4] performance_schema 那一段在沒有交易時另外記了 5 回，沒有事先寫定假設，只記錄：隔開抓 `info_schema.innodb_trx` 與 `engine_innodb_status`，每一回仍然多拿 19–22 次 latch；等待的總和每一回約 3.2–3.9 毫秒（3216567288–3878106408 皮秒），沒有人抓時約 3.5–3.9 毫秒（3485624208–3862936968 皮秒），在同一個量級。
+- `global_status` 不碰這把 latch：多拿的次數每一回都是 0（w15）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4]
+- 只抓 exporter 首頁、不查資料庫，更新迴圈總時間的中位數也比沒有人抓時長：2.741 對 2.473 秒（沒有交易）、2.778 對 2.503 秒（有交易）（w10、w11）。<span class="at-chip at-ev-tested">實測</span>[^exp-mysql-collectors-4] 所以迴圈總時間不拿來判斷鎖。<span class="at-chip at-ev-inferred">推論</span>
+- 怎麼用這些數字：能搬到平常抓取間隔的只有「每抓一次」的數字。只量了 500 筆交易加 50 條等鎖這一個級別、一條更新迴圈、MariaDB 11.4.13。
 
 ### 這個實驗沒有回答什麼 {#split-limits}
 
 - 有資料的表：資料在真的磁碟上、抓的時候有持續寫入、InnoDB 以外的引擎、schema 很多時。
 - 很多交易：大交易、很多列的鎖、deadlock、並行的寫入負載。只量了 500 筆各鎖一列的交易與一條更新迴圈。
-- 連續抓為什麼在沒有交易時也讓更新變慢：沒有查。
-- `engine_innodb_status` 拿的鎖實際擋別人多久：分不出來。
+- 連續抓為什麼在沒有交易時也讓更新變慢：不查資料庫、只抓 exporter 首頁也會變慢（見[上面](#split-locks)）；抓取這一側的開銷和資料庫裡的開銷沒有分開量。
+- 鎖的持有時間怎麼隨交易數變：只量了 500 筆交易加 50 條等鎖這一個級別。
 - 複製連線的數量（`slave_status` 等）：沒有量。
 - 真實負載下的鎖等待：只量了另一條連線 `LOCK TABLES` 的情況。
 - 兩個 job 的查詢會不會在資料庫裡疊起來。

@@ -3699,6 +3699,10 @@ monitor_queries:
           evidence: tested
           refs: [exp-mysql-collectors-3]
           tested_by: [exp-mysql-collectors-3#t13-global-status-small]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；一條連線在更新迴圈裡做 64,125 次單列更新（各自 commit）；同時一個執行緒單獨抓某個 collector，連續抓是一個做完馬上下一個，隔開抓是每次抓完等 0.15 秒；每種做法 5 回；有交易的級別是 500 筆開著的交易加 50 條等鎖的連線；`lock_sys` 那把 latch 用另外起的資料庫量，只開 `wait/synch/rwlock/innodb/lock_latch` 這一個 performance_schema instrument；平常的抓取間隔遠比這個長，只有每抓一次的數字可以搬過去）：有交易的級別連續抓與隔開抓 `global_status`，這把 latch 比同一回沒有人抓時多拿的次數每一回都是 0。每一回單次最長等待的中位數是 0.059 毫秒（連續抓）、0.042 毫秒（隔開抓），沒有人抓時是 0.026 毫秒。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w15-latch-global-status, exp-mysql-collectors-4#w18-latch-max-wait-others]
     series:
       by: [fixed]
       text: 每個值能解析成數字的 status 列送出一條 series，解析不了的略過；`Com_*`、`Handler_*` 這類前綴併成同一個 metric、用 label 區分，仍是一列一條。
@@ -3931,6 +3935,22 @@ monitor_queries:
           evidence: tested
           refs: [exp-mysql-collectors-3]
           tested_by: [exp-mysql-collectors-3#u4-trx-like-control-with-trx]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；一條連線在更新迴圈裡做 64,125 次單列更新（各自 commit），每一筆花多久在伺服器裡量；同時一個執行緒單獨抓某個 collector，連續抓是一個做完馬上下一個，隔開抓是每次抓完等 0.15 秒；每種做法 5 回；有交易的級別是 500 筆開著的交易加 50 條等鎖的連線；平常的抓取間隔遠比這個長，只有每抓一次的數字可以搬過去）：有交易的級別連續抓 `info_schema.innodb_trx`，5 回合計花超過 1000 微秒的更新 2 筆、抓取 1211 次（每抓一次 0.00 筆）。`lock_sys` 那把 latch（另外起的資料庫，只開 `wait/synch/rwlock/innodb/lock_latch` 這一個 performance_schema instrument）每一回只比同一回沒有人抓時多拿 1 次。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w6-trx-continuous-not-blocked, exp-mysql-collectors-4#w13-latch-trx-continuous]
+        - text: '一個接一個抓時快取一直有人讀，距上次讀取不會超過 0.1 秒，所以只有第一次重抓。上面 2.466 秒對 2.688 秒那一筆（連續抓時更新迴圈沒有比較慢）量到的是讀快取，不是平常每次 scrape 都重抓的成本。'
+          evidence: inferred
+          refs: [exp-mysql-collectors-4, mdb114-mon-trx-can-fn, mdb114-mon-trx-idle]
+          missing: '沒有逐次記每一次抓取有沒有重抓，只有 latch 多拿的次數。'
+        - text: '同上的條件：有交易的級別隔開抓（每次抓完等 0.15 秒，超過 0.1 秒），5 回合計花超過 1000 微秒的更新 92 筆；同一級別隔開抓 `global_status` 的是 9 筆；抓取 86 次，（92 − 9）÷ 86 = 0.97。latch 每抓一次多拿 1.17／1.14／1.17／1.18／1.16 次；等待時間每抓一次多 1.51 毫秒；每一回單次最長的等待是 2.22／4.75／1.73／1.95／2.72 毫秒。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w7-trx-spaced-blocks, exp-mysql-collectors-4#w12-latch-trx-spaced, exp-mysql-collectors-4#w16-latch-wait-per-scrape, exp-mysql-collectors-4#w17-latch-max-wait]
+        - text: '同上的條件：沒有任何開著的交易時隔開抓，扣掉同一級別隔開抓 `global_status` 的筆數，（8 − 8）÷ 78 = 0.00。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w9-spaced-no-trx]
     series:
       by: [fixed]
       text: 結果每一列（一種 `trx_state`）送兩條 series：`innodb_trx_transactions` 與 `innodb_trx_oldest_transaction_age_seconds`，label 只有 `state`。
@@ -3985,7 +4005,7 @@ monitor_queries:
       evidence: code
       refs: [mdb114-dg-is-innodb-trx, mdb114-mon-trx-fill-fn, mdb114-mon-trx-acl, mdb114-mon-trx-common-fill]
     placement: main
-    placement_why: '1 條規則讀它：`MariaDBLongTransaction`。表從 50 張到 2000 張，duration 中位數差 0.0ms（這一輪沒有交易）。工作量跟交易數走，重抓時拿 `lock_sys` 的獨占鎖（原始碼）；500 筆開著的交易加 50 條等鎖的連線時，duration 中位數是 0.8ms（沒有額外連線時 0.4ms）。'
+    placement_why: '1 條規則讀它：`MariaDBLongTransaction`。表從 50 張到 2000 張，duration 中位數差 0.0ms（這一輪沒有交易）。工作量跟交易數走，重抓時拿 `lock_sys` 的獨占鎖（原始碼）；500 筆開著的交易加 50 條等鎖的連線時，duration 中位數是 0.8ms（沒有額外連線時 0.4ms）。同樣的級別每次都重抓時，每抓一次也約有 1 筆更新花超過 1 毫秒（0.97，已扣掉對照），latch 的等待每抓一次多 1.51 毫秒；只有 1 條規則讀它、每次 scrape 送一條，所以留在主要的 job。只量了這一個級別。'
   - id: global-variables
     collectors: [global_variables]
     default: true
@@ -5348,6 +5368,30 @@ monitor_queries:
           evidence: inferred
           refs: [exp-mysql-collectors-3]
           missing: '要分出來，需要不受抓取本身開銷影響的量法（例如在伺服器端量每一次更新的延遲）；這個實驗沒有做。'
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；一條連線在更新迴圈裡做 64,125 次單列更新（各自 commit），每一筆花多久在伺服器裡量；同時一個執行緒單獨抓某個 collector，連續抓是一個做完馬上下一個，隔開抓是每次抓完等 0.15 秒；每種做法 5 回；有交易的級別是 500 筆開著的交易加 50 條等鎖的連線；平常的抓取間隔遠比這個長，只有每抓一次的數字可以搬過去）：有交易的級別連續抓 `engine_innodb_status` 時，5 回每一回花超過 1000 微秒的更新是 143／139／146／142／143 筆。同一回裡沒有人抓、只抓 exporter 首頁、連續抓 `global_status`、`info_schema.innodb_trx`、`info_schema.innodb_cmp`、`info_schema.userstats`、`info_schema.tablestats` 的，都不到它的一半（最多 5 筆）。5 回合計 713 筆、733 次抓取，每抓一次 0.97 筆；這些更新的微秒總和除以抓取次數是 1431.8 微秒。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w1-status-blocks-updates, exp-mysql-collectors-4#w2-status-one-per-scrape, exp-mysql-collectors-4#w3-status-blocked-time, exp-mysql-collectors-4#w4-others-not-blocked]
+        - text: '同上的條件：有交易的級別隔開抓 `engine_innodb_status`，5 回合計花超過 1000 微秒的更新 83 筆；同一級別隔開抓 `global_status` 的是 9 筆；抓取 80 次，（83 − 9）÷ 80 = 0.93。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w8-status-spaced-blocks]
+        - text: '同上的條件：沒有任何開著的交易時，連續抓 `engine_innodb_status` 5 回合計花超過 1000 微秒的更新 8 筆、抓取 1316 次（每抓一次 0.01 筆）。隔開抓時扣掉同一級別隔開抓 `global_status` 的筆數，（5 − 8）÷ 77 = -0.04，不比對照多。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w5-status-no-trx, exp-mysql-collectors-4#w9-spaced-no-trx]
+        - text: '同上的條件，`lock_sys` 那把 latch 另外量（另外起的資料庫，只開 `wait/synch/rwlock/innodb/lock_latch` 這一個 performance_schema instrument）：有交易的級別每抓一次 `engine_innodb_status`，拿這把 latch 的次數比同一回沒有人抓時多，連續抓每一回是 1.16／1.16／1.15／1.15／1.15 次，隔開抓是 1.18／1.18／1.18／1.18／1.24 次。等待時間每抓一次多 1.38 毫秒（連續抓）、1.42 毫秒（隔開抓）。每一回單次最長的等待，連續抓是 2.03／2.46／2.66／3.35／2.34 毫秒，隔開抓是 2.16／2.20／2.20／2.11／2.92 毫秒。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w14-latch-status, exp-mysql-collectors-4#w16-latch-wait-per-scrape, exp-mysql-collectors-4#w17-latch-max-wait]
+        - text: '同上的條件：只抓 exporter 首頁、不查資料庫時，更新迴圈總時間的中位數也比沒有人抓時長，沒有交易時 2.741 對 2.473 秒，有交易的級別 2.778 對 2.503 秒。連續抓首頁 20 次的前後，資料庫的 `Connections` 扣掉讀計數自己的連線後沒有增加。'
+          evidence: tested
+          refs: [exp-mysql-collectors-4]
+          tested_by: [exp-mysql-collectors-4#w10-http-only-slower, exp-mysql-collectors-4#w11-http-only-no-db]
+        - text: '所以前面那一筆「沒有交易時連續抓也讓更新迴圈變慢」，至少有一部分是抓取這一側的開銷，不是資料庫裡的鎖：每次抓取起一個行程、exporter 處理請求，都和資料庫在同一台機器上。迴圈總時間不能拿來判斷鎖。'
+          evidence: inferred
+          refs: [exp-mysql-collectors-4]
+          missing: '沒有把抓取這一側的開銷和資料庫裡的開銷分開量（例如把抓取放到另一台機器）。'
     series:
       by: [fixed]
       text: "exporter 逐行比對三個 metric。11.4.13 的輸出有 `read views open inside InnoDB` 這一行，所以送 1 條 `engine_innodb_read_views_open_inside_innodb`，不隨交易數變。"
@@ -5419,7 +5463,7 @@ monitor_queries:
       evidence: code
       refs: [mdb114-mon-st-priv, mdb114-mon-st-sqlcmd, mdb114-mon-st-hton]
     placement: on-demand
-    placement_why: '整段走訪交易清單期間獨占 `lock_sys`（原始碼）。只輸出 1 條 series，沒有規則讀它。500 筆開著的交易時 duration 中位數是 7.5ms（沒有額外連線時 0.4ms）；連續抓時每一次抓取最大 17.8ms；它是不是比別的 collector 更拖慢更新，這個實驗分不出來。'
+    placement_why: '整段走訪交易清單期間獨占 `lock_sys`（原始碼）。只輸出 1 條 series，沒有規則讀它。500 筆開著的交易時 duration 中位數是 7.5ms（沒有額外連線時 0.4ms）；連續抓時每一次抓取最大 17.8ms。500 筆開著的交易加 50 條等鎖的連線時，每抓一次約有 1 筆更新花超過 1 毫秒（0.97），latch 的等待每抓一次多 1.38 毫秒；沒有交易時每抓一次 0.01 筆。只量了這一個級別。'
 
   - id: pfs-statements-digest
     collectors: [perf_schema.eventsstatements]
@@ -5771,6 +5815,11 @@ monitor_queries:
       text: "每個 `COUNT_ALLOC > 0` 的 memory class 一列，每列 3 條 series（配置位元組數、釋放位元組數、目前使用位元組數），label 只有 `event_name`，會先去掉前綴 `memory/`。class 數由註冊的 memory instrument 決定，上限是 `performance_schema_max_memory_classes`，不隨連線數或資料量變。"
       evidence: code
       refs: [ex021-col-me-rowloop, ex021-col-me-where, mdb114-mon-me-var-classes]
+      also:
+        - text: '列數是配置過（`COUNT_ALLOC > 0`）的 class 數，同一台伺服器上會隨跑過的功能變多。實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）同一輪裡，`perf_schema.memory_events` 單獨抓的 sample 數在表的數量 50、500 時是 204，2000 時是 207：每個 class 3 條，多了一個 class。'
+          evidence: inferred
+          refs: [exp-mysql-collectors-2, ex021-col-me-where]
+          missing: '沒有記下多出來的是哪一個 class。'
     holds: []
     steps:
       - part: handler
@@ -6120,6 +6169,11 @@ map:
       counters: [Innodb_history_list_length]
       signals: [undo-history, long-transactions]
       cites: [purge]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs）：500 筆開著的交易（各自 `BEGIN` 後更新一列、閒著）加 50 條等鎖的連線時，另一條連線做了 1,582,380 次單列更新（各自 commit），之後 History list length 從 0 變成 1582380，增加量是更新次數的 100.00%。沒有開著的交易時做同樣次數的更新，之後（再開 100 筆交易確認狀態時）讀到的 History list length 是 0。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#u7-history-not-purged, exp-mysql-collectors-3#u8-history-purged-without-trx]
     - id: redo
       name: Redo log
       text: redo 空間快用完時 checkpoint 必須往前推；寫不夠快時寫入的執行緒要等。

@@ -1220,3 +1220,170 @@ refs:
             - "| z12-four-pfs-share | pass | 四個加起來 10240734、全部一起 13271718（77.2%） |"
         result: pass
         limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+  exp-mysql-collectors-4:
+    kind: experiment
+    title: "mysqld_exporter v0.21.0 實驗第四輪：連續抓或隔開抓一個 collector 時，另一條連線上每一筆單列更新的延遲分布，與 lock_sys 那把 latch（lock_latch）的等待（MariaDB 11.4.13）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/collectors/results-4/run-20261220.md"
+    hypotheses:
+      - id: w1-status-blocks-updates
+        claim: "L500W50 連續抓 engine_innodb_status 的每一回，慢的更新（超過 1000 微秒）都至少 50 筆"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w1-status-blocks-updates | pass | 每一回慢的更新 143／139／146／142／143 筆 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔"
+      - id: w2-status-one-per-scrape
+        claim: "L500W50 連續抓 engine_innodb_status，5 回合計的「慢的更新筆數 ÷ 抓取次數」介於 0.5 與 1.5"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w2-status-one-per-scrape | pass | 713 ÷ 733 = 0.97 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔"
+      - id: w3-status-blocked-time
+        claim: "L500W50 連續抓 engine_innodb_status，5 回合計的「慢的更新的微秒總和 ÷ 抓取次數」介於 700 與 3000 微秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w3-status-blocked-time | pass | 1049501 ÷ 733 = 1431.8 微秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔"
+      - id: w4-others-not-blocked
+        claim: "L500W50 的每一回，alone、http_only、連續抓 global_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats 這七種做法的慢的更新筆數，都不到同一回連續抓 engine_innodb_status 的一半"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w4-others-not-blocked | pass | 第 1 回 engine_innodb_status 143、其他最多 4（alone）；第 2 回 engine_innodb_status 139、其他最多 4（global_status）；第 3 回 engine_innodb_status 146、其他最多 2（info_schema.tablestats）；第 4 回 engine_innodb_status 142、其他最多 5（info_schema.tablestats）；第 5 回 engine_innodb_status 143、其他最多 1（info_schema.innodb_trx） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔"
+      - id: w5-status-no-trx
+        claim: "L0 連續抓 engine_innodb_status，5 回合計的「慢的更新筆數 ÷ 抓取次數」小於 0.2"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w5-status-no-trx | pass | 8 ÷ 1316 = 0.01 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔"
+      - id: w6-trx-continuous-not-blocked
+        claim: "L500W50 連續抓 info_schema.innodb_trx，5 回合計的「慢的更新筆數 ÷ 抓取次數」小於 0.2"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w6-trx-continuous-not-blocked | pass | 2 ÷ 1211 = 0.00 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔；連續抓 info_schema.innodb_trx 走的是快取（距上次讀取超過 0.1 秒才重抓），不是它平常的成本"
+      - id: w7-trx-spaced-blocks
+        claim: "L500W50 隔開抓 info_schema.innodb_trx（每次抓完等 0.15 秒），5 回合計的「（慢的更新筆數 − 同一級別隔開抓 global_status 的慢的更新筆數）÷ 隔開抓 info_schema.innodb_trx 的抓取次數」至少 0.5"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w7-trx-spaced-blocks | pass | （92 − 9）÷ 86 = 0.97 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔；連續抓 info_schema.innodb_trx 走的是快取（距上次讀取超過 0.1 秒才重抓），不是它平常的成本"
+      - id: w8-status-spaced-blocks
+        claim: "L500W50 隔開抓 engine_innodb_status（每次抓完等 0.15 秒），5 回合計的「（慢的更新筆數 − 同一級別隔開抓 global_status 的慢的更新筆數）÷ 隔開抓 engine_innodb_status 的抓取次數」至少 0.5"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w8-status-spaced-blocks | pass | （83 − 9）÷ 80 = 0.93 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔"
+      - id: w9-spaced-no-trx
+        claim: "L0 隔開抓 info_schema.innodb_trx 與隔開抓 engine_innodb_status，各自 5 回合計的「（慢的更新筆數 − 同一級別隔開抓 global_status 的慢的更新筆數）÷ 那種做法的抓取次數」都小於 0.4"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w9-spaced-no-trx | pass | info_schema.innodb_trx （8 − 8）÷ 78 = 0.00；engine_innodb_status （5 − 8）÷ 77 = -0.04 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每一筆的微秒數是程序裡 SYSDATE(6) 相減，牆上時鐘會跳，跳動的筆不算；只有一個有交易的級別（500 筆交易加 50 條等鎖），沒有量持有時間怎麼隨交易數變；連續抓與隔開抓的間隔都遠比平常的 scrape 間隔短，只有「每抓一次」的數字可以搬到平常的間隔；連續抓 info_schema.innodb_trx 走的是快取（距上次讀取超過 0.1 秒才重抓），不是它平常的成本"
+      - id: w10-http-only-slower
+        claim: "L0 與 L500W50 兩個級別，http_only 的迴圈總時間中位數都比同一級別 alone 的中位數長"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16（環境 A：compose-4.yml profile a，MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs；ex-all 38 個 collector 全開）：cli 容器裡一條連線 CALL lk.spin2(n)：n 次 autocommit 的單列 UPDATE lk.w，每一次前後在程序裡讀 SYSDATE(6)，把微秒數累計到 17 個分桶（上界 10、20、30、40、50、75、100、150、200、500、1000、2000、5000、10000、20000、50000、500000），小於 0 或大於 500000 的另外算；n 在 L0、沒有人抓時校正成一次 2.0–3.0 秒；級別 L0 與 L500W50（500 條連線各 BEGIN 後 UPDATE lk.t 自己那一列、閒著，再加 50 條等編號 1 那一列的連線）；做法 alone、http_only（連續抓 exporter 首頁）、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、info_schema.innodb_cmp、info_schema.userstats、info_schema.tablestats，以及隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status；抓的執行緒在迴圈開始前 0.5 秒起，每次抓取起一個 curl 行程、collect[] 只帶那一個；每個級別 5 回，每一回裡 11 種做法各一次、順序每一回輪替；L500W50 每個迴圈開始前關掉全部撐鎖與等鎖的連線、等 History list length 降到 5000 以下、重建並核對、再等 5 秒；L0 只等 History list length"
+        expect:
+          appear:
+            - "| w10-http-only-slower | pass | L0 http_only 2.741 秒、alone 2.473 秒；L500W50 http_only 2.778 秒、alone 2.503 秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；每次抓取起一個 curl 行程，主機上的開銷也算在迴圈裡；迴圈總時間的抖動比做法之間的差大，這一條只看方向"
+      - id: w11-http-only-no-db
+        claim: "連續抓 exporter 首頁 20 次的前後，資料庫的 Connections 計數扣掉讀計數自己的連線之後沒有增加"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R16 開始前（環境 A，L0）：先抓一次 exporter 首頁 / 確認 HTTP 200，再讀一次 SHOW GLOBAL STATUS 的 Connections、用和抓 collector 相同的 curl 寫法連續抓 / 20 次、再讀一次 Connections；後面那一次讀計數自己的連線扣 1"
+        expect:
+          appear:
+            - "| w11-http-only-no-db | pass | Connections 14 → 15，扣掉讀計數的連線後增加 0 |"
+        result: pass
+        limits: "只抓了 20 次、讀了一次前後；Connections 是全域計數，同一時間沒有其他連線在連"
+      - id: w12-latch-trx-spaced
+        claim: "隔開抓 info_schema.innodb_trx 的每一回，lock_latch 多拿的次數 ÷ 抓取次數都介於 0.8 與 2.0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w12-latch-trx-spaced | pass | gap.info_schema.innodb_trx 1.17／1.14／1.17／1.18／1.16 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
+      - id: w13-latch-trx-continuous
+        claim: "連續抓 info_schema.innodb_trx 的每一回，lock_latch 多拿的次數都不超過 5"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w13-latch-trx-continuous | pass | info_schema.innodb_trx 1／1／1／1／1 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
+      - id: w14-latch-status
+        claim: "連續抓 engine_innodb_status 與隔開抓 engine_innodb_status 的每一回，lock_latch 多拿的次數 ÷ 抓取次數都介於 0.8 與 2.0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w14-latch-status | pass | engine_innodb_status 1.16／1.16／1.15／1.15／1.15；gap.engine_innodb_status 1.18／1.18／1.18／1.18／1.24 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
+      - id: w15-latch-global-status
+        claim: "連續抓 global_status 與隔開抓 global_status 的每一回，lock_latch 多拿的次數都不超過 2"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w15-latch-global-status | pass | global_status 0／0／0／0／0；gap.global_status 0／0／0／0／0 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
+      - id: w16-latch-wait-per-scrape
+        claim: "連續抓 engine_innodb_status、隔開抓 engine_innodb_status、隔開抓 info_schema.innodb_trx 三種做法，各自 5 回合計的「（SUM_TIMER_WAIT − 同一回 alone 的 SUM_TIMER_WAIT）÷ 抓取次數」都介於 0.5 與 3.0 毫秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w16-latch-wait-per-scrape | pass | engine_innodb_status 1.38 毫秒；gap.engine_innodb_status 1.42 毫秒；gap.info_schema.innodb_trx 1.51 毫秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
+      - id: w17-latch-max-wait
+        claim: "連續抓 engine_innodb_status、隔開抓 engine_innodb_status、隔開抓 info_schema.innodb_trx 三種做法的每一回，MAX_TIMER_WAIT 都至少 0.5 毫秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w17-latch-max-wait | pass | engine_innodb_status 2.03／2.46／2.66／3.35／2.34 毫秒；gap.engine_innodb_status 2.16／2.20／2.20／2.11／2.92 毫秒；gap.info_schema.innodb_trx 2.22／4.75／1.73／1.95／2.72 毫秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
+      - id: w18-latch-max-wait-others
+        claim: "alone、連續抓 global_status、隔開抓 global_status、連續抓 info_schema.innodb_trx 四種做法，各自 5 回 MAX_TIMER_WAIT 的中位數都小於 0.5 毫秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "pfs（環境 P：compose-4.yml profile p，同環境 A，啟動時加 --performance-schema-instrument=wait/synch/rwlock/innodb/lock_latch=ON）：同 R16 的 lk.spin2(n)（n 用 R16 校正的值）與級別重建；L500W50 做 alone、連續抓 global_status、engine_innodb_status、info_schema.innodb_trx、隔開抓（每次抓完等 0.15 秒）info_schema.innodb_trx、global_status、engine_innodb_status，各 5 回、順序每一回輪替；每個迴圈開始前 TRUNCATE performance_schema.events_waits_summary_global_by_event_name，迴圈結束後讀 wait/synch/rwlock/innodb/lock_latch 那一列的 COUNT_STAR、SUM_TIMER_WAIT、MAX_TIMER_WAIT"
+        expect:
+          appear:
+            - "| w18-latch-max-wait-others | pass | alone 0.026 毫秒；global_status 0.059 毫秒；gap.global_status 0.042 毫秒；info_schema.innodb_trx 0.019 毫秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每種做法 5 回；數字是這台機器這一次的；更新迴圈是一條連線連續做單列更新、每次各自 commit；pfs 那一段是另外起的資料庫、只開一個 instrument，有它自己的開銷；只有 L500W50 一個有交易的級別；隔開抓的間隔是 0.15 秒，平常的 scrape 間隔遠比這個長，只有「每抓一次」的數字可以搬過去"
