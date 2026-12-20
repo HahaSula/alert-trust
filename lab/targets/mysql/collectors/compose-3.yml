@@ -1,0 +1,83 @@
+# 第三輪（run3.py）的 A、B 兩個環境；C 直接用 compose.yml 的 mdb 與 ex-all（原封不動）。
+# project 名稱仍是 at-mycollectors；只開 127.0.0.1:22701。一次只起一組，換場之前 down -v：
+#   profile a：mdb-a（同第二輪的 mdb，max_connections 1200，沒有 binlog）＋ ex-all ＋ cli（撐連線與更新迴圈的用戶端）
+#   profile b：mdb-b（同 mdb-a，再加 --log-bin）＋ ex-all
+# mdb-a 與 mdb-b 在網路上都叫 mdb，所以 ex-all 與 cli 不用改設定。資料目錄放 tmpfs；每個容器有記憶體上限。
+name: at-mycollectors
+
+x-all-collectors: &all
+  - --collect.global_status
+  - --collect.global_variables
+  - --collect.slave_status
+  - --collect.info_schema.processlist
+  - --collect.mysql.user
+  - --collect.info_schema.tables
+  - --collect.info_schema.schema_size
+  - --collect.info_schema.innodb_tablespaces
+  - --collect.info_schema.innodb_metrics
+  - --collect.info_schema.innodb_trx
+  - --collect.auto_increment.columns
+  - --collect.binlog_size
+  - --collect.perf_schema.tableiowaits
+  - --collect.perf_schema.indexiowaits
+  - --collect.perf_schema.tablelocks
+  - --collect.perf_schema.eventsstatements
+  - --collect.perf_schema.eventsstatementssum
+  - --collect.perf_schema.eventswaits
+  - --collect.perf_schema.file_events
+  - --collect.perf_schema.file_instances
+  - --collect.perf_schema.memory_events
+  - --collect.perf_schema.replication_group_members
+  - --collect.perf_schema.replication_group_member_stats
+  - --collect.perf_schema.replication_applier_status_by_worker
+  - --collect.sys.user_summary
+  - --collect.info_schema.userstats
+  - --collect.info_schema.clientstats
+  - --collect.info_schema.tablestats
+  - --collect.info_schema.schemastats
+  - --collect.info_schema.innodb_cmp
+  - --collect.info_schema.innodb_cmpmem
+  - --collect.info_schema.query_response_time
+  - --collect.engine_tokudb_status
+  - --collect.engine_innodb_status
+  - --collect.heartbeat
+  - --collect.slave_hosts
+  - --collect.info_schema.replica_host
+  - --collect.info_schema.rocksdb_perf_context
+
+x-mdb: &mdb
+  image: mariadb:11.4
+  environment: {MARIADB_ROOT_PASSWORD: rootpass}
+  tmpfs: [/var/lib/mysql:size=1500m]
+  mem_limit: 3g
+  volumes:
+    - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    - ./init-mariadb.sql:/docker-entrypoint-initdb.d/02-init.sql:ro
+    - ./init-3.sql:/docker-entrypoint-initdb.d/03-init.sql:ro
+
+services:
+  mdb-a:
+    <<: *mdb
+    profiles: [a]
+    command: [--server-id=1, --performance-schema=ON, --userstat=1, --max-connections=1200]
+    networks: {default: {aliases: [mdb]}}
+  mdb-b:
+    <<: *mdb
+    profiles: [b]
+    command: [--server-id=1, --performance-schema=ON, --userstat=1, --max-connections=1200, --log-bin]
+    networks: {default: {aliases: [mdb]}}
+
+  ex-all:
+    image: prom/mysqld-exporter:v0.21.0
+    profiles: [a, b]
+    environment: {MYSQLD_EXPORTER_PASSWORD: exporterpass}
+    mem_limit: 256m
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=mdb:3306", "--mysqld.username=exporter"]
+    command: *all
+    ports: ["127.0.0.1:22701:9104"]
+
+  cli:
+    image: mariadb:11.4
+    profiles: [a]
+    entrypoint: ["sleep", "infinity"]
+    mem_limit: 3g

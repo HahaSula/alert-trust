@@ -1,0 +1,111 @@
+# mysqld_exporter v0.21.0 每個 collector 單獨抓的耗時（見 README.md）。
+# project 名稱 at-mycollectors；只開 127.0.0.1:22701–22704。一次只起一組：
+#   profile mariadb：mdb（MariaDB 11.4）＋ ex-all／ex-pool1／ex-pool4／ex-default
+#   profile offset ：ex-offset（R5c 用，暫時佔 22704；先停 ex-default）
+#   profile mysql  ：my（MySQL 8.4.7）＋ ex-my（22701）
+# 資料目錄放 tmpfs；每個容器有記憶體上限。
+name: at-mycollectors
+
+x-all-collectors: &all
+  - --collect.global_status
+  - --collect.global_variables
+  - --collect.slave_status
+  - --collect.info_schema.processlist
+  - --collect.mysql.user
+  - --collect.info_schema.tables
+  - --collect.info_schema.schema_size
+  - --collect.info_schema.innodb_tablespaces
+  - --collect.info_schema.innodb_metrics
+  - --collect.info_schema.innodb_trx
+  - --collect.auto_increment.columns
+  - --collect.binlog_size
+  - --collect.perf_schema.tableiowaits
+  - --collect.perf_schema.indexiowaits
+  - --collect.perf_schema.tablelocks
+  - --collect.perf_schema.eventsstatements
+  - --collect.perf_schema.eventsstatementssum
+  - --collect.perf_schema.eventswaits
+  - --collect.perf_schema.file_events
+  - --collect.perf_schema.file_instances
+  - --collect.perf_schema.memory_events
+  - --collect.perf_schema.replication_group_members
+  - --collect.perf_schema.replication_group_member_stats
+  - --collect.perf_schema.replication_applier_status_by_worker
+  - --collect.sys.user_summary
+  - --collect.info_schema.userstats
+  - --collect.info_schema.clientstats
+  - --collect.info_schema.tablestats
+  - --collect.info_schema.schemastats
+  - --collect.info_schema.innodb_cmp
+  - --collect.info_schema.innodb_cmpmem
+  - --collect.info_schema.query_response_time
+  - --collect.engine_tokudb_status
+  - --collect.engine_innodb_status
+  - --collect.heartbeat
+  - --collect.slave_hosts
+  - --collect.info_schema.replica_host
+  - --collect.info_schema.rocksdb_perf_context
+
+x-exporter: &exporter
+  image: prom/mysqld-exporter:v0.21.0
+  environment: {MYSQLD_EXPORTER_PASSWORD: exporterpass}
+  mem_limit: 256m
+  profiles: [mariadb]
+
+services:
+  mdb:
+    image: mariadb:11.4
+    profiles: [mariadb]
+    environment: {MARIADB_ROOT_PASSWORD: rootpass}
+    command: [--server-id=1, --performance-schema=ON, --userstat=1, --max-connections=400]
+    tmpfs: [/var/lib/mysql:size=1500m]
+    mem_limit: 3g
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./init-mariadb.sql:/docker-entrypoint-initdb.d/02-init.sql:ro
+
+  ex-all:
+    <<: *exporter
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=mdb:3306", "--mysqld.username=exporter"]
+    command: *all
+    ports: ["127.0.0.1:22701:9104"]
+  ex-pool1:
+    <<: *exporter
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=mdb:3306", "--mysqld.username=exporter",
+                 "--exporter.max_open_connections=1"]
+    command: *all
+    ports: ["127.0.0.1:22702:9104"]
+  ex-pool4:
+    <<: *exporter
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=mdb:3306", "--mysqld.username=exporter",
+                 "--exporter.max_open_connections=4"]
+    command: *all
+    ports: ["127.0.0.1:22703:9104"]
+  ex-default:
+    <<: *exporter
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=mdb:3306", "--mysqld.username=exporter"]
+    command: []
+    ports: ["127.0.0.1:22704:9104"]
+  ex-offset:
+    <<: *exporter
+    profiles: [offset]
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=mdb:3306", "--mysqld.username=exporter",
+                 "--timeout-offset=3"]
+    command: *all
+    ports: ["127.0.0.1:22704:9104"]
+
+  my:
+    image: mysql:8.4.7
+    profiles: [mysql]
+    environment: {MYSQL_ROOT_PASSWORD: rootpass}
+    command: [--server-id=11, --max-connections=400]
+    tmpfs: [/var/lib/mysql:size=1500m]
+    mem_limit: 3g
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+  ex-my:
+    <<: *exporter
+    profiles: [mysql]
+    entrypoint: ["/bin/mysqld_exporter", "--mysqld.address=my:3306", "--mysqld.username=exporter"]
+    command: *all
+    ports: ["127.0.0.1:22701:9104"]

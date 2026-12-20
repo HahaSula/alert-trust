@@ -1,0 +1,1222 @@
+# mysqld_exporter v0.21.0 每個 collector 單獨抓的耗時與 sample 數、隨表／連線／帳號的數量怎麼變、連線池怎麼疊、期限、collect[]（lab/targets/mysql/collectors）。
+# MariaDB 11.4.13 做 R0–R7，MySQL 8.4.7 做 R0 與 R1（R8）。每個 claim 是量之前寫在 run.py 開頭的原文（H9b 是看過資料後才加，有註明）；
+# 每個 appear 字串都逐字取自 results/run-20261219.md。這台機器的牆上時鐘會跳，秒數用 monotonic、curl time_total 或 exporter 回報的 duration。
+refs:
+  exp-mysql-collectors:
+    kind: experiment
+    title: "mysqld_exporter v0.21.0 實驗：38 個 collector 各自單獨抓的 duration 與 sample 數，隨空表數（50／500／2000）、連線數（約 200）、帳號數（500）怎麼變；慢的 collector 在連線池 1／2／4 條時怎麼拖到其他 collector；超過 X-Prometheus-Scrape-Timeout-Seconds 期限時的回應與資料庫端的查詢；collect[] 的篩法；同時兩個請求的連線數（MariaDB 11.4.13、MySQL 8.4.7）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/collectors/results/run-20261219.md"
+    hypotheses:
+      - id: r0-mariadb
+        claim: "MariaDB 11.4 上 38 個全部抓（不帶 collect[]）HTTP 200、mysql_up 1；info_schema.innodb_tablespaces 與 perf_schema.replication_applier_status_by_worker 單獨抓 5 次的 collector_success 都是 0，exporter log 的錯誤是欄位不存在（Unknown column）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R0：ex-all（38 個全開）不帶 collect[] 抓 5 次，再每個 collector 以 collect[]=<名稱> 各抓 5 次；每個 collector 抓完讀 exporter log 新增的 ERROR 行"
+        expect:
+          appear:
+            - "| H0 r0-mariadb | fail |"
+            - "| R0 | `info_schema.innodb_tablespaces` | 1／1／1／1／1 | 30 | 1.7／2.1／2.4（5 次） |"
+            - "| R0 | `perf_schema.replication_applier_status_by_worker` | 0／0／0／0／0 | 0 | 0.4／0.5／0.5（5 次） | `level=ERROR source=exporter.go:217 msg=\"Error from scraper\" scraper=perf_schema.replication_applier_status_by_worker target=mdb:3306 err=\"Error 1054 (42S22): Unknown column 'WORKER_ID' in 'SELECT'\"` |"
+            - "不帶 `collect[]` 抓 5 次：HTTP 200；`mysql_up` 1；`collector_success` 的 collector 數 38；"
+        result: fail
+        limits: "前半成立（HTTP 200、mysql_up 1，即使有 6 個 collector_success 是 0）；perf_schema.replication_applier_status_by_worker 如預期因 Unknown column 'WORKER_ID' 失敗，但 info_schema.innodb_tablespaces 在 MariaDB 11.4.13 上 5 次都是 1、有 30 個 sample（T=0 時）。另外 4 個 collector_success 是 0：perf_schema.replication_group_members（表不存在）、perf_schema.replication_group_member_stats（Unknown system variable 'server_uuid'）、engine_tokudb_status（Unknown storage engine）、slave_hosts（權限不足）、info_schema.rocksdb_perf_context（表不存在）。只測單機、不是 replica"
+      - id: r1-duration-tables
+        claim: "「隨表的數量增加」定義為單獨抓 5 次的 duration 中位數 T=2000 ≥ T=50 的 3 倍，而且多出 20ms 以上。MariaDB 11.4 上符合的正好是 info_schema.tables、info_schema.schema_size、auto_increment.columns 三個；其他 35 個都不符合"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次"
+        expect:
+          appear:
+            - "| H1 r1-duration-tables | fail |"
+            - "- R1：duration 符合「增加」的 collector（8 個）：`info_schema.tables`, `info_schema.schema_size`, `info_schema.innodb_tablespaces`, `auto_increment.columns`, `perf_schema.tableiowaits`, `perf_schema.indexiowaits`, `perf_schema.tablelocks`, `perf_schema.file_instances`"
+            - "| R1 | `auto_increment.columns` | 58.5／60.2／71.1（5 次） | 115.8／127.5／134.2（5 次） | 653.7／666.9／711.2（5 次） | 11.1 | 102／1002／4002 | 是 |"
+            - "| R1 | `perf_schema.tablelocks` | 1.9／2.6／3.2（5 次） | 10.8／13.0／13.5（5 次） | 45.1／55.4／69.4（5 次） | 21.6 | 1040／10040／40040 | 是 |"
+        result: fail
+        limits: "預測的三個都符合，但另外 5 個也符合：info_schema.innodb_tablespaces（2.5→27.5ms）與四個讀每表一列的 perf_schema 表（tableiowaits、indexiowaits、tablelocks、file_instances）。全部一起抓的 time_total 中位數 T=50 0.137 秒、T=2000 1.678 秒。只有空表、一種表形狀、每級 5 次"
+      - id: r1-samples-tables
+        claim: "MariaDB 11.4 上單獨抓的 sample 數 T=2000 比 T=50 多的，是 info_schema.tables、auto_increment.columns、perf_schema.tableiowaits、perf_schema.indexiowaits、perf_schema.tablelocks、perf_schema.file_instances、info_schema.tablestats，以及 perf_schema.eventsstatements（但它最多 250 個 digest，所以 T=500 到 T=2000 不再增加）；其他 collector 的 sample 數三級都一樣"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：同上，比較每個 collector 單獨抓的 sample 數（扣掉 exporter 自己、go、process、promhttp 的 metric）"
+        expect:
+          appear:
+            - "| H2 r1-samples-tables | fail |"
+            - "- R1：sample 數 T=2000 比 T=50 多的 collector（8 個）：`info_schema.tables`, `info_schema.innodb_tablespaces`, `auto_increment.columns`, `perf_schema.tableiowaits`, `perf_schema.indexiowaits`, `perf_schema.tablelocks`, `perf_schema.file_instances`, `perf_schema.memory_events`"
+            - "| R1 | `info_schema.tablestats` | 1.1／1.2／1.5（5 次） | 1.3／1.4／1.6（5 次） | 1.1／1.3／1.3（5 次） | 1.0 | 51／51／51 | 否 |"
+            - "| R1 | `perf_schema.eventsstatements` | 1.7／1.8／2.1（5 次） | 2.6／3.5／6.7（5 次） | 8.7／9.4／11.9（5 次） | 5.3 | 0／0／0 | 否 |"
+        result: fail
+        limits: "每表固定幾個 sample 的 6 個符合預測（例如 perf_schema.tablelocks 每表 20 個：1040／10040／40040）；info_schema.innodb_tablespaces 有成功所以也增加；info_schema.tablestats 沒有增加（空表沒有讀到列，51／51／51）；perf_schema.eventsstatements 三級都是 0（COUNT(*) 是在沒有預設 schema 的連線上跑的，見 README 的限制）；perf_schema.memory_events 204→207 是記憶體事件多了幾種，和表數不一定有關"
+      - id: r8-mysql
+        claim: "MySQL 8.4.7 上 info_schema.tables、info_schema.schema_size、auto_increment.columns 三個也符合 H1 的增加定義，而且三個在 T=2000 的中位數都比 MariaDB 11.4 的 T=2000 中位數小"
+        versions: ["MySQL 8.4.7", "MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R8：MySQL 8.4.7 與一個 38 個全開的 exporter，做 R0 與 R1（T = 50、500、2000），和 MariaDB 的 R1 比"
+        expect:
+          appear:
+            - "| H3 r8-mysql | fail |"
+            - "| R8-R1 | `info_schema.tables` | 9.6／11.8／31.4（5 次） | 24.4／29.9／165.5（5 次） | 52.2／73.2／445.0（5 次） | 6.2 | 260／2510／10010 | 是 |"
+            - "| R8-R1 | `info_schema.schema_size` | 1.8／2.7／3.1（5 次） | 6.8／8.3／10.5（5 次） | 17.4／19.6／25.7（5 次） | 7.3 | 5／5／5 | 否 |"
+            - "| R8-R1 | `auto_increment.columns` | 46.7／50.3／53.8（5 次） | 176.1／185.1／229.4（5 次） | 1571.7／1625.3／1879.1（5 次） | 32.3 | 104／1004／1472 | 是 |"
+            - "- R8-R1：duration 符合「增加」的 collector（5 個）：`info_schema.tables`, `info_schema.innodb_tablespaces`, `auto_increment.columns`, `perf_schema.indexiowaits`, `perf_schema.tablelocks`"
+        result: fail
+        limits: "info_schema.tables 符合且比 MariaDB 小（73.2 對 181.4ms）；info_schema.schema_size 比 MariaDB 小很多（19.6 對 132.8ms）但只多 16.9ms、不到 20ms，不符合定義；auto_increment.columns 符合但比 MariaDB 大（1625.3 對 666.9ms），而且 T=2000 只有 1472 個 sample（MariaDB 4002）。MySQL 的 info_schema.tables 每一級第 1 次單獨抓都特別慢（T=2000：445.0ms，其他 4 次 52.2～82.3），重跑一次也一樣。這台 MySQL 的 table_open_cache 4000、table_definition_cache 2000（MariaDB 2000、400）"
+      - id: r2-connections
+        claim: "「隨連線數增加」定義為約 200 條連線時的中位數 ≥ 同一輪開連線前的 2 倍，而且多出 5ms 以上。符合的正好是 info_schema.processlist 與 sys.user_summary 兩個"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R2：T=2000，先每個 collector 單獨抓 5 次，再用映像裡的 mariadb 用戶端開 200 條 SELECT SLEEP(1800)（Threads_connected 1→201），每個 collector 單獨抓 5 次，KILL 後確認回到 1"
+        expect:
+          appear:
+            - "| H4 r2-connections | fail |"
+            - "| R2 | `info_schema.processlist` | 1.0／1.3／2.1（5 次） | 4.3／5.0／5.1（5 次） | 3.9 | 0→4 | 否 |"
+            - "| R2 | `sys.user_summary` | 3.8／4.8／6.0（5 次） | 9.3／10.4／12.1（5 次） | 2.2 | 30→40 | 是 |"
+            - "- released：`{'Threads_connected': 1, 'Threads_running': 1}`"
+        result: fail
+        limits: "sys.user_summary 符合（4.8→10.4ms）；info_schema.processlist 變成 3.9 倍但只多 3.7ms，不到 5ms。200 條連線都是同一個帳號、同一種狀態，processlist collector 依 user、host、command、state 分組，sample 只多 4 個；連線分散在很多帳號與狀態時沒有測"
+      - id: r3-accounts
+        claim: "建 500 個帳號後，sample 數增加的只有 mysql.user（至少多 2000 個）；沒有任何 collector 的 duration 符合「中位數 ≥ 建帳號前 2 倍且多 5ms 以上」"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R3：T=2000，先每個 collector 單獨抓 5 次，再建 500 個沒有權限的帳號（mysql.user 8→508 列），每個 collector 單獨抓 5 次"
+        expect:
+          appear:
+            - "| H5 r3-accounts | fail |"
+            - "| R3 | `mysql.user` | 1.8／1.9／2.3（5 次） | 8.3／10.2／11.3（5 次） | 5.5 | 32→2032 | 是 |"
+            - "- R3：sample 數增加的 collector：`mysql.user`（32→2032）"
+        result: fail
+        limits: "sample 數那一半成立（只有 mysql.user，32→2032）；duration 那一半不成立：mysql.user 1.9→10.2ms，符合增加定義。帳號沒有連線過，sys.user_summary 與 userstats 只列有活動的帳號，所以沒有變；500 個帳號都連線過時沒有測"
+      - id: r4-wait-included
+        claim: "collector_duration_seconds 包含等連線的時間。連線池 1 條、heartbeat 慢 3 秒時，10 次裡至少 5 次，其他五個 collector 至少一個的 duration ≥ 2.5 秒；heartbeat 不慢（SLEEP 0）時，10 次的其他五個都 < 0.5 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4：collect[] 取 heartbeat、global_status、global_variables、info_schema.innodb_metrics、info_schema.innodb_trx、info_schema.processlist；heartbeat 的 view 裡 SLEEP 設 0 與 3 秒；ex-pool1 各抓 10 次"
+        expect:
+          appear:
+            - "| H6 r4-wait-included | pass |"
+            - "| R4 | 3 | 1 | 0.010／3.013／3.039（50 次） | 9／10 |"
+            - "| R4 | 0 | 1 | 0.002／0.025／0.037（50 次） | 0／10 |"
+        result: pass
+        limits: "10 次裡 9 次至少一個其他 collector 等了約 3 秒（其中 7 次是五個全部）；沒有等的那幾次是 heartbeat 比較晚拿到連線。有一次 SLEEP(3) 本身只睡了約 2.5 秒（牆上時鐘跳動），那一次其他五個是 2.5 秒左右。只測了連線池 1 條"
+      - id: r4-pool2
+        claim: "連線池 2 條與 4 條時，heartbeat 慢 3 秒的 10 次裡，其他五個的 duration 都 < 0.5 秒；三種連線池、兩種 SLEEP 下，curl 的 time_total 減去最慢的那個 collector 的 duration 都在 0～0.3 秒之間；connection 那一筆都 < 0.1 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4：同上，ex-all（2 條）與 ex-pool4（4 條）各抓 10 次；另算 time_total − 最慢、time_total − 六個相加"
+        expect:
+          appear:
+            - "| H7 r4-pool2 | pass |"
+            - "| R4 | 3 | 2 | 0.003／0.021／0.032（50 次） | 0／10 |"
+            - "| R4 | 3 | 4 | 0.002／0.005／0.026（50 次） | 0／10 |"
+        result: pass
+        limits: "其他五個在連線池 2 條時最多 0.032 秒、4 條時 0.026 秒；time_total − 最慢 0.010～0.285 秒，大的那幾次是 curl 的 time_total 受牆上時鐘跳動影響（同一次的 monotonic 差得少，見結果檔的時鐘一節）；connection 最大 0.004 秒。只有一個慢的 collector；兩個以上同時慢時連線池 2 條會怎樣沒有測"
+      - id: r5a-deadline
+        claim: "heartbeat 慢 8 秒、帶標頭 3（offset 預設 0.25，期限 2.75 秒）時，5 次都在 2.7～3.5 秒內回來、HTTP 200、有 mysql_up 1；heartbeat 的 collector_success 0，其他五個 1 且它們的 metric 都在；exporter 回應之後資料庫的 processlist 裡那條查詢還在跑，要到請求開始後約 8 秒才消失"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5a：SLEEP 8，同樣六個 collector，ex-all 帶標頭 3 抓 5 次；回應之後一直用 docker exec 讀 information_schema.processlist（exporter 帳號），記到那條查詢消失"
+        expect:
+          appear:
+            - "| H8 r5a-deadline | fail |"
+            - "| R5a | 4 | 200 | 2.758 | 2.769 | 1 | 0／2.747 | 1／1／1／1／1 | 0.018 | 是 |"
+            - "| R5a | 1 | 2.982 | 是 | Query／2／User sleep | 4.878 | 5.214 |"
+            - "| R5a | 2 | 3.012 | 是 | Query／2／User sleep | 4.228 | 4.562 |"
+            - "- `level=ERROR source=exporter.go:217 msg=\"Error from scraper\" scraper=heartbeat target=mdb:3306 err=\"context deadline exceeded\"`"
+        result: fail
+        limits: "前面都成立：monotonic 2.769～2.778 秒回來、HTTP 200、mysql_up 1、heartbeat success 0（log：context deadline exceeded）、其他五個 success 1 且 metric 都在；回應後第一次讀 processlist 時查詢 5 次都還在（Query、User sleep）。不成立的是消失的時間：從請求開始約 4.6～5.4 秒就讀不到了，不是 8 秒。為什麼是這個時間點（伺服器多久發現客戶端斷線）這裡沒有驗證；讀 processlist 約 0.3 秒一次"
+      - id: r5bc-no-deadline
+        claim: "不帶標頭時 5 次都要 ≥ 7.9 秒才回來、heartbeat 的 collector_success 1；--timeout-offset 3 配標頭 3 時同樣 ≥ 7.9 秒，exporter log 有一行說 timeout offset 太大的錯誤"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5b：SLEEP 8，ex-all 不帶標頭抓 5 次；R5c：暫時停 ex-default，用同一個埠起 --timeout-offset=3 的 exporter，帶標頭 3 抓 5 次並讀它的 log，做完移除並起回 ex-default"
+        expect:
+          appear:
+            - "| H9 r5bc-no-deadline | fail |"
+            - "| R5b | 2 | 200 | 7.773 | 7.445 | 1 | 1／7.413 | 1／1／1／1／1 | 0.024 | 是 |"
+            - "- `level=ERROR source=mysqld_exporter.go:288 msg=\"Error getting timeout from Prometheus header\" err=\"timeout offset (3.000000) should be lower than prometheus scrape timeout (3.000000)\"`"
+        result: fail
+        limits: "行為成立（10 次的 heartbeat 都是 success 1、log 有那一行錯誤、沒有期限），但門檻 7.9 秒不成立：R5b 有一次 7.445 秒（monotonic）、R5c 有一次 7.028 秒（monotonic），那兩次 exporter 回報的 heartbeat duration 也只有 7.413、7.001 秒，是 SLEEP(8) 本身提早結束，推測和這台機器的牆上時鐘跳動有關（未驗證）。行為的部分改用 r5bc-waits-for-query 判定"
+      - id: r5bc-waits-for-query
+        claim: "（看過 R5 的資料後才加，r5bc-no-deadline 原文不改）不帶標頭、或 --timeout-offset 3 配標頭 3 時，exporter 等慢的查詢自己結束才回應：10 次的 heartbeat collector_success 都是 1，而且 monotonic 經過時間減去 heartbeat 的 duration 都 < 0.1 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5b 與 R5c 的 10 次，用每一行的 monotonic 經過時間與 exporter 回報的 heartbeat duration"
+        expect:
+          appear:
+            - "| H9b r5bc-waits-for-query | pass | 10 次的 heartbeat success 1；monotonic − heartbeat duration 0.021～0.045 秒；heartbeat duration 7.001／8.001／8.004（10 次） 秒 |"
+        result: pass
+        limits: "看過資料後才加的假設；SLEEP 只有 8 秒一種；只用了 MariaDB"
+      - id: r6-collect
+        claim: "collect[] 只能縮小：(a) ex-all 帶 global_status 只有 collect.global_status；(b) ex-all 帶不存在的名稱時 collector label 的集合與不帶參數相同；(c) ex-default 帶啟動時沒開的 info_schema.innodb_trx 時與 ex-default 不帶參數相同（預設的 6 個）；(d) ex-default 帶 global_status 與 info_schema.innodb_trx 時只有 collect.global_status"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R6：四種情況與兩個 exporter 不帶參數的對照，各 5 次，比 mysql_exporter_collector_success 的 collector label 集合"
+        expect:
+          appear:
+            - "| H10 r6-collect | pass |"
+            - "| R6 | a | ex-all | global_status | 1 個：`collect.global_status` |"
+            - "- R6 (b) 與不帶參數的 label 集合相同：是"
+            - "- R6 (c) 與 ex-default 不帶參數的 label 集合相同：是"
+            - "| R6 | d | ex-default | global_status, info_schema.innodb_trx | 1 個：`collect.global_status` |"
+        result: pass
+        limits: "只測了 /metrics，沒有測 /probe；名稱只試了一個不存在的"
+      - id: r7-concurrency
+        claim: "heartbeat 慢 5 秒、同時送兩個請求時，資料庫看到 exporter 帳號的連線數最大值是兩個請求各自連線池的總和：ex-all 是 4、ex-pool4 是 8（5 次都是）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R7：SLEEP 5，同時對 ex-all 送兩個請求（六個 collector），期間每 0.5 秒（monotonic 排程）用 docker exec 數 processlist 裡 exporter 帳號的連線；再對 ex-pool4 做；各 5 次"
+        expect:
+          appear:
+            - "| H11 r7-concurrency | fail |"
+            - "- R7：ex-all 的連線數最大值 4／4／4／4／4（5 次）"
+            - "- R7：ex-pool4 的連線數最大值 4／4／4／4／4（5 次）"
+        result: fail
+        limits: "ex-all 符合（4）；ex-pool4 讀到的最大值也是 4，不是 8。每 0.5 秒讀一次只看得到撐住 5 秒的那段：每個請求是 heartbeat 佔著的 1 條加上 1 條閒置連線，其他 collector 幾十毫秒內就做完，那時開的額外連線讀不到。看到的是「慢查詢期間持續的連線數」，不是瞬間的最大值"
+      - id: r1-opened-tables
+        claim: "MariaDB 11.4、T=2000 時，info_schema.tables、info_schema.schema_size、auto_increment.columns 單獨抓一次，Opened_tables 或 Opened_table_definitions 的差值（扣掉只讀計數本身的對照）至少 1000；T=50 時不到 100；perf_schema.* 的 collector 在 T=2000 時兩個差值都不到 10"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：單獨抓的第 1 次前後各用 docker exec 的用戶端讀一次 Opened_tables、Opened_table_definitions 等 8 個計數，減去每一級 3 次「連讀兩次」對照的中位數"
+        expect:
+          appear:
+            - "| H12 r1-opened-tables | fail |"
+            - "| R1 | `info_schema.schema_size` | 2000 | 2001 | 2001 | 0 | 2002 | 2001 | 3200 | 3 | 1 |"
+            - "| R1 | `auto_increment.columns` | 2000 | 2168 | 2226 | 0 | 2442 | 2168 | 10307 | 239 | 40 |"
+            - "| R1 | `info_schema.tables` | 2000 | 9 | 9 | 0 | 10 | 9 | 2017 | 6 | 0 |"
+        result: fail
+        limits: "info_schema.schema_size（2001）、auto_increment.columns（2226）在 T=2000 符合，T=50 都是 0，perf_schema.* 在 T=2000 都是 0；info_schema.tables 只有 9，不到 1000。T=500 時三個都是 0（table_open_cache 2000、table_definition_cache 400 的這組設定下）。只量了每一級單獨抓的第 1 次；計數是全域的，同一時間沒有其他連線在做事"
+  exp-mysql-collectors-2:
+    kind: experiment
+    title: "mysqld_exporter v0.21.0 實驗第二輪：一句一件事的假設（跑之前寫定），重跑 R0–R8 並改六處（R1 的 COUNT(*) 有預設 schema、每次讀計數、R1c 調大 table cache、R4t 兩個慢的、R6(e)、R0 的 slave_hosts 權限），新增 R5d（純計算的慢查詢）、R9（等鎖）、R10（MAX_USER_CONNECTIONS 3）（MariaDB 11.4.13、MySQL 8.4.7）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/collectors/results-2/run-20261219.md"
+    hypotheses:
+      - id: a1-up-with-failed-collectors
+        claim: "38 個 collector 全開、不帶 collect[] 抓 5 次：每次都是 HTTP 200、mysql_up 1，collector_success 是 0 的正好是 engine_tokudb_status、info_schema.rocksdb_perf_context、perf_schema.replication_applier_status_by_worker、perf_schema.replication_group_member_stats、perf_schema.replication_group_members、slave_hosts 這 6 個"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R0：ex-all（38 個全開，連線池 2）不帶 collect[] 抓 5 次，再每個 collector 以 collect[]=<名稱> 單獨抓 5 次，讀 exporter log 新增的非 INFO 行"
+        expect:
+          appear:
+            - "| a1-up-with-failed-collectors | pass | HTTP 200、mysql_up 1；success 0 的數目 6／6／6／6／6，和那 6 個相同 5／5 次 |"
+        result: pass
+        limits: "單機、不是 replica；只有 MariaDB 11.4.13 一個版本"
+      - id: a2-applier-by-worker-fails
+        claim: "perf_schema.replication_applier_status_by_worker 單獨抓 5 次的 collector_success 都是 0，exporter log 的錯誤含 Unknown column 'WORKER_ID'"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R0：ex-all（38 個全開，連線池 2）不帶 collect[] 抓 5 次，再每個 collector 以 collect[]=<名稱> 單獨抓 5 次，讀 exporter log 新增的非 INFO 行"
+        expect:
+          appear:
+            - "| a2-applier-by-worker-fails | pass | success 0／0／0／0／0；log 含 Unknown column 'WORKER_ID'：是 |"
+        result: pass
+        limits: "單機、不是 replica；只有 MariaDB 11.4.13 一個版本"
+      - id: a3-innodb-tablespaces-ok
+        claim: "info_schema.innodb_tablespaces 單獨抓 5 次的 collector_success 都是 1，sample 數大於 0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R0：ex-all（38 個全開，連線池 2）不帶 collect[] 抓 5 次，再每個 collector 以 collect[]=<名稱> 單獨抓 5 次，讀 exporter log 新增的非 INFO 行"
+        expect:
+          appear:
+            - "| a3-innodb-tablespaces-ok | pass | success 1／1／1／1／1；sample 數 30 |"
+        result: pass
+        limits: "單機、不是 replica；只有 MariaDB 11.4.13 一個版本"
+      - id: a4-slave-hosts-needs-grant
+        claim: "slave_hosts 單獨抓 5 次的 collector_success 都是 0、錯誤是 1227 且訊息含 REPLICATION MASTER ADMIN；給 exporter 帳號 REPLICATION MASTER ADMIN 之後單獨抓 5 次都是 1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R0：照原本的權限單獨抓 slave_hosts 5 次；之後 GRANT REPLICATION MASTER ADMIN ON *.* TO 'exporter'@'%'，再單獨抓 5 次，最後 REVOKE 回來"
+        expect:
+          appear:
+            - "| a4-slave-hosts-needs-grant | pass | 原本的權限 success 0／0／0／0／0（log 含 1227 與 REPLICATION MASTER ADMIN：是）；給權限後 1／1／1／1／1 |"
+            - "- R0 給權限後 `slave_hosts`：collector_success 1／1／1／1／1；sample 數 0；duration 0.2／0.3／0.3（5 次）"
+        result: pass
+        limits: "給了權限後 sample 數是 0（這台不是 primary、沒有 replica 接上）；只證明權限錯誤消失，沒有測有 replica 時的輸出"
+      - id: a5-success-without-data
+        claim: "info_schema.query_response_time 與 info_schema.replica_host 單獨抓 5 次的 collector_success 都是 1，sample 數都是 0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R0：ex-all（38 個全開，連線池 2）不帶 collect[] 抓 5 次，再每個 collector 以 collect[]=<名稱> 單獨抓 5 次，讀 exporter log 新增的非 INFO 行"
+        expect:
+          appear:
+            - "| a5-success-without-data | pass | info_schema.query_response_time success 1／1／1／1／1、sample 數 0；info_schema.replica_host success 1／1／1／1／1、sample 數 0 |"
+        result: pass
+        limits: "單機、不是 replica；只有 MariaDB 11.4.13 一個版本"
+      - id: b1-info-schema-three-grow
+        claim: "info_schema.tables、info_schema.schema_size、auto_increment.columns 三個的中位數，T=2000 都至少是 T=50 的 3 倍，而且多出 20ms 以上"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b1-info-schema-three-grow | pass | info_schema.tables 5.3→183.8ms（34.7 倍）；info_schema.schema_size 1.7→154.3ms（93.2 倍）；auto_increment.columns 63.3→739.9ms（11.7 倍） |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b2-per-table-five-grow
+        claim: "perf_schema.tableiowaits、perf_schema.indexiowaits、perf_schema.tablelocks、perf_schema.file_instances、info_schema.innodb_tablespaces 五個的中位數，T=2000 都至少是 T=50 的 3 倍，而且多出 10ms 以上"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b2-per-table-five-grow | pass | perf_schema.tableiowaits 1.3→45.2ms（35.1 倍）；perf_schema.indexiowaits 2.6→118.3ms（46.4 倍）；perf_schema.tablelocks 2.8→61.5ms（21.7 倍）；perf_schema.file_instances 2.7→26.0ms（9.5 倍）；info_schema.innodb_tablespaces 2.4→26.6ms（11.1 倍） |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b3-status-like-flat
+        claim: "global_status、global_variables、slave_status、binlog_size、info_schema.processlist、info_schema.innodb_metrics、info_schema.innodb_trx、engine_innodb_status 八個的中位數，T=2000 比 T=50 多不到 10ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b3-status-like-flat | pass | T=2000 − T=50 的中位數差（ms）：global_status 1.7、global_variables 0.4、slave_status 0.0、binlog_size 0.0、info_schema.processlist -0.5、info_schema.innodb_metrics -0.5、info_schema.innodb_trx 0.0、engine_innodb_status 0.0 |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b4-auto-increment-largest
+        claim: "T=2000 時 38 個 collector 裡中位數最大的是 auto_increment.columns，至少 300ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b4-auto-increment-largest | pass | 最大的是 auto_increment.columns，739.9ms |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b5-all-together-time
+        claim: "38 個全部一起抓 5 次的經過時間中位數，T=2000 至少是 T=50 的 5 倍，而且至少 1.0 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b5-all-together-time | pass | 經過時間中位數 T=50 0.128 秒、T=2000 1.681 秒（13.1 倍） |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b6-samples-per-table
+        claim: "單獨抓的 sample 數，T=2000 減 T=50 的差正好是：info_schema.tables 9750、info_schema.innodb_tablespaces 5850、auto_increment.columns 3900、perf_schema.tableiowaits 15600、perf_schema.indexiowaits 23400、perf_schema.tablelocks 39000（每多一張表各多 5、3、2、8、12、20 個）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b6-samples-per-table | pass | 差（sample 數中位數）：info_schema.tables 9750、info_schema.innodb_tablespaces 5850、auto_increment.columns 3900、perf_schema.tableiowaits 15600、perf_schema.indexiowaits 23400、perf_schema.tablelocks 39000 |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b6f-file-instances-samples
+        claim: "perf_schema.file_instances 單獨抓的 sample 數，T=2000 比 T=50 至少多 15000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b6f-file-instances-samples | pass | perf_schema.file_instances 1252→16852，多 15600 |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b7-all-together-samples
+        claim: "38 個全部一起抓的 sample 數，T=50 時 5 次都少於 10000，T=2000 時 5 次都多於 100000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b7-all-together-samples | pass | T=50 7698／7698／7698／7698／7690；T=2000 124544／124544／124536／124536／124552 |"
+        result: pass
+        limits: "只有空表、一種表形狀（主鍵加一個次要索引）、每級 5 次；table_open_cache 2000、table_definition_cache 400（MariaDB 11.4 預設）；數字是這台機器這一次的"
+      - id: b8-first-scrape-opens-tables
+        claim: "T=2000（table_open_cache 2000）時，info_schema.schema_size 與 auto_increment.columns 單獨抓的第 1 次，Opened_tables 的差值都至少 1000；T=500 時都少於 100"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b8-first-scrape-opens-tables | pass | 第 1 次的 Opened_tables 差值：info_schema.schema_size T=500 0／T=2000 2001、auto_increment.columns T=500 0／T=2000 2168 |"
+        result: pass
+        limits: "計數是全域的，扣掉只讀計數本身的對照；T=500 時兩個都是 0。這組 cache 設定（2000／400）下才成立"
+      - id: b9-overflows-every-scrape
+        claim: "T=2000（table_open_cache 2000）時，info_schema.schema_size 單獨抓的 5 次裡至少 4 次，Table_open_cache_overflows 的差值至少 1000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b9-overflows-every-scrape | pass | schema_size 5 次的 Table_open_cache_overflows 差值 2001／2001／2001／2001／2001 |"
+            - "| R1 | `info_schema.schema_size` | T2000 | 2001／2001／2001／2001／2001 | 2001／2001／2001／2001／2001 | 2001／2001／2001／2001／2001 |"
+        result: pass
+        limits: "table_open_cache 2000 而 lab 的表正好 2000 張加上系統表；cache 再大時見 b10"
+      - id: b9t-tables-reopens-too
+        claim: "T=2000（table_open_cache 2000）時，info_schema.tables 單獨抓的 5 次裡至少 3 次，Opened_tables 的差值至少 1000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b9t-tables-reopens-too | pass | info_schema.tables 5 次的 Opened_tables 差值 5／2001／2001／2001／2001 |"
+        result: pass
+        limits: "5 次裡第 1 次只有 5，其他 4 次 2001；第 1 次為什麼少沒有查"
+      - id: b10-bigger-cache-no-overflow
+        claim: "把 table_open_cache 與 table_definition_cache 都調到 4000 並暖身之後（R1c），info_schema.schema_size 單獨抓的 5 次，Table_open_cache_overflows 的差值都少於 50"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1c：T=2000 的量測做完後 SET GLOBAL table_open_cache=4000, table_definition_cache=4000，暖身（每張表 SELECT COUNT(*) 一次，三個 collector 各單獨抓一次不計），再三個各單獨抓 5 次、每次前後讀計數；做完改回原值"
+        expect:
+          appear:
+            - "| b10-bigger-cache-no-overflow | pass | R1c schema_size 5 次的 Table_open_cache_overflows 差值 0／0／0／0／0 |"
+            - "| R1c | `info_schema.schema_size` | T2000c | 0／0／0／0／0 | 0／0／0／0／0 | 0／0／0／0／0 |"
+        result: pass
+        limits: "兩個 cache 都調到 4000 而且暖身過；只量了 info_schema.tables、info_schema.schema_size、auto_increment.columns 三個；duration 也從約 154ms 降到約 23ms（見結果檔 R1c 一節）"
+      - id: b11-statements-sum-grows
+        claim: "perf_schema.eventsstatementssum 的中位數，T=2000（跑過 2000 種不同的語句）至少是 T=50 的 3 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b11-statements-sum-grows | pass | 1.0→9.2ms（8.9 倍） |"
+        result: pass
+        limits: "這一輪的 COUNT(*) 有預設 schema；不同語句的數目是 T 的一部分，與表的數目一起變"
+      - id: b12-eventsstatements-capped
+        claim: "perf_schema.eventsstatements 單獨抓的 sample 數，T=500 與 T=2000 相同，而且大於 0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R1：T = 50、500、2000 張空 InnoDB 表（累加，主鍵 AUTO_INCREMENT 加一個次要索引，分在 4 個 schema），每一級先在各自的 schema 下（USE）對每張表 SELECT COUNT(*) 一次，再每個 collector 單獨抓 5 次（每一次前後用 docker exec 的用戶端讀 8 個計數），全部一起抓 5 次"
+        expect:
+          appear:
+            - "| b12-eventsstatements-capped | pass | sample 數 T=50 1007、T=500 4750、T=2000 4750 |"
+        result: pass
+        limits: "collector 預設 limit 250；T=500 時已經到上限"
+      - id: c1-global-status-flat-at-200
+        claim: "約 200 條閒著的連線時（Threads_connected 至少 200），global_status 的中位數比開連線前多不到 5ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R2：T=2000，先每個 collector 單獨抓 5 次，再用映像裡的 mariadb 用戶端開 200 條 SELECT SLEEP(1800)，確認 Threads_connected，每個 collector 單獨抓 5 次，最後 KILL 掉"
+        expect:
+          appear:
+            - "| c1-global-status-flat-at-200 | pass | Threads_connected 201；global_status 4.9→5.3ms |"
+        result: pass
+        limits: "200 條連線都是同一個帳號、都在 SELECT SLEEP；連線分散在很多帳號與狀態時沒有測"
+      - id: c2-processlist-doubles
+        claim: "約 200 條連線時，info_schema.processlist 的中位數至少是開連線前的 2 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R2：T=2000，先每個 collector 單獨抓 5 次，再用映像裡的 mariadb 用戶端開 200 條 SELECT SLEEP(1800)，確認 Threads_connected，每個 collector 單獨抓 5 次，最後 KILL 掉"
+        expect:
+          appear:
+            - "| c2-processlist-doubles | pass | 1.5→5.3ms（3.5 倍） |"
+        result: pass
+        limits: "200 條連線都是同一個帳號、都在 SELECT SLEEP；連線分散在很多帳號與狀態時沒有測"
+      - id: c3-user-summary-grows
+        claim: "約 200 條連線時，sys.user_summary 的中位數至少是開連線前的 1.5 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R2：T=2000，先每個 collector 單獨抓 5 次，再用映像裡的 mariadb 用戶端開 200 條 SELECT SLEEP(1800)，確認 Threads_connected，每個 collector 單獨抓 5 次，最後 KILL 掉"
+        expect:
+          appear:
+            - "| c3-user-summary-grows | pass | 5.6→11.4ms（2.1 倍） |"
+        result: pass
+        limits: "200 條連線都是同一個帳號、都在 SELECT SLEEP；連線分散在很多帳號與狀態時沒有測"
+      - id: d1-mysql-user-samples
+        claim: "建 500 個帳號後，mysql.user 單獨抓的 sample 數正好多 2000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R3：T=2000，先每個 collector 單獨抓 5 次，再建 500 個沒有權限的帳號，每個 collector 單獨抓 5 次"
+        expect:
+          appear:
+            - "| d1-mysql-user-samples | pass | 32→2032，多 2000 |"
+        result: pass
+        limits: "500 個帳號都沒有權限、沒有連線過"
+      - id: d2-mysql-user-duration
+        claim: "建 500 個帳號後，mysql.user 的中位數至少是建帳號前的 3 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R3：T=2000，先每個 collector 單獨抓 5 次，再建 500 個沒有權限的帳號，每個 collector 單獨抓 5 次"
+        expect:
+          appear:
+            - "| d2-mysql-user-duration | pass | 1.6→9.0ms（5.6 倍） |"
+        result: pass
+        limits: "500 個帳號都沒有權限、沒有連線過"
+      - id: e1-pool1-duration-includes-wait
+        claim: "連線池 1 條、heartbeat 慢 3 秒時，10 次裡至少 5 次，其他五個 collector 至少有一個的 duration 不小於 2.5 秒；heartbeat 不慢時 10 次的其他五個都小於 0.5 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4：collect[] 取 heartbeat、global_status、global_variables、info_schema.innodb_metrics、info_schema.innodb_trx、info_schema.processlist；heartbeat 的 view 裡 SLEEP 設 0 與 3；ex-pool1、ex-all、ex-pool4 各抓 10 次"
+        expect:
+          appear:
+            - "| e1-pool1-duration-includes-wait | pass | SLEEP 3：9／10 次；SLEEP 0 其他五個最大 0.024 秒 |"
+            - "| R4 | 3 | 1 | 0.001／3.014／3.032（50 次） | 9／10 |"
+        result: pass
+        limits: "只有 heartbeat 這一個可控的慢查詢（R4t 再加 auto_increment.columns）；連線池 1／2／4 三種；每種 10 次"
+      - id: e2-pool2-one-slow-no-wait
+        claim: "連線池 2 條與 4 條、heartbeat 慢 3 秒時，各 10 次的其他五個 collector 的 duration 都小於 0.5 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4：collect[] 取 heartbeat、global_status、global_variables、info_schema.innodb_metrics、info_schema.innodb_trx、info_schema.processlist；heartbeat 的 view 裡 SLEEP 設 0 與 3；ex-pool1、ex-all、ex-pool4 各抓 10 次"
+        expect:
+          appear:
+            - "| e2-pool2-one-slow-no-wait | pass | 其他五個最大：連線池 2 0.032 秒、連線池 4 0.020 秒 |"
+        result: pass
+        limits: "只有 heartbeat 這一個可控的慢查詢（R4t 再加 auto_increment.columns）；連線池 1／2／4 三種；每種 10 次"
+      - id: e3-pool2-two-slow-wait
+        claim: "連線池 2 條、heartbeat 慢 3 秒再加上 auto_increment.columns（T=2000）時，10 次裡至少 5 次，其餘四個 collector 至少有一個的 duration 不小於 0.3 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4t：T=2000，SLEEP 3，collect[] 取 heartbeat、auto_increment.columns、global_status、global_variables、info_schema.innodb_metrics、info_schema.innodb_trx；ex-all（2 條）與 ex-pool4 各抓 10 次"
+        expect:
+          appear:
+            - "| e3-pool2-two-slow-wait | pass | 連線池 2：其餘四個至少一個 ≥ 0.3 秒 10／10 次；其餘四個最大 0.871 秒 |"
+            - "| R4t | 2 | 0.005／0.784／0.871（40 次） | 10／10 |"
+        result: pass
+        limits: "只有 heartbeat 這一個可控的慢查詢（R4t 再加 auto_increment.columns）；連線池 1／2／4 三種；每種 10 次"
+      - id: e4-pool4-two-slow-no-wait
+        claim: "同樣的六個 collector 在連線池 4 條時，10 次的其餘四個 collector 的 duration 都小於 0.3 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4t：T=2000，SLEEP 3，collect[] 取 heartbeat、auto_increment.columns、global_status、global_variables、info_schema.innodb_metrics、info_schema.innodb_trx；ex-all（2 條）與 ex-pool4 各抓 10 次"
+        expect:
+          appear:
+            - "| e4-pool4-two-slow-no-wait | pass | 連線池 4：其餘四個最大 0.056 秒 |"
+            - "| R4t | 4 | 0.002／0.008／0.056（40 次） | 0／10 |"
+        result: pass
+        limits: "只有 heartbeat 這一個可控的慢查詢（R4t 再加 auto_increment.columns）；連線池 1／2／4 三種；每種 10 次"
+      - id: e5-connection-duration-small
+        claim: "R4 與 R4t 的每一次抓取，collector 是 connection 的那一筆 duration 都小於 0.1 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R4 與 R4t 的全部抓取，讀 collector=\"connection\" 那一筆"
+        expect:
+          appear:
+            - "| e5-connection-duration-small | pass | 80 次的 connection 最大 0.005 秒 |"
+        result: pass
+        limits: "只有 heartbeat 這一個可控的慢查詢（R4t 再加 auto_increment.columns）；連線池 1／2／4 三種；每種 10 次"
+      - id: f1-deadline-response
+        claim: "heartbeat 慢 8 秒（SLEEP）、標頭 3 時，5 次的經過時間都在 2.6 到 3.2 秒之間，都是 HTTP 200、mysql_up 1，heartbeat 的 collector_success 是 0，其他五個是 1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5a：heartbeat 的 view 用 SLEEP 8，同樣六個 collector，ex-all 帶標頭 3 抓 5 次；回應之後一直用 docker exec 讀 information_schema.processlist（exporter 帳號）到那條查詢消失；讀 exporter log"
+        expect:
+          appear:
+            - "| f1-deadline-response | pass | 經過時間 2.767／2.770／2.773（5 次） 秒；HTTP 200；heartbeat success 0 |"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: f2-deadline-others-present
+        claim: "同一組 5 次回應裡，其他五個 collector 各自的 metric 都在"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5a：heartbeat 的 view 用 SLEEP 8，同樣六個 collector，ex-all 帶標頭 3 抓 5 次；回應之後一直用 docker exec 讀 information_schema.processlist（exporter 帳號）到那條查詢消失；讀 exporter log"
+        expect:
+          appear:
+            - "| f2-deadline-others-present | pass | 5 次五個都在 |"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: f3-deadline-log
+        claim: "同一組 5 次，exporter log 有 scraper=heartbeat 且錯誤是 context deadline exceeded 的行"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5a：heartbeat 的 view 用 SLEEP 8，同樣六個 collector，ex-all 帶標頭 3 抓 5 次；回應之後一直用 docker exec 讀 information_schema.processlist（exporter 帳號）到那條查詢消失；讀 exporter log"
+        expect:
+          appear:
+            - "| f3-deadline-log | pass | 5 次裡有那一行的次數 5／5 |"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: f4-sleep-query-still-running
+        claim: "同一組 5 次，exporter 回應之後第一次讀 processlist 時，那條 SLEEP 的查詢都還在"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5a：heartbeat 的 view 用 SLEEP 8，同樣六個 collector，ex-all 帶標頭 3 抓 5 次；回應之後一直用 docker exec 讀 information_schema.processlist（exporter 帳號）到那條查詢消失；讀 exporter log"
+        expect:
+          appear:
+            - "| f4-sleep-query-still-running | pass | 回應後第一次讀到時還在 5／5 次 |"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: f5-sleep-query-gone-before-8s
+        claim: "同一組 5 次，那條 SLEEP 的查詢第一次讀不到的時間都在請求開始後 4.0 到 6.5 秒之間"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5a：heartbeat 的 view 用 SLEEP 8，同樣六個 collector，ex-all 帶標頭 3 抓 5 次；回應之後一直用 docker exec 讀 information_schema.processlist（exporter 帳號）到那條查詢消失；讀 exporter log"
+        expect:
+          appear:
+            - "| f5-sleep-query-gone-before-8s | pass | 第一次讀不到 5.313、5.085、5.084、4.382、5.231 秒 |"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: f6-compute-query-runs-to-end
+        claim: "慢的查詢改成純計算（直接跑的中位數 D 至少 6 秒）、標頭 3 時（R5d），5 次回應的經過時間都小於 3.2 秒，而那條查詢最後一次還在 processlist 的時間都不早於請求開始後 0.8×D 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5d：view 改用 BENCHMARK（純計算），先用用戶端直接跑 view 校正次數、記 3 次的 monotonic 時間（中位數 D）；再六個 collector、ex-all、標頭 3 抓 5 次，回應後一直讀 processlist 到那條查詢消失"
+        expect:
+          appear:
+            - "| f6-compute-query-runs-to-end | pass | D 6.660 秒；經過時間 2.768／2.771／2.775（5 次） 秒；最後一次還在 7.552、8.014、7.961、8.382、8.623 秒（0.8×D = 5.328） |"
+            - "- R5d：BENCHMARK 次數 11952519；直接跑 3 次 7.331、6.660、6.628 秒，中位數 D = 6.660 秒"
+            - "| R5d | 1 | 200 | 2.768 | 1 | 0／2.748 | 1／1／1／1／1 | 是 | 7.552 | 7.831 | 1.13 |"
+        result: pass
+        limits: "校正時那一次 7.626 秒，之後直接跑 3 次的中位數 D 只有 6.660 秒（任務要的是約 7–10 秒）；BENCHMARK 只是一種純計算的查詢；每 0.3 秒讀一次 processlist"
+      - id: f7-no-header-waits
+        claim: "不帶標頭時，5 次的 heartbeat collector_success 都是 1，經過時間都至少 6 秒，而且經過時間減 heartbeat 的 duration 都小於 0.1 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5b：SLEEP 8，ex-all 不帶標頭抓 5 次"
+        expect:
+          appear:
+            - "| f7-no-header-waits | pass | success 1／1／1／1／1；經過時間 7.411／8.024／8.026（5 次） 秒；經過時間 − heartbeat duration 0.019～0.025 秒 |"
+        result: pass
+        limits: "有一次 SLEEP(8) 本身提早結束（經過時間 7.411 秒），這台機器的牆上時鐘會跳"
+      - id: f8-offset-ge-header-waits
+        claim: "--timeout-offset 3 配標頭 3 時，5 次的 heartbeat collector_success 都是 1，經過時間都至少 6 秒，exporter log 有含 timeout offset 的錯誤行"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R5c：SLEEP 8，暫時停 ex-default，用同一個埠起 --timeout-offset=3 的 exporter，帶標頭 3 抓 5 次並讀它的 log；做完移除、起回 ex-default"
+        expect:
+          appear:
+            - "| f8-offset-ge-header-waits | pass | success 1／1／1／1／1；經過時間 6.868／8.027／8.035（5 次） 秒 |"
+        result: pass
+        limits: "同上，有一次經過時間 6.868 秒"
+      - id: f9-lock-wait-two-seconds
+        claim: "另一條連線鎖住 heartbeat 讀的表時（R9），heartbeat 單獨抓 5 次的 collector_success 都是 0，duration 都在 1.5 到 3.5 秒之間，exporter log 的錯誤含 Lock wait timeout exceeded"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R9：另一條連線 LOCK TABLES heartbeat.ctl WRITE 撐住，heartbeat 單獨抓（ex-all，標頭 10）5 次，讀 exporter log；其中一次前後把 general_log（log_output=TABLE）打開再關掉，從 mysql.general_log 找 exporter 連線送的含 lock_wait_timeout 的語句；最後放掉鎖"
+        expect:
+          appear:
+            - "| f9-lock-wait-two-seconds | pass | success 0／0／0／0／0；duration 2.001／2.001／2.002（5 次） 秒 |"
+            - "- `level=ERROR source=exporter.go:217 msg=\"Error from scraper\" scraper=heartbeat target=mdb:3306 err=\"Error 1205 (HY000): Lock wait timeout exceeded; try restarting transaction\"`"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: f10-lock-wait-set-by-exporter
+        claim: "general_log 裡 exporter 的連線送了一條把 lock_wait_timeout 設成 2 的語句"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R9：另一條連線 LOCK TABLES heartbeat.ctl WRITE 撐住，heartbeat 單獨抓（ex-all，標頭 10）5 次，讀 exporter log；其中一次前後把 general_log（log_output=TABLE）打開再關掉，從 mysql.general_log 找 exporter 連線送的含 lock_wait_timeout 的語句；最後放掉鎖"
+        expect:
+          appear:
+            - "| f10-lock-wait-set-by-exporter | pass | 符合的語句 1 條，例如 `SET lock_wait_timeout = 2` |"
+            - "| R9 | 3703 | Query | `SET lock_wait_timeout = 2` |"
+        result: pass
+        limits: "讀 processlist 約 0.3 秒一次；SLEEP 只有 8 秒一種；伺服器多久發現客戶端斷線的機制這裡沒有驗證"
+      - id: g1-collect-narrows
+        claim: "38 個全開的 exporter 帶 collect[]=global_status 時，5 次的 collector_success 都只有 collect.global_status 一個"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R6：ex-all 與 ex-default 各帶不同的 collect[]（含兩個不帶參數的對照），各 5 次，比 mysql_exporter_collector_success 的 collector label 集合"
+        expect:
+          appear:
+            - "| g1-collect-narrows | pass | 1／1／1／1／1 個 |"
+        result: pass
+        limits: "只測了 /metrics，沒有測 /probe；不存在的名稱只試了一個"
+      - id: g2-unknown-name-runs-all
+        claim: "38 個全開的 exporter 帶 collect[]=no_such_collector 時，5 次的 collector_success 都是 38 個 collector，和不帶參數相同"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R6：ex-all 與 ex-default 各帶不同的 collect[]（含兩個不帶參數的對照），各 5 次，比 mysql_exporter_collector_success 的 collector label 集合"
+        expect:
+          appear:
+            - "| g2-unknown-name-runs-all | pass | 38／38／38／38／38 個 |"
+        result: pass
+        limits: "只測了 /metrics，沒有測 /probe；不存在的名稱只試了一個"
+      - id: g3-disabled-name-runs-default
+        claim: "只開預設 6 個的 exporter 帶 collect[]=info_schema.innodb_trx 時，5 次的 collector_success 都是預設的 6 個，和不帶參數相同"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R6：ex-all 與 ex-default 各帶不同的 collect[]（含兩個不帶參數的對照），各 5 次，比 mysql_exporter_collector_success 的 collector label 集合"
+        expect:
+          appear:
+            - "| g3-disabled-name-runs-default | pass | 6／6／6／6／6 個 |"
+        result: pass
+        limits: "只測了 /metrics，沒有測 /probe；不存在的名稱只試了一個"
+      - id: g4-mixed-keeps-enabled-only
+        claim: "只開預設 6 個的 exporter 帶 collect[]=global_status 與 collect[]=info_schema.innodb_trx 時，5 次都只有 collect.global_status 一個"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R6：ex-all 與 ex-default 各帶不同的 collect[]（含兩個不帶參數的對照），各 5 次，比 mysql_exporter_collector_success 的 collector label 集合"
+        expect:
+          appear:
+            - "| g4-mixed-keeps-enabled-only | pass | 1／1／1／1／1 個 |"
+        result: pass
+        limits: "只測了 /metrics，沒有測 /probe；不存在的名稱只試了一個"
+      - id: g5-known-plus-unknown
+        claim: "38 個全開的 exporter 帶 collect[]=global_status 與 collect[]=no_such_collector 時，5 次都只有 collect.global_status 一個"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R6：ex-all 與 ex-default 各帶不同的 collect[]（含兩個不帶參數的對照），各 5 次，比 mysql_exporter_collector_success 的 collector label 集合"
+        expect:
+          appear:
+            - "| g5-known-plus-unknown | pass | 1／1／1／1／1 個 |"
+            - "| R6 | e | ex-all | global_status, no_such_collector | 1／1／1／1／1 個：`collect.global_status` |"
+        result: pass
+        limits: "只測了 /metrics，沒有測 /probe；不存在的名稱只試了一個"
+      - id: h1-two-requests-four-connections
+        claim: "連線池 2 條、heartbeat 慢 5 秒、同時兩個請求時，5 次量到的 exporter 帳號連線數最大值都是 4"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R7：SLEEP 5，同時對 ex-all 送兩個請求（六個 collector），期間每 0.5 秒（monotonic 排程）用 docker exec 數 processlist 裡 exporter 帳號的連線；5 次"
+        expect:
+          appear:
+            - "| h1-two-requests-four-connections | pass | 最大值 4／4／4／4／4 |"
+            - "- R7：ex-all 的連線數最大值 4／4／4／4／4（5 次）"
+        result: pass
+        limits: "每 0.5 秒讀一次，看不到持續不到 0.5 秒的高峰"
+      - id: h2-limit3-single-ok
+        claim: "exporter 帳號 MAX_USER_CONNECTIONS 3、連線池 2 條、一次只有一個請求時，5 次的六個 collector 都是 collector_success 1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R10：ALTER USER 'exporter'@'%' WITH MAX_USER_CONNECTIONS 3，SLEEP 5、六個 collector：(a) ex-all 單獨一個請求、(b) ex-all 同時兩個、(c) ex-all 同時三個、(d) ex-pool1 同時兩個，各 5 次；期間照 R7 數連線，記 exporter log 非 INFO 的行；做完改回 0"
+        expect:
+          appear:
+            - "| h2-limit3-single-ok | pass | 六個都是 1 的次數 5／5 |"
+        result: pass
+        limits: "每 0.5 秒讀一次連線數；上限只試了 3；連線池 2 條時，後到的請求只拿到 1 條連線，所以除了第一個拿到連線的 collector 以外都失敗（見結果檔 R10 一節）"
+      - id: h3-limit3-two-requests-fail
+        claim: "MAX_USER_CONNECTIONS 3、連線池 2 條、同時兩個請求時，5 次的每一次，兩個回應合起來至少有一個 collector 的 collector_success 是 0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R10：ALTER USER 'exporter'@'%' WITH MAX_USER_CONNECTIONS 3，SLEEP 5、六個 collector：(a) ex-all 單獨一個請求、(b) ex-all 同時兩個、(c) ex-all 同時三個、(d) ex-pool1 同時兩個，各 5 次；期間照 R7 數連線，記 exporter log 非 INFO 的行；做完改回 0"
+        expect:
+          appear:
+            - "| h3-limit3-two-requests-fail | pass | 有 collector 是 0 的次數 5／5 |"
+            - "| R10 | b | ex-all（2） | 2 | 1 | 200／200 | 1／1 | global_status、global_variables、info_schema.innodb_metrics、info_schema.innodb_trx、info_schema.processlist／— | 3.899／3.905 | 3 |"
+        result: pass
+        limits: "每 0.5 秒讀一次連線數；上限只試了 3；連線池 2 條時，後到的請求只拿到 1 條連線，所以除了第一個拿到連線的 collector 以外都失敗（見結果檔 R10 一節）"
+      - id: h4-limit3-two-requests-still-200
+        claim: "同一組 5 次，兩個回應都是 HTTP 200"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R10：ALTER USER 'exporter'@'%' WITH MAX_USER_CONNECTIONS 3，SLEEP 5、六個 collector：(a) ex-all 單獨一個請求、(b) ex-all 同時兩個、(c) ex-all 同時三個、(d) ex-pool1 同時兩個，各 5 次；期間照 R7 數連線，記 exporter log 非 INFO 的行；做完改回 0"
+        expect:
+          appear:
+            - "| h4-limit3-two-requests-still-200 | pass | HTTP 200 |"
+        result: pass
+        limits: "每 0.5 秒讀一次連線數；上限只試了 3；連線池 2 條時，後到的請求只拿到 1 條連線，所以除了第一個拿到連線的 collector 以外都失敗（見結果檔 R10 一節）"
+      - id: h5-limit3-log
+        claim: "同一組，exporter log 有含 max_user_connections 的錯誤行"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R10：ALTER USER 'exporter'@'%' WITH MAX_USER_CONNECTIONS 3，SLEEP 5、六個 collector：(a) ex-all 單獨一個請求、(b) ex-all 同時兩個、(c) ex-all 同時三個、(d) ex-pool1 同時兩個，各 5 次；期間照 R7 數連線，記 exporter log 非 INFO 的行；做完改回 0"
+        expect:
+          appear:
+            - "| h5-limit3-log | pass | 含 max_user_connections 的行 6 種 |"
+            - "- `level=ERROR source=exporter.go:217 msg=\"Error from scraper\" scraper=global_variables target=mdb:3306 err=\"Error 1226 (42000): User 'exporter' has exceeded the 'max_user_connections' resource (current value: 3)\"`"
+        result: pass
+        limits: "每 0.5 秒讀一次連線數；上限只試了 3；連線池 2 條時，後到的請求只拿到 1 條連線，所以除了第一個拿到連線的 collector 以外都失敗（見結果檔 R10 一節）"
+      - id: h6-limit3-three-requests-fail
+        claim: "MAX_USER_CONNECTIONS 3、連線池 2 條、同時三個請求時，5 次的每一次，三個回應合起來至少有一個 collector 的 collector_success 是 0 或有一個回應的 mysql_up 是 0"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R10：ALTER USER 'exporter'@'%' WITH MAX_USER_CONNECTIONS 3，SLEEP 5、六個 collector：(a) ex-all 單獨一個請求、(b) ex-all 同時兩個、(c) ex-all 同時三個、(d) ex-pool1 同時兩個，各 5 次；期間照 R7 數連線，記 exporter log 非 INFO 的行；做完改回 0"
+        expect:
+          appear:
+            - "| h6-limit3-three-requests-fail | pass | 符合的次數 5／5 |"
+        result: pass
+        limits: "每 0.5 秒讀一次連線數；上限只試了 3；連線池 2 條時，後到的請求只拿到 1 條連線，所以除了第一個拿到連線的 collector 以外都失敗（見結果檔 R10 一節）"
+      - id: h7-limit3-pool1-two-ok
+        claim: "MAX_USER_CONNECTIONS 3、連線池 1 條、同時兩個請求時，5 次的兩個回應裡六個 collector 都是 collector_success 1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R10：ALTER USER 'exporter'@'%' WITH MAX_USER_CONNECTIONS 3，SLEEP 5、六個 collector：(a) ex-all 單獨一個請求、(b) ex-all 同時兩個、(c) ex-all 同時三個、(d) ex-pool1 同時兩個，各 5 次；期間照 R7 數連線，記 exporter log 非 INFO 的行；做完改回 0"
+        expect:
+          appear:
+            - "| h7-limit3-pool1-two-ok | pass | 兩個回應六個都是 1 的次數 5／5 |"
+        result: pass
+        limits: "每 0.5 秒讀一次連線數；上限只試了 3；連線池 2 條時，後到的請求只拿到 1 條連線，所以除了第一個拿到連線的 collector 以外都失敗（見結果檔 R10 一節）"
+      - id: i1-mysql-up-with-failed-collectors
+        claim: "MySQL 8.4.7 上 38 個全開、不帶 collect[] 抓 5 次：每次都是 HTTP 200、mysql_up 1，collector_success 是 0 的正好是 engine_tokudb_status、info_schema.rocksdb_perf_context、slave_hosts 這 3 個"
+        versions: ["MySQL 8.4.7", "mysqld_exporter 0.21.0"]
+        method: "R8：MariaDB 那一組 down -v 後起 MySQL 8.4.7（performance_schema 預設）與一個 38 個全開的 exporter，做 R0 與 R1（T = 50、500、2000，做法同 MariaDB 的 R1，不做 R1c）"
+        expect:
+          appear:
+            - "| i1-mysql-up-with-failed-collectors | pass | success 0 的數目 3／3／3／3／3，和那 3 個相同 5／5 次 |"
+        result: pass
+        limits: "MySQL 8.4.7 用預設設定（table_open_cache 4000、table_definition_cache 2000）；只做 R0 與 R1，沒有做 R1c"
+      - id: i2-mysql-two-grow
+        claim: "MySQL 8.4.7 上 info_schema.tables 與 auto_increment.columns 的中位數，T=2000 都至少是 T=50 的 3 倍，而且多出 20ms 以上"
+        versions: ["MySQL 8.4.7", "mysqld_exporter 0.21.0"]
+        method: "R8：MariaDB 那一組 down -v 後起 MySQL 8.4.7（performance_schema 預設）與一個 38 個全開的 exporter，做 R0 與 R1（T = 50、500、2000，做法同 MariaDB 的 R1，不做 R1c）"
+        expect:
+          appear:
+            - "| i2-mysql-two-grow | pass | info_schema.tables 10.8→59.5ms（5.5 倍）；auto_increment.columns 28.7→2404.7ms（83.8 倍） |"
+        result: pass
+        limits: "MySQL 8.4.7 用預設設定（table_open_cache 4000、table_definition_cache 2000）；只做 R0 與 R1，沒有做 R1c"
+      - id: i3-mysql-auto-increment-slower
+        claim: "T=2000 時 auto_increment.columns 的中位數，MySQL 8.4.7 比同一輪的 MariaDB 11.4 大"
+        versions: ["MySQL 8.4.7", "MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R8：MariaDB 那一組 down -v 後起 MySQL 8.4.7（performance_schema 預設）與一個 38 個全開的 exporter，做 R0 與 R1（T = 50、500、2000，做法同 MariaDB 的 R1，不做 R1c）"
+        expect:
+          appear:
+            - "| i3-mysql-auto-increment-slower | pass | MySQL 2404.7ms、MariaDB 739.9ms |"
+        result: pass
+        limits: "MySQL 8.4.7 用預設設定（table_open_cache 4000、table_definition_cache 2000）；只做 R0 與 R1，沒有做 R1c"
+      - id: i4-mysql-schema-size-small
+        claim: "MySQL 8.4.7 上 T=2000 時 info_schema.schema_size 的中位數小於 50ms"
+        versions: ["MySQL 8.4.7", "mysqld_exporter 0.21.0"]
+        method: "R8：MariaDB 那一組 down -v 後起 MySQL 8.4.7（performance_schema 預設）與一個 38 個全開的 exporter，做 R0 與 R1（T = 50、500、2000，做法同 MariaDB 的 R1，不做 R1c）"
+        expect:
+          appear:
+            - "| i4-mysql-schema-size-small | pass | 25.4ms |"
+        result: pass
+        limits: "MySQL 8.4.7 用預設設定（table_open_cache 4000、table_definition_cache 2000）；只做 R0 與 R1，沒有做 R1c"
+      - id: i5-mysql-no-table-opens
+        claim: "MySQL 8.4.7 上 T=2000 時，info_schema.tables、info_schema.schema_size、auto_increment.columns 單獨抓的第 1 次，Opened_tables 的差值都少於 100"
+        versions: ["MySQL 8.4.7", "mysqld_exporter 0.21.0"]
+        method: "R8：MariaDB 那一組 down -v 後起 MySQL 8.4.7（performance_schema 預設）與一個 38 個全開的 exporter，做 R0 與 R1（T = 50、500、2000，做法同 MariaDB 的 R1，不做 R1c）"
+        expect:
+          appear:
+            - "| i5-mysql-no-table-opens | pass | 第 1 次的 Opened_tables 差值：info_schema.tables 1、info_schema.schema_size 0、auto_increment.columns 5 |"
+        result: pass
+        limits: "MySQL 8.4.7 用預設設定（table_open_cache 4000、table_definition_cache 2000）；只做 R0 與 R1，沒有做 R1c"
+  exp-mysql-collectors-3:
+    kind: experiment
+    title: "mysqld_exporter v0.21.0 實驗第三輪：表的樣子（索引數、分區）、資料量、開著的交易與等鎖的連線（含連續抓對更新迴圈的影響）、binlog 檔數、回應大小與 exporter 的記憶體與 CPU（MariaDB 11.4.13）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/targets/mysql/collectors/results-3/run-20261219.md"
+    hypotheses:
+      - id: s1-plain-per-table
+        claim: "每多一張一般的表（主鍵加一個次要索引），單獨抓的 sample 數正好多：info_schema.tables 5、info_schema.innodb_tablespaces 3、auto_increment.columns 2、perf_schema.tableiowaits 8、perf_schema.indexiowaits 12、perf_schema.tablelocks 20（P1 減 P0 的差除以 100）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s1-plain-per-table | pass | info_schema.tables 5、info_schema.innodb_tablespaces 3、auto_increment.columns 2、perf_schema.tableiowaits 8、perf_schema.indexiowaits 12、perf_schema.tablelocks 20 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s2-index-count
+        claim: "每多一張 6 個索引的表，perf_schema.indexiowaits 單獨抓的 sample 數正好多 36（P2 減 P1 的差除以 100）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s2-index-count | pass | perf_schema.indexiowaits 36 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s3-index-others-same
+        claim: "每多一張 6 個索引的表，info_schema.tables、info_schema.innodb_tablespaces、auto_increment.columns、perf_schema.tableiowaits、perf_schema.tablelocks 單獨抓的 sample 數正好多 5、3、2、8、20，和一般的表相同"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s3-index-others-same | pass | info_schema.tables 5、info_schema.innodb_tablespaces 3、auto_increment.columns 2、perf_schema.tableiowaits 8、perf_schema.tablelocks 20 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s4-partition-tablespaces
+        claim: "每多一張 8 個分區的表，info_schema.innodb_tablespaces 單獨抓的 sample 數正好多 24（P3 減 P2 的差除以 50）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s4-partition-tablespaces | pass | info_schema.innodb_tablespaces 24 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s5-partition-file-instances
+        claim: "每多一張 8 個分區的表，perf_schema.file_instances 單獨抓的 sample 數至少多 36"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s5-partition-file-instances | pass | perf_schema.file_instances 40.08 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s6-partition-others-same
+        claim: "每多一張 8 個分區的表，info_schema.tables、auto_increment.columns、perf_schema.tableiowaits、perf_schema.indexiowaits、perf_schema.tablelocks 單獨抓的 sample 數正好多 5、2、8、12、20，和一般的表相同"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s6-partition-others-same | pass | info_schema.tables 5、auto_increment.columns 2、perf_schema.tableiowaits 8、perf_schema.indexiowaits 12、perf_schema.tablelocks 20 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s7-plain-file-instances
+        claim: "每多一張一般的表，perf_schema.file_instances 單獨抓的 sample 數多 8 到 9 個（P1 減 P0 的差除以 100，介於 8 與 9）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s7-plain-file-instances | pass | perf_schema.file_instances 8.04 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: s8-schema-size-per-schema
+        claim: "info_schema.schema_size 單獨抓的 sample 數，P0 到 P1、P1 到 P2、P2 到 P3 各正好多 1（每一步多一個 schema）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R13（環境 A：MariaDB 11.4.13，max_connections 1200，沒有 binlog，資料目錄 tmpfs）：四個階段累加，P0 沒有 shp 表 → P1 加 100 張 shp_plain（主鍵 AUTO_INCREMENT 加一個次要索引）→ P2 加 100 張 shp_idx（主鍵加 5 個次要索引）→ P3 加 50 張 shp_part（同 shp_plain，PARTITION BY HASH(id) PARTITIONS 8）；每建完一批，USE 那個 schema 後每張表 SELECT COUNT(*) 一次；每個階段八個 collector 各以 collect[]=<名稱> 單獨抓 5 次，再全部一起抓 5 次（ex-all：38 個全開、連線池預設，標頭 10）"
+        expect:
+          appear:
+            - "| s8-schema-size-per-schema | pass | info_schema.schema_size P0→P1 +1、P1→P2 +1、P2→P3 +1 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；表都是空的；sample 數會隨 performance_schema 記到的東西變，只在這幾種表形狀上量過"
+      - id: d1-rows-loaded
+        claim: "shp_plain 全部表的 COUNT(*) 加總，D1 是 2000000，D2 是 2090000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R12（環境 A，接在 R13 後面）：D0 是 R13 結束時（250 張空表）；D1 是 shp_plain 前 10 張各 INSERT … SELECT seq FROM seq_1_to_200000；D2 再把其餘 90 張各灌 1000 列；灌資料只用一條連線、一張接一張，之後每張 ANALYZE TABLE、SELECT COUNT(*) 各一次；每個狀態八個 collector 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| d1-rows-loaded | pass | D1 2000000、D2 2090000 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；資料最多約 2,090,000 列、shp_plain 的 DATA_LENGTH 約 70 MB，都在 buffer pool 與 tmpfs 裡；沒有測更大的表"
+      - id: d2-seven-flat
+        claim: "info_schema.tables、info_schema.schema_size、info_schema.innodb_tablespaces、perf_schema.tableiowaits、perf_schema.indexiowaits、perf_schema.tablelocks、perf_schema.file_instances 七個的中位數，D1 與 D2 都比 D0 多不到 5ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R12（環境 A，接在 R13 後面）：D0 是 R13 結束時（250 張空表）；D1 是 shp_plain 前 10 張各 INSERT … SELECT seq FROM seq_1_to_200000；D2 再把其餘 90 張各灌 1000 列；灌資料只用一條連線、一張接一張，之後每張 ANALYZE TABLE、SELECT COUNT(*) 各一次；每個狀態八個 collector 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| d2-seven-flat | pass | D0／D1／D2：info_schema.tables 6.0／6.9／7.3ms、info_schema.schema_size 2.8／2.8／3.1ms、info_schema.innodb_tablespaces 6.6／6.3／7.0ms、perf_schema.tableiowaits 2.3／2.8／2.4ms、perf_schema.indexiowaits 6.1／7.7／8.2ms、perf_schema.tablelocks 5.7／5.3／5.3ms、perf_schema.file_instances 4.6／5.2／6.4ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；資料最多約 2,090,000 列、shp_plain 的 DATA_LENGTH 約 70 MB，都在 buffer pool 與 tmpfs 裡；沒有測更大的表"
+      - id: d3-auto-increment-flat
+        claim: "auto_increment.columns 的中位數，D1 與 D2 都比 D0 多不到 15ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R12（環境 A，接在 R13 後面）：D0 是 R13 結束時（250 張空表）；D1 是 shp_plain 前 10 張各 INSERT … SELECT seq FROM seq_1_to_200000；D2 再把其餘 90 張各灌 1000 列；灌資料只用一條連線、一張接一張，之後每張 ANALYZE TABLE、SELECT COUNT(*) 各一次；每個狀態八個 collector 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| d3-auto-increment-flat | pass | auto_increment.columns D0／D1／D2 51.6／52.8／54.4ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；資料最多約 2,090,000 列、shp_plain 的 DATA_LENGTH 約 70 MB，都在 buffer pool 與 tmpfs 裡；沒有測更大的表"
+      - id: d4-all-together-flat
+        claim: "全部一起抓 5 次的經過時間中位數，D1 與 D2 都比 D0 多不到 50ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R12（環境 A，接在 R13 後面）：D0 是 R13 結束時（250 張空表）；D1 是 shp_plain 前 10 張各 INSERT … SELECT seq FROM seq_1_to_200000；D2 再把其餘 90 張各灌 1000 列；灌資料只用一條連線、一張接一張，之後每張 ANALYZE TABLE、SELECT COUNT(*) 各一次；每個狀態八個 collector 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| d4-all-together-flat | pass | 經過時間中位數 D0／D1／D2 0.160／0.173／0.197 秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；資料最多約 2,090,000 列、shp_plain 的 DATA_LENGTH 約 70 MB，都在 buffer pool 與 tmpfs 裡；沒有測更大的表"
+      - id: d5-samples-same
+        claim: "info_schema.tables、info_schema.schema_size、auto_increment.columns、info_schema.innodb_tablespaces 四個單獨抓的 sample 數，D0、D1、D2 三個狀態相同"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R12（環境 A，接在 R13 後面）：D0 是 R13 結束時（250 張空表）；D1 是 shp_plain 前 10 張各 INSERT … SELECT seq FROM seq_1_to_200000；D2 再把其餘 90 張各灌 1000 列；灌資料只用一條連線、一張接一張，之後每張 ANALYZE TABLE、SELECT COUNT(*) 各一次；每個狀態八個 collector 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| d5-samples-same | pass | info_schema.tables 1270、info_schema.schema_size 5、auto_increment.columns 502、info_schema.innodb_tablespaces 1836 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；資料最多約 2,090,000 列、shp_plain 的 DATA_LENGTH 約 70 MB，都在 buffer pool 與 tmpfs 裡；沒有測更大的表"
+      - id: d6-index-none-row
+        claim: "perf_schema.indexiowaits 單獨抓的 sample 數，D1 比 D0 多 80 到 95 個（灌了 10 張表），D2 比 D1 多 720 到 735 個（再灌 90 張表）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R12（環境 A，接在 R13 後面）：D0 是 R13 結束時（250 張空表）；D1 是 shp_plain 前 10 張各 INSERT … SELECT seq FROM seq_1_to_200000；D2 再把其餘 90 張各灌 1000 列；灌資料只用一條連線、一張接一張，之後每張 ANALYZE TABLE、SELECT COUNT(*) 各一次；每個狀態八個 collector 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| d6-index-none-row | pass | perf_schema.indexiowaits D0 5432、D1 5518（+86）、D2 6244（+726） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；資料最多約 2,090,000 列、shp_plain 的 DATA_LENGTH 約 70 MB，都在 buffer pool 與 tmpfs 裡；沒有測更大的表"
+      - id: t1-trx-samples
+        claim: "info_schema.innodb_trx 單獨抓 5 次的 sample 數：L0 都是 0，L100 與 L500 都是 2，L500W50 都是 4"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t1-trx-samples | pass | L0 0／0／0／0／0、L100 2／2／2／2／2、L500 2／2／2／2／2、L500W50 4／4／4／4／4 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t2-trx-counts
+        claim: "info_schema.innodb_trx 單獨抓的回應裡 mysql_info_schema_innodb_trx_transactions 的值：state 是 RUNNING 的在 L100 的 5 次都是 100、在 L500 與 L500W50 的 5 次都是 500；state 是 LOCK WAIT 的在 L500W50 的 5 次都是 50"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t2-trx-counts | pass | RUNNING L100 100／100／100／100／100、L500 500／500／500／500／500、L500W50 500／500／500／500／500；LOCK WAIT L500W50 50／50／50／50／50 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t3-trx-duration-small
+        claim: "info_schema.innodb_trx 的中位數在四個級別都小於 10ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t3-trx-duration-small | pass | L0 0.4ms、L100 0.6ms、L500 0.8ms、L500W50 0.8ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t4-trx-duration-grows
+        claim: "info_schema.innodb_trx 的中位數，L500W50 至少是 L0 的 2 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t4-trx-duration-grows | pass | L0 0.4ms、L500W50 0.8ms（2.0 倍） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t5-status-grows
+        claim: "engine_innodb_status 的中位數，L500 至少是 L0 的 10 倍，而且多出 3ms 以上"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t5-status-grows | pass | L0 0.4ms、L500 7.5ms（17.3 倍，多 7.1ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t6-status-per-trx
+        claim: "engine_innodb_status 的中位數，L500 至少是 L100 的 2 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t6-status-per-trx | pass | L100 1.9ms、L500 7.5ms（4.0 倍） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t7-status-one-sample
+        claim: "engine_innodb_status 單獨抓的 sample 數，四個級別的每一次都是 1"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t7-status-one-sample | pass | L0 1／1／1／1／1、L100 1／1／1／1／1、L500 1／1／1／1／1、L500W50 1／1／1／1／1 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t8-status-under-50ms
+        claim: "L500W50 時 engine_innodb_status 單獨抓 5 次的 duration 都小於 50ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t8-status-under-50ms | pass | L500W50 9.3／8.9／10.6／9.8／9.0ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t9-status-text-grows
+        claim: "用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，L0 少於 5000 位元組，L500 至少 80000 位元組"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t9-status-text-grows | pass | L0 1808 位元組、L500 100452 位元組 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t10-processlist-grows
+        claim: "info_schema.processlist 的中位數，L500 至少是 L0 的 3 倍，而且多出 2ms 以上"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t10-processlist-grows | pass | L0 0.9ms、L500 7.4ms（8.4 倍，多 6.5ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t11-processlist-samples
+        claim: "info_schema.processlist 單獨抓的 sample 數，L100 與 L500 相同"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t11-processlist-samples | pass | L100 4／4／4／4／4、L500 4／4／4／4／4 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t12-user-summary-grows
+        claim: "sys.user_summary 的中位數，L500 至少是 L0 的 3 倍，而且多出 5ms 以上"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t12-user-summary-grows | pass | L0 4.1ms、L500 16.2ms（4.0 倍，多 12.1ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t13-global-status-small
+        claim: "global_status 的中位數，L500W50 比 L0 多不到 10ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t13-global-status-small | pass | L0 4.2ms、L500W50 4.0ms（多 -0.2ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t14-innodb-metrics-flat
+        claim: "info_schema.innodb_metrics 的中位數，四個級別裡最大的比最小的多不到 2ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t14-innodb-metrics-flat | pass | L0 1.3ms、L100 1.3ms、L500 1.4ms、L500W50 1.3ms（差 0.1ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t15-row-lock-waits-visible
+        claim: "global_status 單獨抓的回應裡 mysql_global_status_innodb_row_lock_current_waits 的值，L500 的 5 次都是 0，L500W50 的 5 次都是 50"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t15-row-lock-waits-visible | pass | L500 0／0／0／0／0、L500W50 50／50／50／50／50 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: t16-all-together
+        claim: "全部一起抓 5 次的經過時間中位數，L500W50 比 L0 多不到 150ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11（環境 A，接在 R12 後面）：用戶端在另一個容器 cli，以 TCP 連資料庫；L0 沒有額外的連線，L100、L500 是各自 BEGIN; UPDATE lk.t 自己編號那一列後閒著的連線（交易開著），L500W50 再加 50 條 SET SESSION innodb_lock_wait_timeout = 3600 後 UPDATE 編號 1 那一列的連線；每個級別先確認 innodb_trx 的列數、Threads_connected、Innodb_row_lock_current_waits、用戶端直接跑 SHOW ENGINE INNODB STATUS 的輸出長度，再 info_schema.innodb_trx、engine_innodb_status、global_status、info_schema.processlist、sys.user_summary、info_schema.innodb_metrics 各單獨抓 5 次，全部一起抓 5 次"
+        expect:
+          appear:
+            - "| t16-all-together | pass | L0 0.195 秒、L500W50 0.200 秒（多 5ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；開著的交易各只鎖一列、等鎖的都等同一列；沒有測大交易、很多列的鎖或 deadlock"
+      - id: u1-scraping-costs-without-trx
+        claim: "L0（沒有開著的交易）時，連續抓 engine_innodb_status、info_schema.innodb_trx、global_status 三種做法的中位數，都比 alone 的中位數多至少 8%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u1-scraping-costs-without-trx | pass | L0 alone 2.051 秒；engine_innodb_status 2.551 秒（+24.4%）、info_schema.innodb_trx 2.342 秒（+14.2%）、global_status 2.338 秒（+14.0%） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u2-status-like-control-at-l0
+        claim: "L0 時 engine_innodb_status 那種做法的中位數，和 global_status 那種做法的中位數相差不到 8%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u2-status-like-control-at-l0 | fail | L0 engine_innodb_status 2.551 秒、global_status 2.338 秒（差 +9.1%） |"
+        result: fail
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u3-status-slower-with-trx
+        claim: "L500W50 時 engine_innodb_status 那種做法的中位數，比 global_status 那種做法的中位數多至少 5%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u3-status-slower-with-trx | pass | L500W50 engine_innodb_status 2.936 秒、global_status 2.688 秒（+9.2%） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u4-trx-like-control-with-trx
+        claim: "L500W50 時 info_schema.innodb_trx 那種做法的中位數，比 global_status 那種做法的中位數多不到 5%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u4-trx-like-control-with-trx | pass | L500W50 info_schema.innodb_trx 2.466 秒、global_status 2.688 秒（-8.3%） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u5-stall-per-scrape
+        claim: "L500W50 時，engine_innodb_status 那種做法的中位數減 global_status 那種做法的中位數，再除以 engine_innodb_status 那種做法 5 回抓取次數的中位數，小於 10 毫秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u5-stall-per-scrape | pass | (2.936 − 2.688) 秒 ÷ 127 次 = 1.95ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u6-status-duration-under-loop
+        claim: "L500W50 連續抓 engine_innodb_status 的 5 回裡，每一次抓取 exporter 回報的 duration 都小於 100ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u6-status-duration-under-loop | pass | 778 次抓取，最大 17.8ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u7-history-not-purged
+        claim: "L500W50 的 R11b 前後，History list length 的增加量至少是這段期間更新迴圈做的更新次數（回數乘 n）的 99%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u7-history-not-purged | pass | History list length 0→1582380（+1582380）；更新次數 20×79119 = 1582380（100.00%） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: u8-history-purged-without-trx
+        claim: "L100 級別確認狀態時讀到的 History list length（L0 的 R11b 做完、開了 100 條連線之後），小於 L0 的 R11b 做的更新次數（回數乘 n）的 10%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R11b（環境 A）：在 L0（開任何撐鎖的連線之前）與 L500W50 各做一次；更新迴圈是 cli 裡用 work 帳號 CALL lk.spin(n)（n 次 autocommit 的 UPDATE lk.w），n 在 L0 校正成單獨一次 2.0–3.0 秒（上限 100,000）之後固定；四種做法 alone、engine_innodb_status、info_schema.innodb_trx、global_status 依序輪流，各 5 回；後三種是迴圈開始前 0.5 秒起一個執行緒對 ex-all 連續單獨抓那個 collector（一個做完才下一個），迴圈結束就停；經過時間是 runner 用 monotonic 包住整個 docker exec；「相差不到 8%」以 global_status 那種做法的中位數為分母；History list length 從用戶端直接跑的 SHOW ENGINE INNODB STATUS 讀（L100 與 L500W50 確認狀態時，以及 L500W50 的 R11b 做完後）"
+        expect:
+          appear:
+            - "| u8-history-purged-without-trx | pass | L100 的 History list length 0；L0 的更新次數 20×79119 = 1582380（0.00%） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；R11b 是連續抓，平常的抓取間隔遠比這個長；沒有交易時連續抓也讓更新迴圈變慢，原因沒有查，所以判定都和 global_status 那種做法比；更新迴圈的經過時間包含 docker exec；交易開著時 History list 不會被清"
+      - id: l1-binlog-samples-fixed
+        claim: "binlog_size 單獨抓的 sample 數，三個級別的每一次都是 3"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l1-binlog-samples-fixed | pass | start 3／3／3／3／3、F100 3／3／3／3／3、F1000 3／3／3／3／3 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l2-binlog-files-value
+        claim: "binlog_size 單獨抓的回應裡 mysql_binlog_files 的值，F100 的 5 次都是 100，F1000 的 5 次都是 1000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l2-binlog-files-value | pass | F100 100／100／100／100／100、F1000 1000／1000／1000／1000／1000 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l3-binlog-duration-grows
+        claim: "binlog_size 的中位數，F1000 至少是起始級別的 3 倍"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l3-binlog-duration-grows | pass | 起始 0.5ms、F1000 3.2ms（6.6 倍） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l4-binlog-duration-small
+        claim: "binlog_size 的中位數在 F1000 小於 20ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l4-binlog-duration-small | pass | F1000 3.2ms |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l5-file-instances-per-binlog
+        claim: "perf_schema.file_instances 單獨抓的 sample 數，F1000 比 F100 至少多 3600（每多一個 binlog 檔至少 4 個）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l5-file-instances-per-binlog | pass | F100 1656、F1000 8856（+7200） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l6-file-instances-eight
+        claim: "perf_schema.file_instances 單獨抓的 sample 數，F1000 比 F100 多 7200 到 7300 個（每多一個 binlog 檔 8 個）"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l6-file-instances-eight | pass | F100 1656、F1000 8856（+7200） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l7-all-together-samples
+        claim: "全部一起抓 5 次的 sample 數中位數，F1000 比 F100 至少多 6000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l7-all-together-samples | pass | sample 數中位數 F100 4610、F1000 11814（+7204） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: l8-global-status-flat
+        claim: "global_status 的中位數，F1000 比起始級別多不到 5ms"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R14（環境 B：同 A 再加 --log-bin）：起始（SHOW BINARY LOGS 的檔數照實記）、FLUSH BINARY LOGS 補到 100 個檔、補到 1000 個檔；每個級別 binlog_size、global_status、slave_status、perf_schema.file_instances 各單獨抓 5 次，全部一起抓 5 次；記回應裡 mysql_binlog_files、mysql_binlog_size_bytes、mysql_binlog_file_number"
+        expect:
+          appear:
+            - "| l8-global-status-flat | pass | 起始 2.9ms、F1000 4.2ms（多 1.3ms） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；binlog 檔都很小（FLUSH 出來的空檔），沒有測大的 binlog 檔"
+      - id: z1-body-2000
+        claim: "T=2000 時全部一起抓、不壓縮的回應，5 次都大於 12000000 位元組"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z1-body-2000 | pass | T2000 13270411／13269788／13271718／13275061／13272901 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z2-gzip-2000
+        claim: "T=2000 時帶 Accept-Encoding: gzip 全部一起抓收到的位元組數，5 次都小於 800000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z2-gzip-2000 | pass | T2000 gzip 541941／541820／541910／541986／541916 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z3-bytes-per-sample
+        claim: "全部一起抓、不壓縮時每個 sample 平均的位元組數（回應的位元組數除以 sample 數），T=50、500、2000 的每一次都在 100 到 135 之間"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z3-bytes-per-sample | pass | T50 128.5～129.0、T500 114.3～114.3、T2000 106.6～106.6 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z4-samples-2000
+        claim: "T=2000 時全部一起抓、不壓縮的 sample 數，5 次都多於 120000"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z4-samples-2000 | pass | T2000 124480／124472／124464／124480／124464 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z5-rss-2000
+        claim: "T=2000 時全部一起抓、不壓縮的第 2 到第 5 次回應裡，process_resident_memory_bytes 都大於 64 MiB"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z5-rss-2000 | pass | T2000 第 1–5 次 16.1／112.7／111.5／141.8／142.3 MiB |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z6-rss-50
+        claim: "T=50 時全部一起抓、不壓縮的 5 次回應裡，process_resident_memory_bytes 都小於 48 MiB"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z6-rss-50 | pass | T50 16.1／20.5／22.2／22.0／22.7 MiB |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z7-peak-under-limit
+        claim: "T=2000 那一級做完時 ex-all 容器的 memory.peak 大於 96 MiB、小於 256 MiB（容器的上限），而且這一級的每一次抓取都是 HTTP 200"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z7-peak-under-limit | pass | memory.peak 136.4 MiB；這一級 51 次抓取的 HTTP 200 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z8-cpu-2000
+        claim: "T=2000 時全部一起抓、不壓縮的 5 次，相鄰兩次回應的 process_cpu_seconds_total 差（4 個）都至少 0.4 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z8-cpu-2000 | pass | T2000 0.91／0.85／0.83／0.78 秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z9-cpu-50
+        claim: "T=50 時全部一起抓、不壓縮的 5 次，相鄰兩次回應的 process_cpu_seconds_total 差（4 個）都小於 0.2 秒"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z9-cpu-50 | pass | T50 0.08／0.07／0.07／0.08 秒 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z10-alloc-2000
+        claim: "T=2000 時全部一起抓、不壓縮的 5 次，相鄰兩次回應的 go_memstats_alloc_bytes_total 差（4 個）都至少 80 MiB"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z10-alloc-2000 | pass | T2000 116.1／117.2／116.7／115.9 MiB |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z11-tablelocks-largest
+        claim: "T=2000 時八個單獨抓裡回應位元組數的中位數最大的是 perf_schema.tablelocks，至少 3500000 位元組"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z11-tablelocks-largest | pass | 最大的是 perf_schema.tablelocks，4090812 位元組 |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
+      - id: z12-four-pfs-share
+        claim: "T=2000 時 perf_schema.tablelocks、perf_schema.indexiowaits、perf_schema.file_instances、perf_schema.tableiowaits 四個單獨抓的回應位元組數中位數加起來，超過全部一起抓、不壓縮的回應位元組數中位數的 70%"
+        versions: ["MariaDB 11.4.13", "mysqld_exporter 0.21.0"]
+        method: "R15（環境 C：第二輪 compose.yml 原封不動的 mdb 與 ex-all，max_connections 400）：表照 R1（T = 50、500、2000，累加，分在 4 個 schema，每一級對新建的表 USE 後 SELECT COUNT(*)）；每一級先重啟 ex-all、單獨抓一次 global_variables 當起點，再全部一起抓 5 次（不壓縮）、帶 Accept-Encoding: gzip 全部一起抓 5 次、八個各單獨抓 5 次，最後讀 ex-all 容器 cgroup 的 memory.peak；RSS、heap、CPU 秒、alloc 都從同一個回應裡的 process_*、go_memstats_* 讀"
+        expect:
+          appear:
+            - "| z12-four-pfs-share | pass | 四個加起來 10240734、全部一起 13271718（77.2%） |"
+        result: pass
+        limits: "單機、資料目錄在 tmpfs；只有 MariaDB 11.4.13 一個版本、每個量 5 次；數字是這台機器這一次的；exporter 的 RSS、CPU、alloc 是 Go runtime 自己報的值，和抓取的時間點有關；只抓 5 次，沒有長時間觀察記憶體"
