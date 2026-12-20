@@ -1,0 +1,18 @@
+# 對照組：只給 lab/vm/vl-freespace 用，不是建議使用的規則。vmalert-obs 除了 meta.yml 也載入這個檔。
+# LabVLReadOnlySoonNoHistory：和 rules/victoriametrics/meta.yml 的 MetaVLReadOnlySoon 相同，只是少了「1 小時前的 5 分鐘內有這個 series 的資料」那個條件，
+#   用來在同一輪裡看兩種寫法的差別。
+# LabVLReadOnlyRecent：最近 2 分鐘內 vl_storage_is_read_only 有一次是 1 就響（沒有 for），
+#   用來和 MetaVLReadOnly（max(...) == 1、for: 15s）比較唯讀在門檻附近來回切換時的反應。
+groups:
+  - name: lab-variants
+    interval: 15s
+    rules:
+      - alert: LabVLReadOnlySoonNoHistory
+        expr: |
+          (vl_free_disk_space_bytes / vl_total_disk_space_bytes < 0.2)
+            and (predict_linear(vl_free_disk_space_bytes[6h], 4 * 3600) < 10000000)
+        for: 5m
+        labels: { severity: none }
+      - alert: LabVLReadOnlyRecent
+        expr: max_over_time(vl_storage_is_read_only[2m]) == 1
+        labels: { severity: none }

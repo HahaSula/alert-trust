@@ -1,0 +1,158 @@
+# VictoriaLogs single 的可用空間低於 20%、慢慢減少到切唯讀、再放回來（lab/vm/vl-freespace）。
+# 一輪（free）：F0 起始、F1 可用空間不動到「1 小時前有資料」的條件有結果再 120 秒、F2 每 90 秒多寫 1MiB 直到唯讀、唯讀後維持 300 秒、F3 刪檔觀察 300 秒；
+# /vl 是 200MB 的 tmpfs，用另一個容器寫檔佔空間；vmalert-obs 另外載入兩條對照組（rules-variants.yml）。
+# 13 條假設在正式跑之前寫定；每個假設的字串都取自 results/run-20261220.md。這台 host 的牆上時鐘會跳，秒數都是 monotonic。
+refs:
+  exp-vl-freespace:
+    kind: experiment
+    title: "VictoriaLogs 實驗：空間被別的東西佔掉時，meta.yml 的 MetaVLDiskSpaceLow、MetaVLReadOnlySoon、MetaVLReadOnly 與兩條對照組，在可用空間平平地低於 20% 一個多小時、慢慢減少到切唯讀、在門檻附近停 300 秒、刪檔恢復時的反應，與官方 DiskRunsOutOfSpace 的算式（VictoriaLogs v1.53.0 single；vmagent、vmalert v1.155.0）"
+    url: "https://github.com/HahaSula/alert-trust/blob/main/lab/vm/vl-freespace/results/run-20261220.md"
+    hypotheses:
+      - id: g0-start-state
+        claim: "起始狀態：vl 是 v1.53.0、觀測的三個元件是 v1.155.0；vl 的 /metrics 有 flag{name=\"storage.minFreeDiskSpaceBytes\", value=\"10000000\", is_set=\"false\"} 這一行、沒有 vl_max_disk_space_usage_bytes；vl_total_disk_space_bytes 是 209715200；T0 時可用空間除以總量在 0.14 到 0.16 之間；vmalert-obs 載入的 rule 裡 health 不是 ok 的有 0 條"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "F0：先只起 vl 與 filler，filler 用 dd 寫檔讓可用空間約是總量的 15%，之後才起觀測的三個容器；讀各元件的 vm_app_version、vl 的 /metrics 原文（flag 那一行、名稱含 disk／space／read_only 的行）、vmalert-obs 的 /api/v1/rules"
+        expect:
+          appear:
+            - "| g0-start-state | pass | vl v1.53.0、vm-obs v1.155.0、vmagent-obs v1.155.0、vmalert-obs v1.155.0；flag 那一行有、vl_max_disk_space_usage_bytes 沒有；總量 209715200；T0 比值 0.1500；health 不是 ok 的 rule 0 條 |"
+            - "| F0 | 版本 vl | v1.53.0 |"
+            - "| F0 | 版本 vmalert-obs | v1.155.0 |"
+            - "| F0 | `/metrics` 的 flag 那一行 | `flag{name=\"storage.minFreeDiskSpaceBytes\", value=\"10000000\", is_set=\"false\"} 1` |"
+            - "| F0 | `/metrics` 有沒有 `vl_max_disk_space_usage_bytes` | 沒有 |"
+            - "| F0 | T0 時 `vl_total_disk_space_bytes`／`vl_free_disk_space_bytes` | 209715200／31449088 bytes |"
+            - "| F0 | T0 時可用空間的比值（free ÷ total） | 0.1500 |"
+            - "| F0 | vmalert-obs 載入 4 個 group、28 條 rule（lab-variants 2 條、vm-meta 17 條、vm-meta-health 6 條、vm-meta-vmagent 3 條） | health 不是 ok 的 rule：0 條 |"
+        result: pass
+        limits: "磁碟是 200MB 的 tmpfs，空間是別的容器寫的檔佔掉的；只跑一輪"
+      - id: g1-low-warns
+        claim: "MetaVLDiskSpaceLow 在 T0 後 90 秒內 pending、420 秒內 firing，之後到刪檔之前的每一筆取樣都是 firing"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "T0 起每 5 秒讀 vmalert-obs 的 /api/v1/alerts，看 MetaVLDiskSpaceLow 的 state；F1 可用空間不動，F2 每 90 秒多寫 1MiB，一直看到刪檔"
+        expect:
+          appear:
+            - "| g1-low-warns | pass | T0 後約 56.1 秒 pending、約 356.1 秒 firing；firing 之後到刪檔前 1068 筆取樣裡不是 firing 的 0 筆 |"
+            - "| F1 | MetaVLDiskSpaceLow pending／firing | T0 後約 56.1 秒／約 356.1 秒 |"
+            - "| F2 | MetaVLDiskSpaceLow 出現的時段（F2 開始到刪檔，從 F2 開始算） | 約 4.2～2029.2 秒 firing（406 筆） |"
+        result: pass
+        limits: "只跑一輪；alert 每 5 秒取樣一次，誤差約 ±5 秒；觀測端比 vl 晚約 45 秒（scrape_interval 15s 加上 -search.latencyOffset 30s）"
+      - id: g2-flat-no-critical
+        claim: "F1（可用空間不由 filler 改變的那一段，至少 3600 秒）裡，MetaVLReadOnlySoon 沒有任何一筆取樣是 firing"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "F1：可用空間不由 filler 改變，一直維持到 max_over_time(vl_free_disk_space_bytes[5m] offset 1h) 在 vm-obs 第一次有結果再 120 秒；每 5 秒讀 MetaVLReadOnlySoon 的 state"
+        expect:
+          appear:
+            - "| g2-flat-no-critical | pass | F1 約 3661.9 秒（733 筆取樣），MetaVLReadOnlySoon firing 0 筆 |"
+            - "| F1 | F1 的長度（T0 到 F2 開始） | 約 3661.9 秒 |"
+            - "| F1 | MetaVLReadOnlySoon 的狀態（733 筆取樣） | 沒有：733 筆 |"
+        result: pass
+        limits: "只跑一輪；vl 自己的寫入讓可用空間有鋸齒狀的起伏"
+      - id: g2b-history-clause
+        claim: "T0 後 3600 秒內，MetaVLReadOnlySoon 的算式每一次查詢都沒有結果；對照組 LabVLReadOnlySoonNoHistory 在 T0 後 600 秒內至少有一筆取樣是 pending"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "從 T0 起每 15 秒對 vm-obs 做 MetaVLReadOnlySoon 算式的 instant 查詢；同時每 5 秒讀對照組 LabVLReadOnlySoonNoHistory（rules-variants.yml，少了 1 小時前有資料的條件）的 state"
+        expect:
+          appear:
+            - "| g2b-history-clause | pass | T0 後 3600 秒內 240 次查詢：有結果 0 次、查詢失敗 0 次；LabVLReadOnlySoonNoHistory 在 T0 後 600 秒內 pending 21 筆（第一筆在約 66.1 秒） |"
+            - "| F1 | 算式 `MetaVLReadOnlySoon` | 約 0 秒起沒有結果 245 次（共 245 次） |"
+            - "| F1 | LabVLReadOnlySoonNoHistory 出現的時段（從 T0 算） | 約 66.1～136.1 秒 pending（15 筆）、約 186.1～196.1 秒 pending（3 筆）、約 246.1～256.1 秒 pending（3 筆） |"
+        result: pass
+        limits: "只跑一輪；對照組開頭會不會 pending 取決於觀測端前幾個點剛好怎麼變；offset 用牆上時間，這台機器的牆上時鐘會跳"
+      - id: g3-critical-before-readonly
+        claim: "F2（filler 每 90 秒多寫 1MiB）裡，MetaVLReadOnlySoon 在第一次切唯讀之前 firing，而且至少早 120 秒"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "F2：filler 每 90 秒（monotonic）寫一個 1MiB 的檔，主迴圈每 1 秒讀 vl 的 vl_storage_is_read_only；每 5 秒讀 MetaVLReadOnlySoon 的 state"
+        expect:
+          appear:
+            - "| g3-critical-before-readonly | pass | F2 開始後約 1194.2 秒 firing；第一次切唯讀在 F2 開始後約 1730.2 秒，早約 536 秒 |"
+            - "| F2 | MetaVLReadOnlySoon pending／firing（狀態在 F2 開始時：沒有） | F2 開始後約 909.2 秒／約 1194.2 秒；pending 比切唯讀早 821 秒；firing 比切唯讀早 536 秒 |"
+            - "| F2 | `vl_storage_is_read_only` 變 1 | F2 開始後約 1730.2 秒（每 1 秒讀一次的第一筆 1；第 20 次寫完之後） |"
+        result: pass
+        limits: "只有一種減少速度（每 90 秒 1MiB），前面有約 1 小時是平的；MetaVLReadOnlySoon 的 10000000 是 flag 的預設值，VL 沒有輸出門檻的 metric；只跑一輪"
+      - id: g4-first-readonly-below-limit
+        claim: "第一次切唯讀的那一筆取樣，vl_free_disk_space_bytes 小於 10000000；它的前一筆取樣大於等於 10000000"
+        versions: ["VictoriaLogs v1.53.0"]
+        method: "F2：主迴圈每 1 秒讀 vl 的 /metrics，記 vl_storage_is_read_only 與 vl_free_disk_space_bytes；第一次讀到 1 的那一筆與它的前一筆比"
+        expect:
+          appear:
+            - "| g4-first-readonly-below-limit | pass | 第一次讀到 1 的那一筆可用 9965568 bytes，前一筆 10006528 bytes |"
+            - "| F2 | 第一次切唯讀（5 秒的取樣與 1 秒的讀取合起來的第一筆 1） | F2 開始後約 1730.2 秒，可用 9965568 bytes；前一筆 10006528 bytes（ro=0） |"
+        result: pass
+        limits: "每 1 秒讀一次，切換的時刻和讀取之間最多差約 1 秒；只跑一輪"
+      - id: g5-official-blind
+        claim: "從 T0 到第一次切唯讀，官方 DiskRunsOutOfSpace 的算式每一次查詢都沒有結果，它大於號左邊的比值每一次都小於 0.05"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0"]
+        method: "從 T0 起每 15 秒對 vm-obs 做官方 DiskRunsOutOfSpace 算式（rules-official.yml，照抄 v1.53.0 的 deployment/docker/rules/alerts-vlogs.yml 第 7–22 行）與它大於號左邊比值的 instant 查詢；只評估算式，不看 for"
+        expect:
+          appear:
+            - "| g5-official-blind | pass | T0 到第一次切唯讀 360 次查詢：算式有結果（或查詢失敗）0 次；比值 4.091e-05～0.0054（比值沒有結果 3 次，觀測端還沒有資料） |"
+            - "| 官方 | 算式有結果的次數（T0 到切唯讀） | 0 次／360 次 |"
+            - "| 官方 | 比值（T0 到切唯讀） | 4.091e-05～0.0054（門檻 0.8） |"
+        result: pass
+        limits: "空間是別的容器寫的檔佔掉的；VL 自己的資料長大時官方規則的反應沒有測；只跑一輪"
+      - id: g6-readonly-429
+        claim: "整輪收到的 429 都落在第一次切唯讀之後、刪檔後 10 秒之前；唯讀後維持的 300 秒裡至少有 30 筆 429；429 的回應內容含有 read-only"
+        versions: ["VictoriaLogs v1.53.0"]
+        method: "整輪每 1 秒 POST /insert/jsonline 一行 JSON，記每一筆的 HTTP 狀態碼與非 2xx 的回應內容，不重送；和每 1 秒讀到的 vl_storage_is_read_only 對時間"
+        expect:
+          appear:
+            - "| g6-readonly-429 | fail | 429 共 302 筆，落在範圍外 1 筆；唯讀後維持的約 300 秒裡 301 筆；回應內容沒有 read-only 的 0 筆 |"
+            - "| F2 | 第一次切唯讀到刪檔之間，寫入狀態碼依序的各段 | 429×301 |"
+            - "| F2 | 第一個非 2xx 回應 | 每 1 秒讀到 `vl_storage_is_read_only` 1 的後約 0 秒（序號 5397），HTTP 429：`cannot add rows into storage in read-only mode; the storage can be in read-only mode because of lack of free disk space at -storageDataPath=/vl` |"
+            - "| F3 | 刪檔後的寫入 | 200：299 筆、429：1 筆 |"
+        result: fail
+        limits: "不成立的只有第一筆 429（序號 5397）：它的送出時刻和第一次讀到 vl_storage_is_read_only 是 1 的那一筆讀取記到同一個毫秒（monotonic 523161.315），不是嚴格的「之後」；其餘 301 筆都在範圍內，刪檔後的 1 筆 429 在刪檔後約 1 秒。寫入每 1 秒一筆、讀取每 1 秒一次，切換的時刻和讀取之間最多差約 1 秒。"
+      - id: g7-flap-at-threshold
+        claim: "第一次切唯讀之後、刪檔之前，vl_storage_is_read_only 至少有一次從 1 變回 0，而且之後又變回 1（filler 這段期間沒有寫也沒有刪）"
+        versions: ["VictoriaLogs v1.53.0"]
+        method: "第一次切唯讀之後維持 300 秒，這段期間 filler 不寫也不刪；主迴圈每 1 秒讀 vl_storage_is_read_only 與 vl_free_disk_space_bytes，記每一次切換"
+        expect:
+          appear:
+            - "| g7-flap-at-threshold | fail | 第一次切唯讀到刪檔之間切換 0 次（1→0 0 次、0→1 0 次）；這段期間 filler 寫檔 0 次 |"
+            - "| F2 | 第一次切唯讀到刪檔之間 `vl_storage_is_read_only` 的切換 | 0 次 |"
+            - "| F2 | 第一次切唯讀到刪檔之間，唯讀／可寫合計（相鄰兩筆讀取之間算前一筆的狀態） | 唯讀約 299.5 秒、可寫約 0 秒（共 360 筆讀取） |"
+        result: fail
+        limits: "不成立：這一輪第一次切唯讀之後 300 秒裡 vl_storage_is_read_only 一直是 1，沒有切回 0（試跑在同樣的位置切換了 2 次）。切唯讀時可用 9965568 bytes，之後寫入全部是 429，刪檔前 vl 的可用空間是 9895936 bytes，沒有回到 10000000 以上。會不會來回切換取決於切唯讀時離門檻多近、vl 自己的寫入與合併剛好怎麼變；只跑一輪。"
+      - id: g8-readonly-alert-fires
+        claim: "MetaVLReadOnly 在第一次切唯讀之後 240 秒內 firing"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "每 5 秒讀 vmalert-obs 的 /api/v1/alerts 裡 MetaVLReadOnly 的 state，從第一次切唯讀起算"
+        expect:
+          appear:
+            - "| g8-readonly-alert-fires | pass | MetaVLReadOnly 在第一次切唯讀後約 79 秒 firing（刪檔前） |"
+            - "| F2 | MetaVLReadOnly pending／firing（從第一次切唯讀起算，到刪檔前） | 約 64 秒／約 79 秒 |"
+        result: pass
+        limits: "觀測端比 vl 晚約 45 秒；alert 每 5 秒取樣一次；只跑一輪"
+      - id: g9-recent-variant-not-later
+        claim: "對照組 LabVLReadOnlyRecent 在第一次切唯讀之後 180 秒內 firing，而且不晚於 MetaVLReadOnly 第一次 firing"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "vmalert-obs 另外載入對照組 LabVLReadOnlyRecent（rules-variants.yml，max_over_time(vl_storage_is_read_only[2m]) == 1，沒有 for）；每 5 秒讀它和 MetaVLReadOnly 的 state，從第一次切唯讀起算"
+        expect:
+          appear:
+            - "| g9-recent-variant-not-later | pass | LabVLReadOnlyRecent 在第一次切唯讀後約 59 秒 firing；MetaVLReadOnly 第一次 firing 在第一次切唯讀後約 79 秒 |"
+            - "| F2 | LabVLReadOnlyRecent pending／firing（從第一次切唯讀起算，到刪檔前） | 約 59 秒／約 59 秒 |"
+        result: pass
+        limits: "對照組只給這個 lab 用，不是建議使用的規則；alert 每 5 秒取樣一次；只跑一輪"
+      - id: g10-release-resolves
+        claim: "刪檔之後：10 秒內 vl_storage_is_read_only 變回 0、10 秒內寫入回到 2xx；MetaVLDiskSpaceLow、MetaVLReadOnlySoon、MetaVLReadOnly 都在刪檔後 150 秒內解除，之後到 F3 結束沒有再出現"
+        versions: ["VictoriaLogs v1.53.0", "VictoriaMetrics v1.155.0", "vmagent v1.155.0", "vmalert v1.155.0"]
+        method: "F3：rm 掉 filler 寫的所有檔，觀察 300 秒；前 60 秒每 1 秒讀 vl_storage_is_read_only；每 5 秒讀 alert 的 state；看寫入的狀態碼"
+        expect:
+          appear:
+            - "| g10-release-resolves | pass | 刪檔後約 2.7 秒 ro 變回 0、約 2 秒 寫入回到 2xx；第一筆沒有出現的取樣：MetaVLDiskSpaceLow 約 79 秒、MetaVLReadOnlySoon 約 79 秒、MetaVLReadOnly 約 79 秒 |"
+            - "| F3 | `vl_storage_is_read_only` 回到 0 | 刪檔後約 2.3 秒（每 1 秒讀一次的第一筆 0） |"
+            - "| F3 | 刪檔後第一筆 2xx 的寫入 | 刪檔後約 1.6 秒 |"
+            - "| F3 | MetaVLDiskSpaceLow 解除（刪檔前最後一筆：firing） | 刪檔後約 78.6 秒（看了約 309 秒）；解除後再出現：沒有 |"
+            - "| F3 | MetaVLReadOnlySoon 解除（刪檔前最後一筆：firing） | 刪檔後約 78.6 秒（看了約 309 秒）；解除後再出現：沒有 |"
+            - "| F3 | MetaVLReadOnly 解除（刪檔前最後一筆：firing） | 刪檔後約 78.6 秒（看了約 309 秒）；解除後再出現：沒有 |"
+        result: pass
+        limits: "刪檔後可用空間一下子回到約 200MB；空間只回到剛好高於門檻時沒有測；只跑一輪"
+      - id: g11-no-acked-loss
+        claim: "整輪收到 2xx 的寫入，最後讀回時查不到的是 0 筆"
+        versions: ["VictoriaLogs v1.53.0"]
+        method: "停止寫入 10 秒後，用 /select/logsql/query 讀回整輪 src=probe 的序號，和收到 2xx 的序號比"
+        expect:
+          appear:
+            - "| g11-no-acked-loss | pass | 2xx 5695 筆，讀回查不到 0 筆（讀回 HTTP 200） |"
+            - "| F3 | 整輪收到 2xx 但讀回來沒有 | **0 筆**（2xx 5695 筆；讀回 5695 個序號，HTTP 200；寫入停止後 10 秒才讀） |"
+        result: pass
+        limits: "只跑一輪；只看寫入停止後 10 秒的讀回"

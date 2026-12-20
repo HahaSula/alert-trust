@@ -15,7 +15,7 @@
 
 ## 執行
 
-需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20153（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123、`restore/` 20130–20139、`queue/` 20140–20145、`freespace/` 20150–20153）。
+需要 Docker（compose v2）與 host 上的 python3（只用標準函式庫）。Host port 只用 20010–20067 與 20100–20153（`drops/` 20100–20103、`crash/` 20110–20113、`disk/` 20120–20123、`restore/` 20130–20139、`queue/` 20140–20145、`freespace/` 20150–20153、`vl-freespace/` 20160–20163）。
 
 ```bash
 cd lab/vm
@@ -51,10 +51,12 @@ python3 queue/run.py nodisk-rule         # 和 nodisk 相同的步驟，MetaVMAg
 python3 queue/summarize.py > queue/results/run-YYYYMMDD.md
 python3 freespace/run.py free            # 可用空間的兩條規則：平平地低於 20% 約 61 分，再慢慢減少到唯讀，約 97 分
 python3 freespace/summarize.py > freespace/results/run-YYYYMMDD.md
+python3 vl-freespace/run.py free         # VictoriaLogs 的可用空間規則：平平地低於 20% 約 61 分，再慢慢減少到唯讀、唯讀後 300 秒、刪檔 300 秒，約 100 分
+python3 vl-freespace/summarize.py free > vl-freespace/results/run-YYYYMMDD.md
 ```
 
-各情境可以平行跑（project 名稱與 port 不重疊）；`restore/`、`queue/` 與 `freespace/` 一次只跑一輪。腳本結束時會 `docker compose down -v`；中斷時手動跑
-`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`、`at-vm-restore`、`at-vm-queue`、`at-vm-freespace`。
+各情境可以平行跑（project 名稱與 port 不重疊）；`restore/`、`queue/`、`freespace/` 與 `vl-freespace/` 一次只跑一輪。腳本結束時會 `docker compose down -v`；中斷時手動跑
+`docker compose -p <project> --profile gen down -v`，project 名稱是 `at-vm-matrix`、`at-vm-faults-rf1`、`at-vm-faults-rf1b`、`at-vm-faults-rf2`、`at-vm-vl`、`at-vm-drops`、`at-vm-crash`、`at-vm-disk`、`at-vm-restore`、`at-vm-queue`、`at-vm-freespace`、`at-vl-freespace`。
 
 ## 怎麼量
 
@@ -183,7 +185,7 @@ Log rule 視窗（`vl-logdelay.json`，唯讀前 11.7 分鐘）：
 
 ## 其他小實驗
 
-各自一個 compose project、VM single，其餘條件（假 target、`scrape_interval`、每個情境跑幾回）見各目錄的 README。
+各自一個 compose project、VM single（`vl-freespace/` 是 VictoriaLogs single），其餘條件（假 target、`scrape_interval`、每個情境跑幾回）見各目錄的 README。
 
 | 目錄 | 回答什麼 | 說明 |
 |---|---|---|
@@ -193,3 +195,4 @@ Log rule 視窗（`vl-logdelay.json`，唯讀前 11.7 分鐘）：
 | `restore/` | vmalert 重啟後從 `ALERTS_FOR_STATE` 還原 `for` 時，結果和直覺不同的情況：停機時間算進 `for`、停機期間條件中斷、停機超過 lookback、`keep_firing_for`、路上多了 label、第一次評估時資料來源連不上、兩台設定相同（實驗參考 `exp-vm-restore`） | [restore/README.md](restore/README.md) |
 | `queue/` | vmagent 已經對寫入端回 204 的資料什麼時候還是會不見：SIGTERM 與 kill -9、queue 的檔案不對、遠端回 503／400／409、`-remoteWrite.disableOnDiskQueue`，以及 log、metric、規則看不看得到（`exp-vm-queue`） | [queue/README.md](queue/README.md) |
 | `freespace/` | 空間被別的東西佔掉時，`rules/victoriametrics/meta.yml` 的 `MetaVMDiskSpaceLow`（可用空間 ÷ 總量 < 20%）與 `MetaVMReadOnlySoon`（再加上照最近 6 小時的趨勢 4 小時內會低於唯讀門檻、至少要有 1 小時的資料）什麼時候響、比切唯讀早多久；沒有「1 小時的資料」這個條件的寫法在開頭會不會誤判；官方三條磁碟規則的算式有沒有結果（`exp-vm-freespace`） | [freespace/README.md](freespace/README.md) |
+| `vl-freespace/` | 空間被別的東西佔掉時，`rules/victoriametrics/meta.yml` 的 `MetaVLDiskSpaceLow`（可用空間 ÷ 總量 < 20%）與 `MetaVLReadOnlySoon`（再加上照最近 6 小時的趨勢 4 小時內會低於 10MB 的唯讀門檻、至少要有 1 小時的資料）什麼時候響、比切唯讀早多久；在唯讀門檻附近停 300 秒時唯讀狀態會不會來回切換、寫入回什麼、`MetaVLReadOnly` 與另一種寫法什麼時候響；空間回來後會不會解除；官方 `DiskRunsOutOfSpace` 的算式有沒有結果（`exp-vl-freespace`） | [vl-freespace/README.md](vl-freespace/README.md) |

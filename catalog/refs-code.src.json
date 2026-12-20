@@ -17300,5 +17300,252 @@
   "mariadb-11.4.13",
   "storage/perfschema/table_tiws_by_index_usage.cc",
   "if (pfs_index == NULL)"
+ ],
+ "vl-metric-total-disk": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "vl_total_disk_space_bytes{path=%q}"
+ ],
+ "vl-metric-is-read-only": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "vl_storage_is_read_only{path=%q}"
+ ],
+ "vl-fs-bavail": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "vendor/github.com/VictoriaMetrics/VictoriaMetrics/lib/fs/fs_linux.go",
+  "return uint64(stat.Bavail) * uint64(stat.Bsize)"
+ ],
+ "vl-fs-blocks": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "vendor/github.com/VictoriaMetrics/VictoriaMetrics/lib/fs/fs_linux.go",
+  "return uint64(stat.Blocks) * uint64(stat.Bsize)"
+ ],
+ "vl-fs-cache-2s": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "vendor/github.com/VictoriaMetrics/VictoriaMetrics/lib/fs/fs.go",
+  "fasttime.UnixTimestamp()-e.updateTime < 2"
+ ],
+ "vl-flag-minfree": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "\"storage.minFreeDiskSpaceBytes\", 10e6"
+ ],
+ "vl-storage-isreadonly-cmp": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "lib/logstorage/storage.go",
+  "return available < s.minFreeDiskSpaceBytes"
+ ],
+ "vl-flagmetric-print": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "vendor/github.com/VictoriaMetrics/VictoriaMetrics/lib/appmetrics/appmetrics.go",
+  "flag{name=%q, value=%q, is_set=%q} 1"
+ ],
+ "vl-vlstorage-canwrite": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "if localStorage.IsReadOnly() {"
+ ],
+ "vl-vlstorage-429": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "StatusCode: http.StatusTooManyRequests,"
+ ],
+ "vl-jsonline-canwrite": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlinsert/jsonline/jsonline.go",
+  "if err := insertutil.CanWriteData(); err != nil {"
+ ],
+ "vl-vlstorage-canwrite-nonlocal": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "// The data can be always written in non-local mode."
+ ],
+ "vl-internalinsert-canwrite": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlinsert/internalinsert/internalinsert.go",
+  "if err := insertutil.CanWriteData(); err != nil {"
+ ],
+ "vl-netinsert-disable-10s": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/netinsert/netinsert.go",
+  "// Disable sending data to this sn for 10 seconds."
+ ],
+ "vl-netinsert-reroute-log": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/netinsert/netinsert.go",
+  "re-routing the data block to the remaining nodes"
+ ],
+ "vl-netinsert-drop": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/netinsert/netinsert.go",
+  "dropping %d bytes of data, since there are no available storage nodes"
+ ],
+ "vl-rule-disk-expr1": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "deployment/docker/rules/alerts-vlogs.yml",
+  "sum(vl_data_size_bytes) by(job, instance) /"
+ ],
+ "vl-rule-disk-expr2": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "deployment/docker/rules/alerts-vlogs.yml",
+  "sum(vl_free_disk_space_bytes) by(job, instance) +"
+ ],
+ "vl-rule-disk-expr3": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "deployment/docker/rules/alerts-vlogs.yml",
+  "sum(vl_data_size_bytes) by(job, instance)",
+  2
+ ],
+ "vl-rule-disk-expr4": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "deployment/docker/rules/alerts-vlogs.yml",
+  ") > 0.8"
+ ],
+ "vl-rule-disk-for": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "deployment/docker/rules/alerts-vlogs.yml",
+  "for: 30m"
+ ],
+ "vl-doc-capacity-20pct": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/README.md",
+  "- At least 20% of free storage space at the directory pointed by"
+ ],
+ "vl-doc-capacity-slowdown": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/README.md",
+  "Too small amounts of free disk space may result in significant slowdown"
+ ],
+ "vl-doc-cluster-20pct": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/cluster.md",
+  "- At least 20% of free storage space at `vlstorage` nodes"
+ ],
+ "vl-doc-metrics-free-desc": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/metrics.md",
+  "Disk space exhaustion triggers read-only mode or causes ingestion failures."
+ ],
+ "vl-doc-metrics-total": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/metrics.md",
+  "### vl_total_disk_space_bytes"
+ ],
+ "vl-doc-metrics-readonly-desc": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/metrics.md",
+  "Automatically set to 1 when free disk space falls below"
+ ],
+ "vl-chlog-total-disk": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "docs/victorialogs/CHANGELOG.md",
+  "expose `vl_total_disk_space_bytes` metric"
+ ],
+ "vl-chlog-total-disk-ver": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "docs/victorialogs/CHANGELOG.md",
+  "## [v1.29.0](https://github.com/VictoriaMetrics/VictoriaLogs/releases/tag/v1.29.0)"
+ ],
+ "vl-chlog-total-disk-date": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "docs/victorialogs/CHANGELOG.md",
+  "Released at 2025-08-22"
+ ],
+ "vl-ret-flag-bytes": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "\"retention.maxDiskSpaceUsageBytes\", 0,"
+ ],
+ "vl-ret-flag-percent": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "app/vlstorage/main.go",
+  "\"retention.maxDiskUsagePercent\", 0,"
+ ],
+ "vl-ret-sum-parts": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "lib/logstorage/storage.go",
+  "n += ps.IndexdbSizeBytes + ps.CompressedSmallPartSize + ps.CompressedBigPartSize"
+ ],
+ "vl-ret-keep-two": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "lib/logstorage/storage.go",
+  "// Keep the last two per-day partitions, so logs could be queried for one day time range."
+ ],
+ "vl-doc-retention-readonly": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/README.md",
+  "In this case, VictoriaLogs switches to read-only mode and cannot drop data as expected."
+ ],
+ "vl-doc-retention-reserve": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.53.0",
+  "docs/victorialogs/README.md",
+  "So it is important to reserve enough free disk space to prevent VictoriaLogs from entering read-only mode."
+ ],
+ "vl-latest-metric-total-disk": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "app/vlstorage/main.go",
+  "vl_total_disk_space_bytes{path=%q}"
+ ],
+ "vl-latest-metric-is-read-only": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "app/vlstorage/main.go",
+  "vl_storage_is_read_only{path=%q}"
+ ],
+ "vl-latest-isreadonly-cmp": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "lib/logstorage/storage.go",
+  "return available < s.minFreeDiskSpaceBytes"
+ ],
+ "vl-latest-flag-minfree": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "app/vlstorage/main.go",
+  "\"storage.minFreeDiskSpaceBytes\", 10e6"
+ ],
+ "vl-latest-rule-disk-expr2": [
+  "VictoriaMetrics/VictoriaLogs",
+  "v1.56.0",
+  "deployment/docker/rules/alerts-vlogs.yml",
+  "sum(vl_free_disk_space_bytes) by(job, instance) +"
  ]
 }

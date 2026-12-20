@@ -149,7 +149,7 @@ flowchart LR
 
 - **官方文件的參數名稱沒有作用。**`vmalert.md` 範例寫 `denyPartialResponse: ["true"]`，但 vmselect 只讀 `deny_partial_response`。用文件寫法的 group，行為和預設完全相同，也沒有任何錯誤。<span class="at-chip at-ev-tested">實測</span>[^vms-denypartial][^exp-vm-faults]
 - **官方 `ServiceDown` 依 job 名稱比對。**lab 的 single 用 job 名稱 `vm`，官方選擇器對到 0 條，這條規則永遠不會觸發，也沒有錯誤。lab 只查了選擇器，沒有讓 VM 停機。Operator 產生的 job 名稱要在實際環境確認。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-matrix][^vm-rule-servicedown]
-- **官方規則沒有引用 `vm_storage_is_read_only` 和 `vl_storage_is_read_only`。**lab 中唯讀時 rule 沒有任何錯誤。VM 的磁碟預測規則窗口是 3 天，VL 是用量超過 80%，突發情況不一定來得及。<span class="at-chip at-ev-code">讀碼</span> <span class="at-chip at-ev-tested">實測</span>[^vst-readonly][^exp-vm-faults]
+- **官方規則沒有引用 `vm_storage_is_read_only` 和 `vl_storage_is_read_only`。**lab 中唯讀時 rule 沒有任何錯誤。VM 的磁碟預測規則窗口是 3 天，VL 的 `DiskRunsOutOfSpace` 比的是 VL 自己的資料量 ÷（可用空間 + 自己的資料量）> 0.8[^vl-rule-disk]，突發情況不一定來得及。<span class="at-chip at-ev-code">讀碼</span> <span class="at-chip at-ev-tested">實測</span>[^vst-readonly][^exp-vm-faults] VL 的空間被別的東西佔掉時，這條一路到唯讀都沒有結果（見 [VictoriaLogs 架構頁](../architecture/victorialogs.md#disk-space)）。<span class="at-chip at-ev-tested">實測</span>[^exp-vl-freespace]
 - **磁碟突然 0 byte。**切唯讀的門檻預設 VM 100MB、VL 10MB，建議調高。之後會不會 panic、重啟時磁碟仍滿會怎樣，lab 都沒有測。<span class="at-chip at-ev-inferred">推論</span>[^vst-minfree]
 - **`vmagent_remotewrite_pending_data_bytes` 在低流量下數值很小。**vminsert 停 400 秒時最高只有 1366 bytes（30 條 series）。門檻要依實際流量設定，不能用固定值。<span class="at-chip at-ev-tested">實測</span>[^exp-vm-faults]
 

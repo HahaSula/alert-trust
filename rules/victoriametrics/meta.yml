@@ -70,7 +70,7 @@ groups:
         for: 15s
         labels: { severity: critical, component: victorialogs, tier: "1" }
         annotations:
-          summary: "vlstorage 唯讀；ingestion 仍回 200，新 log 查不到"
+          summary: "vlstorage 唯讀（可用空間低於 -storage.minFreeDiskSpaceBytes）。single 的寫入回 429，新 log 進不來；cluster 的 vlinsert 會改送其他 vlstorage，用戶端看不到錯誤。log rule 不會報錯"
           runbook_url: https://hahasula.github.io/alert-trust/components/victorialogs/#read-only
       - alert: MetaNotifierErrors
         expr: sum(rate(vmalert_alerts_send_errors_total[2m])) > 0
@@ -114,14 +114,22 @@ groups:
         annotations:
           summary: "有寫入請求、HTTP 也回 200，但沒有任何一行被收進去（例如 Content-Type 是 x-www-form-urlencoded，lab 實測）"
           runbook_url: https://hahasula.github.io/alert-trust/components/victorialogs/#ingested
-      - alert: MetaVLDiskRunsOutOfSpace
-        expr: |
-          sum by (job, instance) (vl_data_size_bytes)
-            / (sum by (job, instance) (vl_free_disk_space_bytes) + sum by (job, instance) (vl_data_size_bytes)) > 0.8
-        for: 30m
+      - alert: MetaVLDiskSpaceLow
+        expr: vl_free_disk_space_bytes / vl_total_disk_space_bytes < 0.2
+        for: 5m
         labels: { severity: warning, component: victorialogs, tier: "2" }
         annotations:
-          summary: "VL 資料已用掉 80% 的可用空間（官方 DiskRunsOutOfSpace）；剩餘低於 -storage.minFreeDiskSpaceBytes 時切成唯讀"
+          summary: "VictoriaLogs 資料目錄的可用空間不到 20%，不管是誰佔掉的；官方文件建議至少留 20%，低於 -storage.minFreeDiskSpaceBytes（預設 10MB）會切成唯讀。官方 DiskRunsOutOfSpace 比的是 VL 自己的資料量，空間被別的東西佔掉時不會響"
+          runbook_url: https://hahasula.github.io/alert-trust/components/victorialogs/#disk-space
+      - alert: MetaVLReadOnlySoon
+        expr: |
+          (vl_free_disk_space_bytes / vl_total_disk_space_bytes < 0.2)
+            and (predict_linear(vl_free_disk_space_bytes[6h], 4 * 3600) < 10000000)
+            and (max_over_time(vl_free_disk_space_bytes[5m] offset 1h))
+        for: 5m
+        labels: { severity: critical, component: victorialogs, tier: "2" }
+        annotations:
+          summary: "可用空間不到 20%，而且照最近 6 小時減少的速度，4 小時內會低於 10MB 而切成唯讀；不管空間是誰佔掉的。10MB 是 -storage.minFreeDiskSpaceBytes 的預設值，VL 沒有輸出這個門檻的 metric，改過這個 flag 就把算式裡的 10000000 一起改。這個 series 至少要有 1 小時的資料才會算"
           runbook_url: https://hahasula.github.io/alert-trust/components/victorialogs/#disk-space
       - alert: MetaVLQueryTimeouts
         expr: increase(vl_concurrent_select_limit_timeout_total[5m]) > 0

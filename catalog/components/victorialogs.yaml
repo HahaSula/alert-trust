@@ -4,7 +4,7 @@ kind: infra
 family: victoriametrics
 status: draft
 stages: [collect, store, query]
-versions_checked: ["v1.53.0"]
+versions_checked: ["VictoriaLogs v1.53.0"]
 architecture: architecture/victorialogs.md
 role: Log 的儲存與查詢。Log rule 由 vmalert 評估，狀態寫到 VM，所以 log 告警也依賴 VM。
 
@@ -24,7 +24,12 @@ silent_failures:
   - text: VL single 唯讀時，寫入回 429（shipper 看得到），但 rule 不報錯，新 log 查不到。
     evidence: tested
     source: art-vm
-    refs: [exp-vm-vl]
+    refs: [exp-vm-vl, exp-vl-freespace, vl-vlstorage-429]
+  - text: 官方 `DiskRunsOutOfSpace` 比的是 VL 自己的資料量 ÷（可用空間 + 自己的資料量），空間被別的東西佔掉時一路到唯讀都沒有結果。
+    evidence: tested
+    source: vm-rules
+    refs: [exp-vl-freespace, vl-rule-disk, vl-rule-disk-expr2]
+    tested_by: ["exp-vl-freespace#g5-official-blind"]
   - text: Cluster 缺節點時預設回 502，所有 log rule 變 ERR，接著假 resolved。
     evidence: tested
     source: art-vm
@@ -54,6 +59,16 @@ usage:
       `allow_partial_response` 會改成不完整的結果，log rule 建議保持預設
     evidence: tested
     refs: [exp-vm-vl, vl-select-502]
+  - id: keep-20pct-free
+    text: 資料目錄至少留 20% 可用空間（官方文件的建議）
+    if_not: 太少時寫入與查詢都會明顯變慢；低於 `-storage.minFreeDiskSpaceBytes`（預設 10MB）就切唯讀，唯讀時也沒辦法靠 retention 刪舊資料
+    evidence: doc
+    refs: [vl-doc-capacity-20pct, vl-doc-capacity-slowdown, vl-doc-retention-readonly, vl-flag-minfree]
+  - id: min-free-flag-in-rule
+    text: 改了 `-storage.minFreeDiskSpaceBytes` 就要跟著改 `MetaVLReadOnlySoon` 算式裡的 10000000（VL 沒有輸出門檻的 metric，`/metrics` 只有 flag 那一行，數值在 label 裡）
+    if_not: 規則拿舊的門檻預測，門檻調高時會太晚響
+    evidence: code
+    refs: [vl-flag-minfree, vl-flagmetric-print, vl-storage-isreadonly-cmp]
 
 signals:
   - id: components-up
@@ -92,7 +107,8 @@ signals:
     evaluate_on: observer
     evidence: tested
     source: art-vm
-    refs: [exp-vm-vl]
+    refs: [exp-vm-vl, exp-vl-freespace, vl-metric-is-read-only, vl-storage-isreadonly-cmp, vl-flag-minfree]
+    tested_by: ["exp-vl-freespace#g4-first-readonly-below-limit", "exp-vl-freespace#g8-readonly-alert-fires", "exp-vl-freespace#g10-release-resolves"]
     upstream: { status: no }
     rules: [rules/victoriametrics/meta.yml#MetaVLReadOnly]
 
@@ -140,14 +156,15 @@ signals:
     section: misuse
     tier: 2
     question: 磁碟夠嗎
-    signal: "vl_data_size_bytes ÷（vl_free_disk_space_bytes + vl_data_size_bytes）> 0.8；剩餘低於 -storage.minFreeDiskSpaceBytes 時切唯讀（第 1 級 read-only）"
-    metrics: [vl_data_size_bytes, vl_free_disk_space_bytes]
+    signal: "vl_free_disk_space_bytes / vl_total_disk_space_bytes < 0.2（不管空間是誰佔掉的）；再加上照最近 6 小時的趨勢，4 小時內會低於 10MB 的唯讀門檻（-storage.minFreeDiskSpaceBytes 的預設值，寫死在算式裡；這個 series 要有 1 小時的資料才會算）"
+    metrics: [vl_free_disk_space_bytes, vl_total_disk_space_bytes, vl_data_size_bytes]
     evaluate_on: observer
-    evidence: upstream
+    evidence: tested
     source: vm-rules
-    refs: [vl-rule-disk, vl-free-disk]
-    upstream: { status: yes, note: "DiskRunsOutOfSpace" }
-    rules: [rules/victoriametrics/meta.yml#MetaVLDiskRunsOutOfSpace]
+    refs: [vl-rule-disk, vl-free-disk, exp-vl-freespace, vl-metric-total-disk, vl-doc-capacity-20pct, vl-chlog-total-disk, vl-flag-minfree]
+    tested_by: ["exp-vl-freespace#g1-low-warns", "exp-vl-freespace#g2-flat-no-critical", "exp-vl-freespace#g2b-history-clause", "exp-vl-freespace#g3-critical-before-readonly", "exp-vl-freespace#g10-release-resolves"]
+    upstream: { status: partial, note: "官方 DiskRunsOutOfSpace 比的是 VL 自己的資料量 ÷（可用空間 + 自己的資料量），空間被別的東西佔掉時不響（lab 從觀測端起來到切唯讀，比值只有 4.091e-05～0.0054，算式 360 次查詢都沒有結果）。本 repo 的兩條看可用空間 ÷ 總量" }
+    rules: [rules/victoriametrics/meta.yml#MetaVLDiskSpaceLow, rules/victoriametrics/meta.yml#MetaVLReadOnlySoon]
 
   - id: query-load
     section: misuse
@@ -204,3 +221,35 @@ blind_spots:
     workaround: 依尖峰 log 延遲設 eval_delay，或明確寫較長的 `_time` 視窗
     options: "建議：log rule 明確寫較長的 `_time` 視窗，或依尖峰 log 延遲拉長 eval_delay"
     section: architecture/victorialogs.md#log-rule-window
+  - id: disk-space-fast-fill
+    what: 可用空間掉得很快的情況
+    category: other
+    why: >-
+      從 20% 掉到唯讀門檻的時間比 `for`（5 分鐘）短時，`MetaVLDiskSpaceLow` 與 `MetaVLReadOnlySoon` 都來不及在唯讀之前 firing（從算式推的）
+    workaround: "`MetaVLReadOnly`（已經唯讀時會響）與主機層的檔案系統規則"
+    section: architecture/victorialogs.md#disk-space
+  - id: disk-space-old-version
+    what: v1.29.0 之前的版本
+    category: other
+    why: >-
+      `vl_total_disk_space_bytes` 是 v1.29.0 才加的（changelog）；之前的版本沒有這個 metric，兩條可用空間規則沒有結果、也不報錯（從算式推的）
+    workaround: 升級，或用主機層的檔案系統規則
+    section: architecture/victorialogs.md#disk-space
+  - id: readonly-soon-needs-history
+    what: 這個 series 出現後的第一個小時（新裝、`job`／`instance` label 換了、觀測端中斷超過 1 小時之後）
+    category: other
+    why: >-
+      `MetaVLReadOnlySoon` 要 1 小時前的 5 分鐘內有這個 series 的資料才會算，這段時間沒有結果（lab：這個條件在觀測端起來後約 3541.9 秒才第一次有結果；哪些情況會重新算這一個小時是從算式推的）
+    workaround: 這段時間看 `MetaVLDiskSpaceLow`（warning）與 `MetaVLReadOnly`
+    section: architecture/victorialogs.md#disk-space
+  - id: readonly-flap-near-threshold
+    what: 可用空間剛好在唯讀門檻附近時
+    category: other
+    why: >-
+      唯讀的判斷每次現算、沒有緩衝區間（讀碼），VL 自己的寫入讓可用空間有起伏（lab 平的那一段在 30531584～31449088 bytes 之間），
+      所以 `vl_storage_is_read_only` 可能在 1 與 0 之間來回，來回時 `MetaVLReadOnly` 的 `for: 15s` 會重新計時（這兩句是推的）；
+      lab 正式跑唯讀後的 300 秒裡切換 0 次，沒有量到這種情況
+    workaround: >-
+      `MetaVLDiskSpaceLow`／`MetaVLReadOnlySoon` 在唯讀之前就響；要讓「已經唯讀」的告警不受短暫切回影響，可以用 `max_over_time(vl_storage_is_read_only[2m]) == 1`
+      （lab 的對照規則：同一輪裡比 `MetaVLReadOnly` 早約 20 秒 firing，代價是空間回來後晚約 85 秒解除）
+    section: architecture/victorialogs.md#disk-space

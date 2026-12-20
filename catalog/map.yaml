@@ -560,6 +560,8 @@ cards:
     - canary-filter
     - ingest-content-type
     - cluster-partial
+    - keep-20pct-free
+    - min-free-flag-in-rule
     observe:
     - components-up
     - log-freshness
@@ -585,6 +587,10 @@ cards:
     - 全部 vlstorage 停時 vlinsert 記憶體裡的緩衝
     - 哪一條 LogsQL 查詢佔用了 vlselect 的併發
     - Log 延遲超過 eval_delay + interval 而漏掉的事件
+    - 可用空間掉得很快的情況
+    - v1.29.0 之前的版本
+    - 這個 series 出現後的第一個小時（新裝、`job`／`instance` label 換了、觀測端中斷超過 1 小時之後）
+    - 可用空間剛好在唯讀門檻附近時
   vmalert:
     name: vmalert
     kind: infra
