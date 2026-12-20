@@ -502,6 +502,8 @@ SELECT trx_mysql_thread_id, trx_started, trx_state FROM information_schema.INNOD
 
 預設開的 collector：global_status、global_variables、slave_status、info_schema.innodb_cmp、info_schema.innodb_cmpmem、info_schema.query_response_time。[^my-default-collectors]`query_response_time` 在 MySQL 沒有這個變數，collector 把失敗當成「沒有資料」，仍回報成功。[^my-trace-ex-qrt-check]
 
+每個 collector 的 SQL 在 MySQL 8.4.7 裡讀哪些元件、工作量跟什麼成正比、拿哪些別的工作也要的鎖，見[監控查詢讀哪裡](../architecture/mysql-monitoring.md)。
+
 | 資料庫來源 | Collector | 代表 metric | 預設 | 權限 | 8.4 | 版本差異 |
 |---|---|---|---|---|---|---|
 | `SHOW GLOBAL STATUS` | global_status | `mysql_global_status_*` | 開 | — | ✓（沒有 history_list_length、deadlocks） | 9.7 多 `Count_hit_tmp_table_size` |

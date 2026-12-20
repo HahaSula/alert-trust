@@ -6,6 +6,8 @@
 
 MariaDB 內部的元件與線見[內部元件地圖](mariadb.md)，寫得不好的查詢怎麼波及見[不良 SQL 的影響路徑](mariadb-queries.md)。
 
+MySQL 內部的元件見[內部元件地圖](mysql.md)（第一版，只有監控查詢讀到的元件），每個 collector 的 SQL 讀哪裡見[監控查詢讀哪裡](mysql-monitoring.md)。
+
 ## 先講結論
 
 1. **連線打滿時 exporter 也進不來。**兩邊都是每條連線一個執行單位，上限擋的是所有人；要讓 exporter 在打滿時仍看得到，得走保留連線或獨立的埠。

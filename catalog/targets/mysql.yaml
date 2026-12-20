@@ -2047,3 +2047,1665 @@ blind_spots:
     workaround: 查 `performance_schema.events_statements_current`、`sys.session`
     options: "建議：告警後查 events_statements_current、sys.session"
     section: targets/mysql.md#workload
+
+# 監控查詢（docs/contributing.md#monitor-queries）：mysqld_exporter v0.21.0 每個 collector 的 SQL 在 MySQL 8.4.7 裡讀哪些元件。
+monitor_queries:
+  - id: global-status
+    collectors: [global_status]
+    default: true
+    sends:
+      text: 一次 scrape 送一條 `SHOW GLOBAL STATUS`，不帶 `LIKE`，也不帶 `WHERE`。
+      evidence: code
+      refs: [ex021-col-gs-query, ex021-col-gs-exec, ex021-dg-ex-gs-def]
+    work:
+      by: [connections]
+      text: "`SHOW GLOBAL STATUS` 在語法階段被改寫成對 `performance_schema.global_status` 的 `SELECT`，表的 `rnd_init`（走索引時是 `index_init`）每次都呼叫 `materialize_global`，沒有條件參數。`do_materialize_global` 先對 `all_status_vars` 的每一項迴圈，展開成 `SHOW_VAR` 陣列；再用 `visit_global` 走訪全部 THD：`do_for_all_thd` 對 8 個分區各跑一輪，每個 THD 做一次 `add_to_status`；最後 `manifest` 對陣列逐項取值，`SHOW_FUNC` 型的項目在這個迴圈裡被呼叫。所以工作量是 status 變數的項目數加上 THD 數。"
+      evidence: code
+      refs: [my84-mon-gs-mk-global, my84-mon-gs-bq-tbl, my84-mon-gs-rndinit, my84-mon-gs-indexinit, my84-mon-gs-mat-fn, my84-mon-gs-init-loop, my84-mon-gs-mat-visit, my84-mon-gs-visit-global-thd, my84-mon-gs-doall-fn, my84-mon-gs-nparts, my84-mon-gs-doall-each, my84-mon-gs-visit-thd, my84-mon-gs-mat-manifest, my84-mon-gs-manifest-loop, my84-mon-gs-manifest-func]
+    series:
+      by: [fixed]
+      text: 每個值能解析成數字的 status 列送出一條 series，解析不了的略過（只有 `wsrep_local_state_uuid` 等四個文字值另外收起來，用於 galera 系列）；`Com_*`、`Handler_*` 這類前綴併成同一個 metric、用 label 區分，仍是一列一條；例外是 `Innodb_buffer_pool_pages_total` 能解析成數字，但不送。`Innodb_buffer_pool_pages_dirty` 另送成不帶 label 的 metric。
+      evidence: code
+      refs: [ex021-col-gs-parse, ex021-dg-ex-gs, ex021-col-gs-com, ex021-col-gs-textitems, ex021-col-gs-textitems-set, ex021-col-gs-pages-total, ex021-col-gs-pages-total-skip, ex021-col-gs-pages-dirty]
+    holds:
+      - part: sql
+        text: "`LOCK_status` 在 `do_materialize_global` 一開頭拿（`fill_status_recursion_level` 為 0 時），建陣列、走訪 THD、逐項取值都在持有期間，最後才放，整段不放。語句結尾的 `Sql_cmd_show_status::execute` 也短暫拿一次做 `add_diff_to_status`。連線結束時 `THD::release_resources` 與連線重置的 `THD::cleanup_connection` 為了把 `status_var` 加進全域值而拿同一把，`COM_STATISTICS` 也拿；這些都是 `mysql_mutex_lock`，會等到拿到為止。"
+        evidence: code
+        refs: [my84-mon-gs-mat-lock, my84-mon-gs-mat-recur, my84-mon-gs-mat-unlock, my84-mon-gs-show-lock, my84-mon-gs-show-diff, my84-mon-gs-release-lock, my84-mon-gs-cleanup-lock, my84-mon-gs-comstat-lock, my84-mon-gs-comstat]
+      - part: conn
+        text: "`do_for_all_thd` 對每個分區用 `MUTEX_LOCK` 拿該分區的 `LOCK_thd_list`，分區內的 `for_each` 跑完才放，再換下一個分區，不同時持有兩個分區的鎖。新連線的 `add_thd` 與連線結束的 `remove_thd` 拿的是同一個分區的 `LOCK_thd_list`（分區由 `thread_id` 決定），所以輪到那個分區時會等。"
+        evidence: code
+        refs: [my84-mon-gs-doall-lock, my84-mon-gs-doall-each, my84-mon-gs-addthd-lock, my84-mon-gs-remthd-lock]
+      - part: sql
+        text: "`Innodb` 這組變數的 `srv_export_innodb_status` 拿 `srv_innodb_monitor_mutex`，從取值開頭持有到函式結尾；輸出 InnoDB monitor 的 `srv_printf_innodb_monitor` 與 `srv_refresh_innodb_monitor_stats` 也拿同一把。"
+        evidence: code
+        refs: [my84-mon-gs-srv-monenter, my84-mon-gs-srv-monexit, my84-mon-gs-monitor-fn, my84-mon-gs-monitor-enter, my84-mon-gs-refresh-fn, my84-mon-gs-refresh-enter]
+    steps:
+      - part: sql
+        text: "`PT_show_status::make_cmd` 呼叫 `build_show_global_status`，把 `SHOW GLOBAL STATUS` 改成對 `performance_schema.global_status` 的 `SELECT`；`Sql_cmd_show::execute` 之後走一般的 `Sql_cmd_select::execute`。表的 `rnd_init` 呼叫 `materialize_global`，在 `LOCK_status` 之內把全部 status 變數展開、取值，存進表自己的快取，`rnd_next` 再逐列輸出。這張表的資料來自 status 變數的登錄表與計數器，不是 performance_schema 的緩衝。"
+        evidence: code
+        refs: [my84-mon-gs-yacc, my84-mon-gs-mk-global, my84-mon-gs-bq-tbl, my84-mon-gs-show-exec, my84-mon-gs-rndinit, my84-mon-gs-mat-lock, my84-mon-gs-mat-init, my84-mon-gs-mat-manifest, my84-mon-gs-mat-unlock]
+      - part: conn
+        text: "`visit_global` 先把 `global_status_var` 加進總數，再用 `All_THD_visitor_adapter` 呼叫 `do_for_all_thd`，對清單上每個 THD 呼叫 `add_to_status`，把各連線還沒結算進全域的計數器加進來。"
+        evidence: code
+        refs: [my84-mon-gs-mat-visit, my84-mon-gs-visit-global-call, my84-mon-gs-visit-global-add, my84-mon-gs-visit-global-thd, my84-mon-gs-adapter-call, my84-mon-gs-doall-lock, my84-mon-gs-doall-each, my84-mon-gs-visit-thd]
+      - part: bp
+        text: "`Innodb` 是 `SHOW_FUNC`，`show_innodb_vars` 呼叫 `innodb_export_status`，再到 `srv_export_innodb_status`：先用 `buf_get_total_stat` 對 `srv_buf_pool_instances` 個 buffer pool 實例累加計數器，這個函式裡沒有拿鎖；接著拿 `srv_innodb_monitor_mutex`，期間對 `undo::spaces` 拿放一次共享鎖，到函式結尾才放。"
+        evidence: code
+        refs: [my84-mon-gs-innodb-reg, my84-mon-gs-innodb-fn, my84-mon-gs-innodb-export, my84-mon-gs-export-call, my84-mon-gs-srv-fn, my84-mon-gs-srv-bufstat, my84-mon-gs-buf-total-loop, my84-mon-gs-srv-monenter, my84-mon-gs-srv-undo-lock, my84-mon-gs-srv-undo-unlock, my84-mon-gs-srv-monexit]
+      - part: tcache
+        text: "`Open_tables` 是 `SHOW_FUNC`，`show_open_tables` 呼叫 `cached_tables`，把各 table cache instance 的 `cached_tables` 相加；函式註解寫明在接受不精確的數字時不需要拿 table cache 的鎖。"
+        evidence: code
+        refs: [my84-mon-gs-open-tables, my84-mon-gs-show-open, my84-mon-gs-cached-tables, my84-mon-gs-cached-note]
+    order_note: 走訪 THD 在 `manifest` 之前；`Innodb` 與 `Open_tables` 在 `manifest` 的逐項迴圈裡，依 `all_status_vars` 裡的排列，這裡沒有讀排列。
+    on_basis:
+      state: ok
+      text: "8.4.7 的語法有 `SHOW GLOBAL STATUS`；exporter 不帶條件，`build_query` 的 `where_clause` 直接取 `where_cond`（空），所以整張 `global_status` 的列都輸出。"
+      evidence: code
+      refs: [my84-mon-gs-yacc, my84-mon-gs-mk-global, my84-mon-gs-bq-where]
+  - id: info-schema-tables
+    collectors: [info_schema.tables]
+    default: false
+    sends:
+      text: 預設（`--collect.info_schema.tables.databases` 是 `*`）先送一條查 `information_schema.schemata`，列出 mysql、performance_schema、information_schema、sys 以外的 database；再對每個 database 送一條 `SELECT … FROM information_schema.tables WHERE TABLE_SCHEMA = ?`。
+      evidence: code
+      refs: [ex021-col-tb-default, ex021-col-tb-dbs-default, ex021-col-tb-star, ex021-col-tb-dblist-query, ex021-col-tb-query, ex021-col-tb-loop]
+    work:
+      by: [tables]
+      text: "`information_schema.tables` 在 8.4.7 是資料字典上的系統 view：從 `mysql.tables` 讀，JOIN `schemata`、`catalogs`，LEFT JOIN `collations`、`tablespaces` 與 `table_stats`，`WHERE` 對每一列做 `CAN_ACCESS_TABLE` 與 `IS_VISIBLE_DD_OBJECT`。`TABLE_ROWS`、`DATA_LENGTH`、`INDEX_LENGTH`、`DATA_FREE` 各是對非 view 的表求值一次的 `INTERNAL_*` 函式，每次都呼叫 `read_stat`；所以每張表 4 次 `read_stat`，N 個 database 就是 N 次查詢，總和是全部 schema 的表數。`read_stat` 先看 view 帶進來的 `mysql.table_stats` 存值有沒有過期（`information_schema_stats_expiry`，預設 86400 秒）；沒過期就直接回傳存值，不問儲存引擎；過期或沒有存值時才對那張表問一次引擎，再把結果寫回 `mysql.table_stats`。"
+      evidence: inferred
+      refs: [my84-mon-tb-view-create, my84-mon-tb-from, my84-mon-tb-where, my84-mon-tb-ts-join, my84-mon-tb-stat-join, my84-mon-tb-rows, my84-mon-tb-datalen, my84-mon-tb-idxlen, my84-mon-tb-free, my84-mon-tb-if-rows, my84-mon-tb-if-read, my84-mon-tb-rs-fn, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret, my84-mon-tb-exp-fn, my84-mon-tb-exp-zero, my84-mon-tb-exp-cmp, my84-mon-tb-exp-var, my84-mon-tb-exp-sess, my84-mon-tb-exp-def, my84-mon-tb-se-get, my84-mon-tb-persist-fn, my84-mon-tb-se-stat-cached, my84-mon-tb-se-stat-cached-ret, my84-mon-tb-se-cache, ex021-col-tb-q-rows, ex021-col-tb-q-datalen, ex021-col-tb-q-idxlen, ex021-col-tb-q-datafree, ex021-col-tb-q-where]
+      missing: 這個 view 是合併進外層查詢還是先物化沒有讀；物化時沒有選到的欄位也會求值。`WHERE TABLE_SCHEMA = ?` 能不能縮小 `mysql.tables` 的讀取範圍取決於優化器的計畫，也沒有追。exporter 連線的 `information_schema_stats_expiry` 實際值與 `mysql.table_stats` 裡有沒有該表的列，程式看不出來。
+      also:
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開；表的數量 T＝50／500／2000，每級每個 collector 單獨抓 5 次）：`info_schema.tables` 的 duration 中位數，T 從 50 到 2000 是 10.8→59.5ms（5.5 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i2-mysql-two-grow]
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開；T＝2000）：單獨抓的第 1 次，`Opened_tables` 的差值是 `info_schema.tables` 1、`info_schema.schema_size` 0、`auto_increment.columns` 5，不是每張表開一次。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i5-mysql-no-table-opens]
+    series:
+      by: [tables]
+      text: 結果的每一列（該 database 的每張表或 view）送五條 series：`table_version` 一條、`table_rows` 一條、`table_size` 三條（`data_length`、`index_length`、`data_free`）。
+      evidence: code
+      refs: [ex021-col-tb-rowloop, ex021-col-tb-version, ex021-col-tb-rows, ex021-col-tb-size]
+    holds:
+      - part: mdl
+        text: "需要問引擎時，`read_stat_from_SE` 對每張表拿 `MDL_SHARED_HIGH_PRIO`（`MDL_EXPLICIT`），等待上限是 `lock_wait_timeout`，取完那張表的統計就放，拿了又放。MDL 的相容性表寫明這種請求只在該表已被授予 `MDL_EXCLUSIVE` 時要等，而 `MDL_EXCLUSIVE` 的請求遇到任何已授予的鎖都要等；`ALTER TABLE` 在 `mysql_inplace_alter_table` 裡會把表上的共享鎖升到 `MDL_EXCLUSIVE`（`upgrade_shared_lock`），依相容性表，已授予 `MDL_EXCLUSIVE` 時這個請求要等。"
+        evidence: code
+        refs: [my84-mon-tb-se-mdl-init, my84-mon-tb-se-mdl-acq, my84-mon-tb-se-mdl-rel, my84-mon-tb-mdl-sh-row, my84-mon-tb-mdl-x-row, my84-mon-tb-mdl-alter-upg]
+      - part: dd
+        text: "`innobase_get_table_statistics` 呼叫 `dd_table_open_on_name_in_mem`（`dict_locked` 傳 `false`），函式裡用 `dict_sys_mutex_enter` 查 InnoDB 的字典快取、查完 `dict_sys_mutex_exit`，每張表拿放一次。InnoDB 內部 SQL 解析（`pars0pars.cc`）與全文索引輔助表的查找（`fts0sql.cc`）也用同一個函式、同樣傳 `false`。"
+        evidence: code
+        refs: [my84-mon-tb-inn-inmem, my84-mon-tb-dict-inmem-fn, my84-mon-tb-dict-mutex, my84-mon-tb-sh-pars, my84-mon-tb-sh-fts]
+    steps:
+      - part: sql
+        text: "`information_schema.schemata` 與 `information_schema.tables` 在 8.4.7 是資料字典上的系統 view，exporter 的兩類語句都是對它們的一般 `SELECT`。`TABLES` 的統計欄位是 `INTERNAL_*` 函式（`IF(tbl.type = 'VIEW', NULL, …)`，是 view 的列不求值），函式呼叫 `read_stat`。exporter 選的欄位（`ENGINE`、`VERSION`、`ROW_FORMAT`、`CREATE_OPTIONS` 與上面四個統計欄位）都在 view 定義裡。"
+        evidence: code
+        refs: [my84-mon-tb-view-create, my84-mon-tb-sch-from, my84-mon-tb-sch-where, my84-mon-tb-from, my84-mon-tb-fld-engine, my84-mon-tb-fld-version, my84-mon-tb-fld-rowfmt, my84-mon-tb-fld-createopt, my84-mon-tb-rows, my84-mon-tb-datalen, my84-mon-tb-idxlen, my84-mon-tb-free, my84-mon-tb-if-rows, my84-mon-tb-if-read]
+      - part: dd
+        text: "view 底下是 `mysql.tables`、`mysql.schemata` 等資料字典表，LEFT JOIN 的 `mysql.table_stats` 把存值與 `cached_time` 帶進來；`read_stat` 用 `is_persistent_statistics_expired` 判斷：`cached_time` 是 0、`information_schema_stats_expiry` 是 0、或距現在超過那個秒數，就算過期；沒過期直接回傳 `table_stats` 的存值。"
+        evidence: code
+        refs: [my84-mon-tb-from, my84-mon-tb-stat-join, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret, my84-mon-tb-exp-fn, my84-mon-tb-exp-zero, my84-mon-tb-exp-cmp]
+      - part: mdl
+        text: "存值過期且該表的引擎提供統計函式、不是分區表時走 `read_stat_from_SE`：對這張表拿 `MDL_SHARED_HIGH_PRIO`，呼叫引擎的 `get_table_statistics`，取完就放。"
+        evidence: code
+        refs: [my84-mon-tb-rs-hton, my84-mon-tb-rs-branch, my84-mon-tb-rs-se, my84-mon-tb-se-mdl-init, my84-mon-tb-se-mdl-acq, my84-mon-tb-se-get, my84-mon-tb-se-flags, my84-mon-tb-se-mdl-rel]
+      - part: dd
+        text: "InnoDB 的 `innobase_get_table_statistics` 先在字典快取找表（`dd_table_open_on_name_in_mem`，拿放 `dict_sys_mutex`）；表不在字典快取時，先試 `innodb_get_table_statistics_for_uncached`（讀持久統計列）：成功就直接回傳，不再往下走；不成功才把表載入。表在字典快取，或載入之後，才由 `dict_stats_init`、`calculate_index_size_stats` 算大小，`innobase_peek_autoinc` 取 `AUTO_INCREMENT`。兩條路取得的結果都放進語句內的快取，並在 `can_persist_I_S_dynamic_statistics` 成立時（`information_schema_stats_expiry` 不是 0 等條件）用 attachable 讀寫交易寫回 `mysql.table_stats`。"
+        evidence: code
+        refs: [my84-mon-tb-inn-reg, my84-mon-tb-inn-fn, my84-mon-tb-inn-inmem, my84-mon-tb-inn-uncached, my84-mon-tb-inn-uncached-ret, my84-mon-tb-unc-fn, my84-mon-tb-unc-rowsearch, my84-mon-tb-inn-opendisk, my84-mon-tb-inn-statinit, my84-mon-tb-inn-idxsize, my84-mon-tb-inn-autoinc, my84-mon-tb-inn-free, my84-mon-tb-inn-close, my84-mon-tb-se-cache, my84-mon-tb-canpersist-fn, my84-mon-tb-canpersist-body, my84-mon-tb-se-persist, my84-mon-tb-persist-fn, my84-mon-tb-persist-store, my84-mon-tb-attach]
+      - part: tcache
+        text: "分區表傳給 `read_stat` 的引擎名是空字串，不走 `read_stat_from_SE`，改走 `read_stat_by_open_table`：用 `open_tables_for_query`（帶 `MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`）開那張使用者表，開表要經過 table cache。非分區的表不走這一步。"
+        evidence: inferred
+        refs: [my84-mon-tb-rs-partcomment, my84-mon-tb-rs-branch, my84-mon-tb-rs-open, my84-mon-tb-bytable-fn, my84-mon-tb-bytable-open]
+        missing: 沒有逐行讀 `open_tables_for_query` 進到 table cache 的路徑；分區表走 `read_stat_by_open_table` 並用 `open_tables_for_query` 開使用者表是讀到的。
+    order_note: 第 3、4 步只在存值過期時才走；第 5 步只有分區表才走。每張表的統計在第 2 步判斷之後才決定走哪條，所以 2 到 5 步對每張表交錯。第 1 步在每張表的第 2 步之前。
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `information_schema.TABLES` 有 exporter 選的欄位（`ENGINE`、`VERSION`、`ROW_FORMAT`、`TABLE_ROWS`、`DATA_LENGTH`、`INDEX_LENGTH`、`DATA_FREE`、`CREATE_OPTIONS`）。統計欄位在 `information_schema_stats_expiry`（session 變數，預設 86400 秒）之內直接用 `mysql.table_stats` 的存值，過期才問引擎。"
+      evidence: code
+      refs: [my84-mon-tb-fld-engine, my84-mon-tb-fld-version, my84-mon-tb-fld-rowfmt, my84-mon-tb-fld-createopt, my84-mon-tb-rows, my84-mon-tb-datalen, my84-mon-tb-idxlen, my84-mon-tb-free, my84-mon-tb-exp-var, my84-mon-tb-exp-sess, my84-mon-tb-exp-def, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret]
+  - id: innodb-trx
+    collectors: [info_schema.innodb_trx]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：對 `information_schema.innodb_trx` 依 `trx_state` 分組，取每組的交易數與最久的交易秒數。
+      evidence: code
+      refs: [ex021-col-trx-default, ex021-dg-innodb-trx-collector, ex021-dg-ex-trx-q, ex021-col-trx-exec]
+    work:
+      by: [transactions]
+      text: "距上次讀取超過 100 毫秒（`cache_min_idle_time`）時重抓：`fetch_data_into_cache` 依序對 `trx_sys->rw_trx_list` 與 `trx_sys->mysql_trx_list` 走訪每個 `trx_t`；每個先拿放 `trx_t::mutex`，`trx_was_started` 為假的，或走 `mysql_trx_list` 時 id 不是 0 且不是唯讀的，直接放掉鎖跳過，其餘填一列，正在等鎖的再多存它等的那個鎖。100 毫秒內再查，`trx_i_s_possibly_fetch_data_into_cache` 直接返回，只讀快取。"
+      evidence: code
+      refs: [my84-mon-trx-idle, my84-mon-trx-idle-cmp, my84-mon-trx-canupd, my84-mon-trx-fetch-rw, my84-mon-trx-fetch-mysql, my84-mon-trx-loop, my84-mon-trx-mtx, my84-mon-trx-skip, my84-mon-trx-mtx-exit, my84-mon-trx-fillrow, my84-mon-trx-waitlock]
+    series:
+      by: [fixed]
+      text: 結果每一列（一種 `trx_state`）送兩條 series：`innodb_trx_transactions` 與 `innodb_trx_oldest_transaction_age_seconds`，label 只有 `state`。
+      evidence: code
+      refs: [ex021-col-trx-rowloop, ex021-col-trx-count, ex021-col-trx-age]
+    holds:
+      - part: rowlock
+        text: "重抓時 `trx_i_s_possibly_fetch_data_into_cache` 建立 `Global_exclusive_latch_guard`，對 `lock_sys` 取全域獨占 latch（`x_lock`，不是 `try_x_lock`，要等到拿到為止），整個 `fetch_data_into_cache`（兩條串列的走訪）期間持有。表鎖與記錄鎖的路徑（`lock_table`、`lock_rec_insert_check_and_lock`）以 `Shard_latch_guard` 先對同一個 latch 取共享（`s_lock`）。"
+        evidence: code
+        refs: [my84-mon-trx-gl, my84-mon-st-gx, my84-mon-st-try, my84-mon-trx-fetch-rw, my84-mon-trx-fetch-mysql, my84-mon-st-sg, my84-mon-trx-shard-glob, my84-mon-st-sg-s, my84-mon-st-lock-table, my84-mon-st-rec-ins]
+      - part: rowlock
+        text: "`trx_sys->mutex` 在上述 latch 之內拿，兩條串列走完才放。`trx_allocate_for_mysql` 把連線的 `trx_t` 加進 `mysql_trx_list`、`trx_disconnect_from_mysql` 移出，都要拿這把。"
+        evidence: code
+        refs: [my84-mon-trx-sysmtx, my84-mon-trx-sysmtx-exit, my84-mon-trx-alloc-mtx, my84-mon-trx-alloc-list, my84-mon-trx-disc-mtx, my84-mon-trx-disc-list]
+      - part: conn
+        text: "為了複製 `trx_query`，`fill_trx_row` 經 `innobase_get_stmt_safe` 呼叫 `thd_query_safe`；它對該連線的 `LOCK_thd_query` 用 `mysql_mutex_lock`（會等，不是 trylock），這發生在持有 `trx_t::mutex` 與上面兩把鎖的期間。連線每次 `THD::set_query` 也拿同一把（每個 `THD` 各一把）。"
+        evidence: code
+        refs: [my84-mon-trx-fill-call, my84-mon-trx-query, my84-mon-trx-stmt-safe, my84-mon-trx-thdq-fn, my84-mon-trx-thdq, my84-mon-trx-thdq-member, my84-mon-pl-setquery-fn, my84-mon-pl-setquery, my84-mon-trx-mtx]
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_TRX` 的填表函式 `trx_i_s_common_fill_table`；它先檢查 `PROCESS` 權限。"
+        evidence: code
+        refs: [my84-dg-trx-name, my84-mon-trx-init, my84-mon-trx-fillfn, my84-mon-trx-acl]
+      - part: rowlock
+        text: "對快取取寫鎖，`can_cache_be_updated` 判斷距上次讀取超過 100 毫秒才重抓；重抓時依序拿 `lock_sys` 的全域獨占 latch、`trx_sys->mutex`，走訪 `rw_trx_list` 與 `mysql_trx_list`，每個 `trx_t` 拿放一次 `trx_t::mutex`，正在等鎖的交易把它等的鎖也存進快取。"
+        evidence: code
+        refs: [my84-mon-trx-wr, my84-mon-trx-fetch, my84-mon-trx-wrend, my84-mon-trx-canupd, my84-mon-trx-idle, my84-mon-trx-gl, my84-mon-trx-sysmtx, my84-mon-trx-fetch-rw, my84-mon-trx-fetch-mysql, my84-mon-trx-mtx, my84-mon-trx-waitlock]
+      - part: conn
+        text: "填每個 `trx_t` 的列時，複製它的連線目前的語句文字，對該 `THD` 的 `LOCK_thd_query` 用阻塞式 mutex 取鎖。"
+        evidence: code
+        refs: [my84-mon-trx-query, my84-mon-trx-stmt-safe, my84-mon-trx-thdq, my84-mon-trx-thdq-member]
+      - part: tmpt
+        text: "取快取的讀鎖，逐列用 `schema_table_store_record` 存進 information_schema 的暫存表；`GROUP BY trx_state` 與 `COUNT`、`MAX` 在填表之後由 sql 層做。"
+        evidence: inferred
+        refs: [my84-mon-trx-rd, my84-mon-trx-rows, my84-mon-trx-rowloop, my84-mon-trx-store, my84-mon-trx-cond]
+        missing: 沒有逐行讀 sql 層怎麼對填好的暫存表做 `GROUP BY` 與聚合；填表函式的條件參數註解寫 not used 是讀到的。
+    order_note: "走訪順序是先 `rw_trx_list`、再 `mysql_trx_list`；複製語句文字發生在填每個 `trx_t` 的列時，所以第三步交錯在第二步之內。"
+    on_basis:
+      state: ok
+      text: "8.4.7 有 `INNODB_TRX` 這張表。填表函式只為已開始的交易產生列（`trx_was_started` 為假的跳過），沒有開著的交易時快取裡沒有列，存進暫存表的列數是 0。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表也是空的。"
+      evidence: code
+      refs: [my84-dg-trx-name, my84-mon-trx-skip, my84-mon-trx-rows, my84-mon-trx-rowloop, my84-mon-trx-acl]
+  - id: global-variables
+    collectors: [global_variables]
+    default: true
+    sends:
+      text: 一次 scrape 送一條 `SHOW GLOBAL VARIABLES`，不帶 `LIKE`，也不帶 `WHERE`。
+      evidence: code
+      refs: [ex021-col-gv-default, ex021-col-gv-query, ex021-col-gv-exec]
+    work:
+      by: [fixed]
+      text: "`SHOW GLOBAL VARIABLES` 被改寫成對 `performance_schema.global_variables` 的 `SELECT`，表的 `rnd_init`（走索引時是 `index_init`）每次都呼叫 `materialize_global`，沒有條件參數。`do_materialize_global` 先用 `enumerate_sys_vars` 把系統變數列成陣列，再對陣列的每一個變數取一次值（`System_variable::init`，每個變數拿放一次 `LOCK_global_system_variables`）並存進快取。工作量是系統變數的個數，不隨連線、表或資料量變；實際個數由內建變數加上載入的 plugin 決定，這裡沒有數。"
+      evidence: code
+      refs: [my84-mon-gv-mk-global, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-indexinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-init, my84-mon-gv-enum, my84-mon-gv-mat-loop, my84-mon-gv-mat-val, my84-mon-gv-mat-push, my84-mon-gv-init-fn, my84-mon-gv-gsv-lock, my84-mon-gv-gsv-unlock]
+    series:
+      by: [fixed]
+      text: 值能解析成數字的變數（含 `ON`、`OFF`、`YES`、`NO` 這類字串）每個送一條 gauge；解析不了的略過。另外固定送一條 `mysql_version_info`；`wsrep_cluster_name`、`wsrep_provider_options`、`transaction_isolation`（或 `tx_isolation`）有非空的文字值時，各再送一條。
+      evidence: code
+      refs: [ex021-col-gv-parse-number, ex021-col-gv-parse-status, ex021-col-gv-gauge, ex021-col-gv-version-info, ex021-col-gv-galera-name, ex021-col-gv-gcache, ex021-col-gv-isolation]
+    holds:
+      - part: sql
+        text: "`LOCK_plugin_delete` 在 `do_materialize_global` 一開頭拿，整個列舉與逐項取值都在持有期間，最後才放；`reap_plugins`（卸載 plugin）也拿這把，同時對 `LOCK_system_variables_hash` 拿寫鎖，所以卸載 plugin 會等這次走訪結束。"
+        evidence: code
+        refs: [my84-mon-gv-pd-lock, my84-mon-gv-mat-loop, my84-mon-gv-pd-unlock, my84-mon-gv-reap-fn, my84-mon-gv-plugin-reap, my84-mon-gv-plugin-reap-wr]
+      - part: sql
+        text: "`LOCK_global_system_variables` 每個變數在 `System_variable::init` 裡拿一次、取完值就放，不是整段持有。新連線的 `THD::init` 呼叫 `plugin_thdvar_init`，在這把鎖之內複製 `global_system_variables`；`SELECT @@var` 讀全域值的 `get_sys_var_safe` 也拿它。"
+        evidence: code
+        refs: [my84-mon-gv-gsv-lock, my84-mon-gv-gsv-get, my84-mon-gv-gsv-unlock, my84-mon-gv-thd-init-fn, my84-mon-gv-thd-init-call, my84-mon-gv-thdvar-fn, my84-mon-gv-thdvar-lock, my84-mon-gv-getsys-fn, my84-mon-gv-getsys-lock]
+    steps:
+      - part: sql
+        text: "`PT_show_variables` 對 `OPT_GLOBAL` 呼叫 `build_show_global_variables`，把語句改寫成對 `performance_schema.global_variables` 的 `SELECT`；表的 `rnd_init` 呼叫 `materialize_global`。"
+        evidence: code
+        refs: [my84-mon-gv-yacc, my84-mon-gv-mk-global, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit]
+      - part: sql
+        text: "`do_materialize_global` 先拿 `LOCK_plugin_delete`，再呼叫 `init_show_var_array`：對 `LOCK_system_variables_hash` 拿讀鎖，只包住 `enumerate_sys_vars` 列出變數這一步。"
+        evidence: code
+        refs: [my84-mon-gv-mat-fn, my84-mon-gv-pd-lock, my84-mon-gv-mat-init, my84-mon-gv-hash-rd, my84-mon-gv-enum, my84-mon-gv-hash-un]
+      - part: sql
+        text: "對列出的每一個變數呼叫 `access_system_variable`，建一個 `System_variable`（拿放 `LOCK_global_system_variables`、讀值、轉成字串），`push_back` 進快取；全部做完才放 `LOCK_plugin_delete`。"
+        evidence: code
+        refs: [my84-mon-gv-mat-loop, my84-mon-gv-mat-val, my84-mon-gv-init-fn, my84-mon-gv-gsv-lock, my84-mon-gv-gsv-get, my84-mon-gv-gsv-unlock, my84-mon-gv-mat-push, my84-mon-gv-pd-unlock]
+    order_note: 第 2、3 步都在第 1 步的 `rnd_init` 之內，依這個順序。
+    on_basis:
+      state: ok
+      text: "8.4.7 的語法有 `SHOW GLOBAL VARIABLES`；exporter 不帶條件，`build_query` 的 `where_clause` 直接取 `where_cond`（空），所以每個全域系統變數都輸出一列。"
+      evidence: code
+      refs: [my84-mon-gv-yacc, my84-mon-gv-mk-global, my84-mon-gs-bq-where]
+  - id: slave-status
+    collectors: [slave_status]
+    default: true
+    sends:
+      text: "一次 scrape 依序試 `SHOW ALL SLAVES STATUS`、`SHOW SLAVE STATUS`、`SHOW REPLICA STATUS`。某一條出錯時，依序再試加 ` NONBLOCKING`、` NOLOCK` 與空字串三個後綴，第一個成功的就停；某一條不加後綴就成功，整個迴圈結束。一條對應所有複製 channel。MySQL 8.4.7 只有第三條的語法存在，前兩條各送 4 次（不加後綴一次、三個後綴各一次）都出錯，第三條第一次就成功，一次 scrape 共送 9 條。"
+      evidence: code
+      refs: [ex021-col-ss-default, ex021-dg-slave-status-queries, ex021-col-ss-suffixes, ex021-col-ss-try-loop, ex021-col-ss-inner-loop, ex021-col-ss-inner-query, ex021-col-ss-inner-break, ex021-col-ss-mariadb-break, my84-mon-ss-y-rule, my84-mon-ss-y-list]
+    work:
+      by: [channels]
+      text: "`show_slave_status_cmd` 先對 `channel_map` 拿讀鎖，再呼叫 `show_slave_status`：用 `get_num_instances` 配置緩衝，在 `global_tsid_lock` 寫鎖下把已執行的 GTID 集合轉成字串，然後對 `channel_map` 的每個 `Master_info` 迴圈兩輪。第一輪對已設定的 channel（`host` 欄非空）把它的 GTID 集合轉成字串，拿放該 channel 的 tsid 寫鎖；第二輪對已設定的 channel 各填一列再送出。工作量是 channel 數，外加一次與已執行 GTID 集合大小有關的字串化。"
+      evidence: code
+      refs: [my84-mon-ss-cmd-fn, my84-mon-ss-cm-rd, my84-mon-ss-cmd-all, my84-mon-ss-all-fn, my84-mon-ss-num-inst, my84-mon-ss-tsid-g, my84-mon-ss-gtid-str, my84-mon-ss-tsid-g-un, my84-mon-ss-loop1, my84-mon-ss-is-conf, my84-mon-ss-conf-def, my84-mon-ss-tsid-r, my84-mon-ss-tsid-r-un, my84-mon-ss-loop2, my84-mon-ss-send]
+    series:
+      by: [channels]
+      text: "每一列（一個複製 channel）對每個值能解析成數字的欄位各送一條，label 是 `master_host`、`master_uuid`、`channel_name`、`connection_name`。`Master_UUID`、`Master_Host` 為空時改用 `Source_UUID`、`Source_Host`，`channel_name` 取自 `Channel_Name` 欄，`connection_name` 取自 `Connection_name` 欄；8.4.7 的結果欄位有 `Source_Host`、`Source_UUID`、`Channel_Name`。另外 `Gtid_IO_Pos`、`Gtid_Slave_Pos` 兩欄的值不是空字串時，才依逗號切開；每一段要以 `-` 分成剛好三欄、第三欄能解析成整數，才各送一條，label 另加 `domain_id`、`server_id`。"
+      evidence: code
+      refs: [ex021-col-ss-col-loop, ex021-col-ss-col-metric, ex021-col-ss-col-labels, ex021-col-ss-uuid-fallback, ex021-col-ss-host-fallback, ex021-col-ss-channel-name, ex021-dg-slave-status-gtid, ex021-col-ss-gtid-slave, ex021-col-ss-gtid-empty, ex021-col-ss-gtid-split, ex021-col-ss-gtid-three, ex021-col-ss-gtid-seq, ex021-col-ss-gtid-labels, my84-mon-ss-fld-host, my84-mon-ss-fld-uuid, my84-mon-ss-fld-chan]
+    holds:
+      - part: repl
+        text: "`channel_map` 的讀鎖從 `show_slave_status_cmd` 一開頭拿到函式結尾才放，整個語句期間持有，包括把每一列用 `protocol->end_row` 送出的時候。`start_slave_cmd` 對同一個鎖拿的是寫鎖，`flush_relay_logs_cmd` 拿的是讀鎖。"
+        evidence: code
+        refs: [my84-mon-ss-cm-rd, my84-mon-ss-cm-un, my84-mon-ss-endrow, my84-mon-ss-start-fn, my84-mon-ss-start-wr, my84-mon-ss-flush-fn, my84-mon-ss-flush-rd]
+      - part: repl
+        text: "每個已設定的 channel 填列時，`mi->info_thd_lock` 與 `rli->info_thd_lock` 各拿放一次，然後依序拿 `mi->data_lock`、`rli->data_lock`、`mi->err_lock`、`rli->err_lock` 四把 `mysql_mutex_lock`（會等到拿到為止），再用 `rpl_filter->rdlock()` 拿 filter 的讀鎖，欄位都存進列之後才依相反順序放掉；`protocol->end_row` 在這些鎖放掉之後才呼叫。複寫的 applier 處理每個事件的 `exec_relay_log_event` 一開頭拿 `rli->data_lock`，呼叫 `mta_checkpoint_routine` 前放、之後再拿，接著呼叫 `apply_event_and_update_pos`，事件要執行時，由 `sql_delay_event` 在要睡眠時先放再睡（沒有延遲時在函式結尾放），事件被跳過時 `apply_event_and_update_pos` 自己在 `else` 那一支放，所以執行事件本身不持有這把鎖。"
+        evidence: code
+        refs: [my84-mon-ss-info-thd, my84-mon-ss-data, my84-mon-ss-rli-data, my84-mon-ss-err, my84-mon-ss-rli-err, my84-mon-ss-filter-rd, my84-mon-ss-filter-un, my84-mon-ss-data-un, my84-mon-ss-send, my84-mon-ss-endrow, my84-mon-ss-exec-fn, my84-mon-ss-exec-data, my84-mon-ss-exec-unlock-mta, my84-mon-ss-exec-relock, my84-mon-ss-apply-call, my84-mon-ss-apply-delay-call, my84-mon-ss-delay-unlock-sleep, my84-mon-ss-delay-unlock, my84-mon-ss-apply-unlock-skip]
+    steps:
+      - part: sql
+        text: "`show_replica_status_stmt` 建出 `PT_show_replica_status`；`Sql_cmd_show_noplan::execute` 先檢查權限（`SUPER` 或 `REPLICATION CLIENT`，語法檔裡 `REPLICATION CLIENT` 對應 `REPL_CLIENT_ACL`），再呼叫 `execute_inner`，進到 `show_slave_status_cmd`。這條語句不改寫成 `SELECT`，也不經 performance_schema。"
+        evidence: code
+        refs: [my84-mon-ss-y-stmt, my84-mon-ss-y-rule, my84-mon-ss-noplan-priv, my84-mon-ss-cmd-priv, my84-mon-ss-client-kw, my84-mon-ss-client-priv, my84-mon-ss-noplan-exec, my84-mon-ss-cmd-exec, my84-mon-ss-cmd-fn]
+      - part: repl
+        text: "拿 `channel_map` 的讀鎖；轉出已執行的 GTID 集合字串；對每個已設定的 channel 轉出它的 GTID 集合字串，再逐個 channel 在上述鎖之內填一列。"
+        evidence: code
+        refs: [my84-mon-ss-cm-rd, my84-mon-ss-tsid-g, my84-mon-ss-loop1, my84-mon-ss-is-conf, my84-mon-ss-tsid-r, my84-mon-ss-loop2, my84-mon-ss-send, my84-mon-ss-data, my84-mon-ss-rli-data]
+      - part: net
+        text: "每個 channel 的列填好、鎖放掉之後，`protocol->end_row` 把這一列寫給客戶端；這時 `channel_map` 的讀鎖還在。"
+        evidence: code
+        refs: [my84-mon-ss-send, my84-mon-ss-endrow, my84-mon-ss-cm-un]
+    order_note: 第 1 步的權限檢查與分派，是 exporter 送出 `SHOW REPLICA STATUS` 那一條時才走到；第 2 步裡每個 channel 填列發生在該 channel 的 `end_row`（第 3 步）之前，channel 之間交錯。
+    on_basis:
+      state: empty
+      text: "8.4.7 的語法只有 `SHOW REPLICA STATUS`（`show_replica_status_stmt`）；`SLAVE` 這個字在語法檔裡只出現在 token 宣告、`DISABLE ON SLAVE`、一份關鍵字清單與 `REPLICATION SLAVE` 權限，沒有 `SHOW SLAVE …` 的規則，所以前兩條與它們的後綴版本都因語法錯誤（`ER_PARSE_ERROR`）失敗，成功的是第三條 `SHOW REPLICA STATUS`。只有 `host` 欄非空的 channel 才輸出一列（`is_configured`），要設了複寫的來源主機才有列；沒有設複寫時語句成功但沒有列。"
+      evidence: code
+      refs: [my84-mon-ss-y-stmt, my84-mon-ss-y-rule, my84-mon-ss-y-list, my84-mon-ss-slave-tok, my84-mon-ss-slave-event, my84-mon-ss-slave-kw, my84-mon-ss-slave-priv, my84-mon-ss-parse-err-thd, my84-mon-ss-parse-err-yacc, my84-mon-ss-is-conf, my84-mon-ss-conf-def]
+  - id: slave-hosts
+    collectors: [slave_hosts]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SHOW SLAVE HOSTS`。只有伺服器回語法錯誤（1064）時才改送 `SHOW REPLICAS`，其他錯誤（例如沒有權限）直接回傳，不再試第二條。MySQL 8.4.7 沒有 `SHOW SLAVE HOSTS` 的語法，所以每次 scrape 送兩條。
+      evidence: code
+      refs: [ex021-col-sh-default, ex021-col-sh-query, ex021-col-sh-query-replicas, ex021-col-sh-exec, ex021-col-sh-only-1064, ex021-col-sh-replicas-exec, ex021-col-sh-replicas-err, my84-mon-sh-y-stmt, my84-mon-sh-y-list]
+    work:
+      by: [connections]
+      text: "`show_replicas` 先送欄位定義，再拿 `LOCK_replica_list`，對 `slave_list` 的每一項各寫一列，寫完才放。`slave_list` 是以 server id 為鍵的表，只放已經向這台伺服器註冊的 replica（`register_replica` 加入，`unregister_replica` 移除），不是全部連線。所以工作量跟已註冊的 replica 數成正比；沒有 replica 時只有送欄位定義與一次拿放鎖。"
+      evidence: code
+      refs: [my84-mon-sh-fn, my84-mon-sh-lock, my84-mon-sh-loop, my84-mon-sh-endrow, my84-mon-sh-unlock, my84-mon-sh-map, my84-mon-sh-reg-fn, my84-mon-sh-reg-emplace, my84-mon-sh-unreg-fn, my84-mon-sh-unreg-erase]
+    series:
+      by: [connections]
+      text: 每一列（一個已註冊的 replica）送一條 `mysql_heartbeat_mysql_slave_hosts_info`，label 是 `server_id`、`slave_host`、`port`、`master_id`、`slave_uuid`。
+      evidence: code
+      refs: [ex021-col-sh-row-loop, ex021-col-sh-metric, ex021-col-sh-desc, ex021-col-sh-labels]
+    holds:
+      - part: binlog
+        text: "`LOCK_replica_list` 在 `show_replicas` 送完欄位定義之後拿，整個迴圈都持有，包括每一列的 `protocol->end_row` 寫給客戶端；迴圈結束才放，`end_row` 失敗的提早返回路徑也會先放。replica 註冊時 `register_replica` 與 replica 的 dump 結束時 `unregister_replica`（`need_lock_slave_list` 為真時）拿的是同一把，都是 `mysql_mutex_lock`，會等到拿到為止。"
+        evidence: code
+        refs: [my84-mon-sh-lock, my84-mon-sh-loop, my84-mon-sh-endrow, my84-mon-sh-unlock, my84-mon-sh-unlock2, my84-mon-sh-reg-fn, my84-mon-sh-reg-lock, my84-mon-sh-reg-unlock, my84-mon-sh-unreg-fn, my84-mon-sh-unreg-lock, my84-mon-sh-dump-unreg, my84-mon-sh-dump-gtid-unreg]
+    steps:
+      - part: sql
+        text: "`show_replicas_stmt` 建出 `PT_show_replicas`；`Sql_cmd_show_noplan::execute` 先呼叫 `check_privileges`（要 `REPL_SLAVE_ACL`），再呼叫 `execute_inner`，進到 `show_replicas`。這條語句不改寫成 `SELECT`，也不經 performance_schema。"
+        evidence: code
+        refs: [my84-mon-sh-y-stmt, my84-mon-sh-y-new, my84-mon-ss-noplan-priv, my84-mon-sh-cmd-priv, my84-mon-ss-noplan-exec, my84-mon-sh-cmd-exec]
+      - part: binlog
+        text: "在 `LOCK_replica_list` 之內走訪 `slave_list`，每個已註冊的 replica 輸出 server id、host、port、source id、replica UUID；`opt_show_replica_auth_info` 打開時多輸出 user 與 password 兩欄。"
+        evidence: code
+        refs: [my84-mon-sh-fn, my84-mon-sh-lock, my84-mon-sh-loop, my84-mon-sh-auth, my84-mon-sh-map]
+      - part: net
+        text: "每一列用 `protocol->end_row` 寫給客戶端，在 `LOCK_replica_list` 持有期間。"
+        evidence: code
+        refs: [my84-mon-sh-endrow, my84-mon-sh-unlock]
+    order_note: 第 1 步只對 exporter 的第二條語句 `SHOW REPLICAS` 發生；第一條 `SHOW SLAVE HOSTS` 在語法階段就失敗，沒有進到這些步驟。第 2、3 步每個 replica 交錯。
+    on_basis:
+      state: ok
+      text: "8.4.7 的語法沒有 `SHOW SLAVE HOSTS`：`SLAVE` 這個字在語法檔只出現在 token 宣告、`DISABLE ON SLAVE`、一份關鍵字清單與 `REPLICATION SLAVE` 權限，所以這條以 `ER_PARSE_ERROR` 失敗，exporter 依 1064 改送 `SHOW REPLICAS`。8.4.7 能用的是 `SHOW REPLICAS`，`check_privileges` 要 `REPL_SLAVE_ACL`（語法檔裡 `REPLICATION SLAVE` 對應它）；沒有這個權限時 `check_global_access` 回 `ER_SPECIFIC_ACCESS_DENIED_ERROR`，exporter 對 `SHOW REPLICAS` 的錯誤直接回傳。有權限時，只有已註冊的 replica 才有列，沒有 replica 就沒有列。"
+      evidence: code
+      refs: [my84-mon-ss-slave-tok, my84-mon-ss-slave-event, my84-mon-ss-slave-kw, my84-mon-ss-slave-priv, my84-mon-sh-slave-acl, my84-mon-ss-parse-err-thd, my84-mon-ss-parse-err-yacc, ex021-col-sh-only-1064, ex021-col-sh-replicas-err, my84-mon-sh-y-stmt, my84-mon-sh-cmd-priv, my84-mon-sh-chk-global, my84-mon-sh-loop]
+      also:
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開）：不帶 `collect[]` 抓 5 次，每次都是 HTTP 200、`mysql_up` 1，`collector_success` 是 0 的正好是 `engine_tokudb_status`、`info_schema.rocksdb_perf_context`、`slave_hosts` 這 3 個。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i1-mysql-up-with-failed-collectors]
+  - id: binlog-size
+    collectors: [binlog_size]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SELECT @@log_bin`；值是 0 就結束，值不是 0 才再送 `SHOW BINARY LOGS`。
+      evidence: code
+      refs: [ex021-col-bs-default, ex021-col-bs-logbin-query, ex021-col-bs-binlog-query, ex021-col-bs-exec-logbin, ex021-col-bs-log-bin-off, ex021-col-bs-exec-binlog]
+    work:
+      by: [files]
+      text: "`show_binlogs` 先檢查 binlog 有沒有開，再用 `reinit_io_cache` 把 binlog index 檔倒回開頭，用 `my_b_gets` 逐行讀，每行是一個 binlog 檔名，每個檔一列。是使用中的 log 時，大小直接取記憶體裡的 `cur.pos`；不是使用中的檔各做一次 `mysql_file_open`、讀 4 個位元組、`mysql_file_seek` 到結尾、`mysql_file_close`。所以工作量跟 index 檔裡的檔數成正比，每個舊檔一次開檔。`SELECT @@log_bin` 是一次系統變數讀取，不隨檔數變。"
+      evidence: code
+      refs: [my84-mon-bs-fn, my84-mon-bs-isopen, my84-mon-bs-reinit, my84-mon-bs-loop, my84-mon-bs-cur, my84-mon-bs-open, my84-mon-bs-read, my84-mon-bs-seek, my84-mon-bs-close, my84-mon-bs-val-int]
+    series:
+      by: [fixed]
+      text: 不論有幾個檔，固定送三條沒有 label 的 series：`mysql_binlog_size_bytes`、`mysql_binlog_files`、`mysql_binlog_file_number`；`log_bin` 是 0 時一條都不送。
+      evidence: code
+      refs: [ex021-col-bs-row-loop, ex021-col-bs-sum-size, ex021-col-bs-metric-size, ex021-col-bs-metric-files, ex021-col-bs-metric-number, ex021-col-bs-log-bin-off]
+    holds:
+      - part: binlog
+        text: "`LOCK_index` 用 `lock_index`（`mysql_mutex_lock`，會等）取得，從讀 index 檔之前持有到迴圈結束後的 `unlock_index`，整段包含每個舊檔的開檔、seek 與每一列的 `end_row`。`find_next_log` 與 `purge_logs` 在 `need_lock_index` 為真時拿同一把，`reset_logs` 也拿。"
+        evidence: code
+        refs: [my84-mon-bs-lockindex, my84-mon-bs-lockindex-def, my84-mon-bs-loop, my84-mon-bs-open, my84-mon-bs-seek, my84-mon-bs-endrow, my84-mon-bs-unlockindex, my84-mon-bs-findnext-fn, my84-mon-bs-findnext, my84-mon-bs-purge-fn, my84-mon-bs-purge, my84-mon-bs-reset-fn, my84-mon-bs-reset-index]
+      - part: binlog
+        text: "`LOCK_log` 在拿 `LOCK_index` 之前先拿，用 `raw_get_current_log` 取使用中 log 的位置之後就放，只持有很短一段。`ordered_commit` 在需要輪替時拿同一把，`reset_logs` 也拿。"
+        evidence: code
+        refs: [my84-mon-bs-loglock, my84-mon-bs-lockindex, my84-mon-bs-rawcur, my84-mon-bs-logunlock, my84-mon-bs-commit-fn, my84-mon-bs-ordered, my84-mon-bs-reset-fn, my84-mon-bs-reset-log]
+      - part: sql
+        text: "`SELECT @@log_bin` 的值經 `get_sys_var_safe` 讀取，拿放一次 `LOCK_global_system_variables`；每個新連線的 `THD::init` 與其他 `SELECT @@變數` 也拿同一把。"
+        evidence: code
+        refs: [my84-mon-bs-bool-type, my84-mon-bs-case-bool, my84-mon-bs-safe-bool, my84-mon-gv-getsys-lock, my84-mon-bs-val-int, my84-mon-gv-thd-init-fn, my84-mon-gv-thd-init-call, my84-mon-gv-thdvar-lock]
+    steps:
+      - part: sql
+        text: "`SELECT @@log_bin` 在解析階段由 `get_system_variable` 找到靜態系統變數 `log_bin`，執行時 `val_int` 經 `access_system_variable` 讀值，沒有開表。`SHOW BINARY LOGS` 由 `Sql_cmd_show_binlogs` 處理：`check_privileges` 要 `SUPER` 或 `REPLICATION CLIENT`，再呼叫 `show_binlogs`；不改寫成 `SELECT`，也不經 performance_schema。"
+        evidence: code
+        refs: [my84-mon-bs-getsys, my84-mon-bs-getsys-new, my84-mon-bs-val-int, my84-mon-ss-noplan-priv, my84-mon-bs-cmd-priv, my84-mon-bs-cmd-priv-acl, my84-mon-ss-noplan-exec, my84-mon-bs-cmd-exec]
+      - part: binlog
+        text: "`show_binlogs` 拿 `LOCK_log`、`LOCK_index`，取使用中 log 的位置後放掉 `LOCK_log`；接著讀 binlog index 檔，對每個不是使用中的 binlog 檔 `mysql_file_open`、讀 4 個位元組（比對加密 magic）、`mysql_file_seek` 到結尾取大小、`mysql_file_close`，這段在 `LOCK_index` 之內。每次呼叫都重讀 index 檔、重新開舊檔，沒有看到快取。"
+        evidence: code
+        refs: [my84-mon-bs-loglock, my84-mon-bs-lockindex, my84-mon-bs-rawcur, my84-mon-bs-logunlock, my84-mon-bs-reinit, my84-mon-bs-loop, my84-mon-bs-cur, my84-mon-bs-open, my84-mon-bs-read, my84-mon-bs-seek, my84-mon-bs-close]
+      - part: net
+        text: "每個檔一列，用 `protocol->end_row` 寫給客戶端，在 `LOCK_index` 持有期間；迴圈結束才 `unlock_index`。"
+        evidence: code
+        refs: [my84-mon-bs-endrow, my84-mon-bs-unlockindex]
+    order_note: 第 1 步的 `SELECT @@log_bin` 在 `SHOW BINARY LOGS` 之前；第 2、3 步在 `LOCK_index` 之內，每個檔交錯。
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `log_bin` 是唯讀的布林系統變數，預設值是 true（宣告為 `READ_ONLY`、`DEFAULT(true)`），所以預設 `SELECT @@log_bin` 回 1，exporter 接著送 `SHOW BINARY LOGS`，`show_binlogs` 在 binlog 開著時回每個檔一列。"
+      evidence: code
+      refs: [my84-mon-bs-sysvar, my84-mon-bs-sysvar-def, ex021-col-bs-log-bin-off, ex021-col-bs-exec-binlog, my84-mon-bs-isopen]
+  - id: processlist
+    collectors: [info_schema.processlist]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：對 `information_schema.processlist` 排除自己的連線（`ID != connection_id()`），並且只取 `TIME` 不小於 `min_time`（預設 0）的列，依 `user`、`host`、`command`、`state` 分組，取每組的數量與秒數。
+      evidence: code
+      refs: [ex021-col-pl-default, ex021-col-pl-min-time-default, ex021-dg-processlist-collector, ex021-col-pl-query-where, ex021-dg-ex-pl-q, ex021-col-pl-exec]
+    work:
+      by: [connections]
+      text: "`PROCESSLIST` 在 8.4.7 仍是 `schema_tables[]` 裡的項目，填表函式 `fill_schema_processlist` 的第三個參數（條件）沒有名稱也沒有使用，所以 `WHERE` 與 `GROUP BY` 不會縮小走訪範圍。它對所有 THD 呼叫 `do_for_all_thd_copy`：8 個分區各拿 `LOCK_thd_remove`，在 `LOCK_thd_list` 之內把分區的 THD 陣列複製一份後放掉 `LOCK_thd_list`，再對複本逐個呼叫 `Fill_process_list::operator()`。每個 THD 複製 user、host、db、command、state 與語句文字（`INFO` 欄），不論 SQL 選了哪些欄位，再寫進暫存表。所以工作量跟 THD 的總數成正比。"
+      evidence: code
+      refs: [my84-mon-pl-schema-entry, my84-mon-pl-fill-fn, my84-mon-pl-killed, my84-mon-pl-fill-run, my84-mon-pl-copy-fn, my84-mon-gs-nparts, my84-mon-pl-copy-rm, my84-mon-pl-copy-lock, my84-mon-pl-copy-list, my84-mon-pl-copy-unlock, my84-mon-pl-copy-each, my84-mon-pl-secctx, my84-mon-pl-data-lock, my84-mon-pl-query-lock, my84-mon-pl-op-info, my84-mon-pl-op-store]
+    series:
+      by: [connections]
+      text: 每一種 `command` 與 `state` 的組合送兩條：`mysql_info_schema_processlist_threads` 與 `mysql_info_schema_processlist_seconds`；`processes_by_host` 與 `processes_by_user`（預設都開）各再為每個不同的 host 與 user 送一條。
+      evidence: code
+      refs: [ex021-col-pl-cmd-state-loop, ex021-col-pl-metric-threads, ex021-col-pl-metric-seconds, ex021-col-pl-by-host, ex021-col-pl-by-user, ex021-col-pl-by-user-default, ex021-col-pl-by-host-default]
+    holds:
+      - part: conn
+        text: "`do_for_all_thd_copy` 對每個分區先用 `MUTEX_LOCK` 拿 `LOCK_thd_remove`，一直持有到該分區的走訪結束；`LOCK_thd_list` 只在複製陣列時拿，複製完就放，之後對複本的走訪不持有它。連線結束的 `remove_thd` 先拿同一分區的 `LOCK_thd_remove`，所以要等這個分區走完；新連線的 `add_thd` 只拿 `LOCK_thd_list`，只在複製的瞬間等。"
+        evidence: code
+        refs: [my84-mon-pl-copy-rm, my84-mon-pl-copy-lock, my84-mon-pl-copy-list, my84-mon-pl-copy-unlock, my84-mon-pl-copy-each, my84-mon-pl-remthd-rm, my84-mon-gs-remthd-lock, my84-mon-gs-addthd-lock]
+      - part: conn
+        text: "對每個 THD 依序拿放該 THD 的 `LOCK_thd_security_ctx`（複製 user 與 host）、`LOCK_thd_data`（讀 db、command、state）與 `LOCK_thd_query`（複製語句文字），都是 `mysql_mutex_lock`，會等；三把不同時持有。每個連線在 `THD::set_query` 設定語句文字時拿同一個 THD 的 `LOCK_thd_query`。"
+        evidence: code
+        refs: [my84-mon-pl-secctx, my84-mon-pl-data-lock, my84-mon-pl-data-unlock, my84-mon-pl-query-lock, my84-mon-pl-query-unlock, my84-mon-pl-setquery-fn, my84-mon-pl-setquery]
+    steps:
+      - part: sql
+        text: "`information_schema.processlist` 在 8.4.7 不是資料字典 view，而是 `schema_tables[]` 的 `PROCESSLIST` 項目；`do_fill_information_schema_table` 呼叫它的填表函式 `fill_schema_processlist`，那裡建立 `Fill_process_list`（建構時 `push_deprecated_warn` 發出棄用警告）並走訪 THD。"
+        evidence: code
+        refs: [my84-mon-pl-schema-entry, my84-mon-pl-dofill, my84-mon-pl-fill-call, my84-mon-pl-fill-fn, my84-mon-pl-fill-obj, my84-mon-pl-dep, my84-mon-pl-dep-count]
+      - part: conn
+        text: "`do_for_all_thd_copy` 逐個分區複製 THD 陣列並走訪複本；每個 THD 先檢查 `is_connected`，沒有 `PROCESS` 權限的呼叫者只留自己的使用者，通過的才複製各欄位。"
+        evidence: code
+        refs: [my84-mon-pl-fill-run, my84-mon-pl-copy-fn, my84-mon-pl-copy-list, my84-mon-pl-copy-each, my84-mon-pl-op-conn, my84-mon-pl-op-access, my84-mon-pl-secctx, my84-mon-pl-data-lock, my84-mon-pl-query-lock]
+      - part: tmpt
+        text: "每個通過的 THD 用 `schema_table_store_record` 寫一列進 information_schema 的暫存表；`GROUP BY` 與 `WHERE` 在之後由 sql 層套用。"
+        evidence: inferred
+        refs: [my84-mon-pl-op-store, my84-mon-pl-fill-fn]
+        missing: 沒有逐行讀 sql 層怎麼對填好的暫存表套用 `WHERE` 與 `GROUP BY`；填表函式的條件參數沒有使用是讀到的。
+    order_note: 第 2 步與第 3 步交錯：每個 THD 複製完各欄位就寫一列。第 1 步先於後兩步。
+    on_basis:
+      state: ok
+      text: "8.4.7 有 `information_schema.PROCESSLIST`（`schema_tables[]` 的項目，填表函式 `fill_schema_processlist`），每次填表還會發出棄用警告。查詢用 `ID != connection_id()` 排除 exporter 自己的連線，所以只有 exporter 自己的連線時沒有列；有其他連線才有資料。"
+      evidence: code
+      refs: [my84-mon-pl-schema-entry, my84-mon-pl-fill-fn, my84-mon-pl-dep, ex021-col-pl-query-where]
+  - id: schema-size
+    collectors: [info_schema.schema_size]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：對 `information_schema.tables` 排除 mysql、performance_schema、information_schema、sys 四個 schema，依 `TABLE_SCHEMA` 分組，加總 `DATA_LENGTH` 與 `INDEX_LENGTH`。
+      evidence: code
+      refs: [ex021-col-sz-default, ex021-col-sz-query-sum, ex021-col-sz-query-from, ex021-col-sz-query-where, ex021-col-sz-query-group, ex021-col-sz-exec]
+    work:
+      by: [tables]
+      text: "讀的是同一個 `information_schema.tables` view（`mysql.tables` 為主，LEFT JOIN `table_stats`），`WHERE` 排除四個 schema，沒有 database 迴圈，一條語句走全部非系統 schema 的表。這條只選 `DATA_LENGTH` 與 `INDEX_LENGTH`，每個非 view 的表各是一次 `INTERNAL_*` 函式，所以每張表 2 次 `read_stat`；`GROUP BY` 在這些列之後加總。`read_stat` 先看 `mysql.table_stats` 的存值有沒有過期（`information_schema_stats_expiry`，預設 86400 秒），沒過期就直接回傳，過期或沒有存值時才對那張表問一次引擎並寫回。工作量跟全部非系統 schema 的表數成正比，不是跟 schema 數。"
+      evidence: inferred
+      refs: [my84-mon-tb-view-create, my84-mon-tb-from, my84-mon-tb-where, my84-mon-tb-ts-join, my84-mon-tb-stat-join, my84-mon-tb-datalen, my84-mon-tb-idxlen, my84-mon-tb-if-read, my84-mon-tb-rs-fn, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret, my84-mon-tb-exp-fn, my84-mon-tb-exp-var, my84-mon-tb-exp-def, my84-mon-tb-se-get, my84-mon-tb-persist-fn, my84-mon-tb-se-stat-cached, my84-mon-tb-se-stat-cached-ret, my84-mon-tb-se-cache, ex021-col-sz-query-sum, ex021-col-sz-query-where, ex021-col-sz-query-group]
+      missing: 這個 view 是合併進外層查詢還是先物化沒有讀；物化時沒有選到的欄位也會求值。`GROUP BY` 在填完列之後由 sql 層加總沒有逐行讀。exporter 連線的 `information_schema_stats_expiry` 實際值與 `mysql.table_stats` 有沒有該表的列，程式看不出來。
+      also:
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開；表的數量 T＝50／500／2000，每級每個 collector 單獨抓 5 次）：`info_schema.schema_size` 的 duration 中位數，T＝2000 時是 25.4ms。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i4-mysql-schema-size-small]
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開；T＝2000）：單獨抓的第 1 次，`Opened_tables` 的差值是 `info_schema.tables` 1、`info_schema.schema_size` 0、`auto_increment.columns` 5，不是每張表開一次。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i5-mysql-no-table-opens]
+    series:
+      by: [schemas]
+      text: 結果每一列（一個 schema）送一條 `mysql_info_schema_schema_size_bytes`，label 只有 `schema`；series 數是還有表的 schema 個數，不隨表數變。
+      evidence: code
+      refs: [ex021-col-sz-desc, ex021-col-sz-metric, ex021-col-sz-query-group]
+    holds:
+      - part: mdl
+        text: "需要問引擎時，`read_stat_from_SE` 對每張表拿 `MDL_SHARED_HIGH_PRIO`（`MDL_EXPLICIT`），等待上限是 `lock_wait_timeout`，取完那張表的統計就放，拿了又放。MDL 的相容性表寫明這種請求只在該表已被授予 `MDL_EXCLUSIVE` 時要等，而 `MDL_EXCLUSIVE` 的請求遇到任何已授予的鎖都要等；`ALTER TABLE` 在 `mysql_inplace_alter_table` 裡會把表上的共享鎖升到 `MDL_EXCLUSIVE`（`upgrade_shared_lock`），依相容性表，已授予 `MDL_EXCLUSIVE` 時這個請求要等。"
+        evidence: code
+        refs: [my84-mon-tb-se-mdl-init, my84-mon-tb-se-mdl-acq, my84-mon-tb-se-mdl-rel, my84-mon-tb-mdl-sh-row, my84-mon-tb-mdl-x-row, my84-mon-tb-mdl-alter-upg]
+      - part: dd
+        text: "`innobase_get_table_statistics` 呼叫 `dd_table_open_on_name_in_mem`（`dict_locked` 傳 `false`），函式裡用 `dict_sys_mutex_enter` 查 InnoDB 的字典快取、查完 `dict_sys_mutex_exit`，每張表拿放一次。InnoDB 內部 SQL 解析（`pars0pars.cc`）與全文索引輔助表的查找（`fts0sql.cc`）也用同一個函式、同樣傳 `false`。"
+        evidence: code
+        refs: [my84-mon-tb-inn-inmem, my84-mon-tb-dict-inmem-fn, my84-mon-tb-dict-mutex, my84-mon-tb-sh-pars, my84-mon-tb-sh-fts]
+    steps:
+      - part: sql
+        text: "`information_schema.tables` 在 8.4.7 是資料字典上的系統 view，exporter 的語句是對 `tables` view 的一般 `SELECT`。`TABLES` 的統計欄位是 `INTERNAL_*` 函式（`IF(tbl.type = 'VIEW', NULL, …)`，是 view 的列不求值），函式呼叫 `read_stat`。exporter 選的欄位 `TABLE_SCHEMA`、`DATA_LENGTH`、`INDEX_LENGTH` 都在 view 定義裡，其中後兩個是統計欄位。"
+        evidence: code
+        refs: [my84-mon-tb-view-create, my84-mon-tb-from, my84-mon-tb-datalen, my84-mon-tb-idxlen, my84-mon-tb-if-read]
+      - part: dd
+        text: "view 底下是 `mysql.tables`、`mysql.schemata` 等資料字典表，LEFT JOIN 的 `mysql.table_stats` 把存值與 `cached_time` 帶進來；`read_stat` 用 `is_persistent_statistics_expired` 判斷：`cached_time` 是 0、`information_schema_stats_expiry` 是 0、或距現在超過那個秒數，就算過期；沒過期直接回傳 `table_stats` 的存值。"
+        evidence: code
+        refs: [my84-mon-tb-from, my84-mon-tb-stat-join, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret, my84-mon-tb-exp-fn, my84-mon-tb-exp-zero, my84-mon-tb-exp-cmp]
+      - part: mdl
+        text: "存值過期且該表的引擎提供統計函式、不是分區表時走 `read_stat_from_SE`：對這張表拿 `MDL_SHARED_HIGH_PRIO`，呼叫引擎的 `get_table_statistics`，取完就放。"
+        evidence: code
+        refs: [my84-mon-tb-rs-hton, my84-mon-tb-rs-branch, my84-mon-tb-rs-se, my84-mon-tb-se-mdl-init, my84-mon-tb-se-mdl-acq, my84-mon-tb-se-get, my84-mon-tb-se-flags, my84-mon-tb-se-mdl-rel]
+      - part: dd
+        text: "InnoDB 的 `innobase_get_table_statistics` 先在字典快取找表（`dd_table_open_on_name_in_mem`，拿放 `dict_sys_mutex`）；表不在字典快取時，先試 `innodb_get_table_statistics_for_uncached`（讀持久統計列）：成功就直接回傳，不再往下走；不成功才把表載入。表在字典快取，或載入之後，才由 `dict_stats_init`、`calculate_index_size_stats` 算大小，`innobase_peek_autoinc` 取 `AUTO_INCREMENT`。兩條路取得的結果都放進語句內的快取，並在 `can_persist_I_S_dynamic_statistics` 成立時（`information_schema_stats_expiry` 不是 0 等條件）用 attachable 讀寫交易寫回 `mysql.table_stats`。"
+        evidence: code
+        refs: [my84-mon-tb-inn-reg, my84-mon-tb-inn-fn, my84-mon-tb-inn-inmem, my84-mon-tb-inn-uncached, my84-mon-tb-inn-uncached-ret, my84-mon-tb-unc-fn, my84-mon-tb-unc-rowsearch, my84-mon-tb-inn-opendisk, my84-mon-tb-inn-statinit, my84-mon-tb-inn-idxsize, my84-mon-tb-inn-autoinc, my84-mon-tb-inn-free, my84-mon-tb-inn-close, my84-mon-tb-se-cache, my84-mon-tb-canpersist-fn, my84-mon-tb-canpersist-body, my84-mon-tb-se-persist, my84-mon-tb-persist-fn, my84-mon-tb-persist-store, my84-mon-tb-attach]
+      - part: tcache
+        text: "分區表傳給 `read_stat` 的引擎名是空字串，不走 `read_stat_from_SE`，改走 `read_stat_by_open_table`：用 `open_tables_for_query`（帶 `MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`）開那張使用者表，開表要經過 table cache。非分區的表不走這一步。"
+        evidence: inferred
+        refs: [my84-mon-tb-rs-partcomment, my84-mon-tb-rs-branch, my84-mon-tb-rs-open, my84-mon-tb-bytable-fn, my84-mon-tb-bytable-open]
+        missing: 沒有逐行讀 `open_tables_for_query` 進到 table cache 的路徑；分區表走 `read_stat_by_open_table` 並用 `open_tables_for_query` 開使用者表是讀到的。
+    order_note: 第 3、4 步只在存值過期時才走；第 5 步只有分區表才走。每張表的統計在第 2 步判斷之後才決定走哪條，所以 2 到 5 步對每張表交錯。第 1 步在每張表的第 2 步之前。
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `information_schema.TABLES` 有 exporter 選的 `DATA_LENGTH` 與 `INDEX_LENGTH`，兩個都是 `INTERNAL_*` 函式；在 `information_schema_stats_expiry`（session 變數，預設 86400 秒）之內直接用 `mysql.table_stats` 的存值，過期才問引擎。"
+      evidence: code
+      refs: [my84-mon-tb-datalen, my84-mon-tb-idxlen, my84-mon-tb-exp-var, my84-mon-tb-exp-sess, my84-mon-tb-exp-def, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret]
+  - id: auto-increment
+    collectors: [auto_increment.columns]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：`information_schema.columns` 以 `STRAIGHT_JOIN` 接 `information_schema.tables`（`ON` 兩邊都用 `BINARY` 比對 schema 與表名），取 `extra` 是 `auto_increment` 且 `auto_increment` 不是 NULL 的列。
+      evidence: code
+      refs: [ex021-col-ai-default, ex021-col-ai-query-columns, ex021-col-ai-query-join, ex021-col-ai-query-where, ex021-col-ai-exec]
+    work:
+      by: [tables]
+      text: "外層是 `information_schema.columns` view：`mysql.columns` 的每一列（所有可見表的每個欄位）都要過 `WHERE` 裡的 `INTERNAL_GET_VIEW_WARNING_OR_ERROR`、`CAN_ACCESS_COLUMN` 與 `IS_VISIBLE_DD_OBJECT`，`EXTRA` 是對每個欄位求值的 `INTERNAL_GET_DD_COLUMN_EXTRA`。`extra` 是 `auto_increment` 的欄位才用 `STRAIGHT_JOIN` 接到 `information_schema.tables` 那一側，那邊的 `AUTO_INCREMENT` 是 `INTERNAL_AUTO_INCREMENT`，出現在 `WHERE`（`t.auto_increment IS NOT NULL`）裡，同樣走 `read_stat`：`mysql.table_stats` 的存值沒過期（`information_schema_stats_expiry`，預設 86400 秒）就直接回傳，過期或沒有存值時才對那張表問一次引擎並寫回。所以工作量跟所有可見表的欄位總數成正比，再加上 auto_increment 欄位所在的表的 `INTERNAL_AUTO_INCREMENT` 求值。"
+      evidence: inferred
+      refs: [my84-mon-tb-col-from, my84-mon-tb-col-where1, my84-mon-tb-col-where2, my84-mon-tb-col-extra, my84-mon-tb-autoinc, my84-mon-tb-if-auto, my84-mon-tb-if-read, my84-mon-tb-stat-join, my84-mon-tb-rs-fn, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret, my84-mon-tb-exp-fn, my84-mon-tb-exp-var, my84-mon-tb-exp-def, my84-mon-tb-se-get, my84-mon-tb-persist-fn, my84-mon-tb-se-stat-cached, my84-mon-tb-se-stat-cached-ret, my84-mon-tb-se-cache, ex021-col-ai-query-columns, ex021-col-ai-query-join, ex021-col-ai-query-where]
+      missing: 沒有追優化器的 join 計畫：不知道 `INTERNAL_AUTO_INCREMENT` 被求值幾次、`mysql.columns` 是全表掃描還是用索引、`BINARY` 比對條件能不能用索引。這兩個 view 是合併或物化也沒有讀。exporter 連線的 `information_schema_stats_expiry` 實際值與 `mysql.table_stats` 有沒有該表的列，程式看不出來。
+      also:
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開；表的數量 T＝50／500／2000，每級每個 collector 單獨抓 5 次）：`auto_increment.columns` 的 duration 中位數，T 從 50 到 2000 是 28.7→2404.7ms（83.8 倍）；T＝2000 時比同一輪的 MariaDB 11.4（739.9ms）慢。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i2-mysql-two-grow, exp-mysql-collectors-2#i3-mysql-auto-increment-slower]
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開；T＝2000）：單獨抓的第 1 次，`Opened_tables` 的差值是 `info_schema.tables` 1、`info_schema.schema_size` 0、`auto_increment.columns` 5，不是每張表開一次。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i5-mysql-no-table-opens]
+    series:
+      by: [tables]
+      text: 結果每一列（一個 auto_increment 欄位）送兩條，`mysql_info_schema_auto_increment_column`（目前值）與 `mysql_info_schema_auto_increment_column_max`（上限），label 是 `schema`、`table`、`column`。
+      evidence: code
+      refs: [ex021-col-ai-row-loop, ex021-col-ai-desc-value, ex021-col-ai-desc-max, ex021-col-ai-labels, ex021-col-ai-metric-value, ex021-col-ai-metric-max]
+    holds:
+      - part: mdl
+        text: "需要問引擎時，`read_stat_from_SE` 對每張表拿 `MDL_SHARED_HIGH_PRIO`（`MDL_EXPLICIT`），等待上限是 `lock_wait_timeout`，取完那張表的統計就放，拿了又放。MDL 的相容性表寫明這種請求只在該表已被授予 `MDL_EXCLUSIVE` 時要等，而 `MDL_EXCLUSIVE` 的請求遇到任何已授予的鎖都要等；`ALTER TABLE` 在 `mysql_inplace_alter_table` 裡會把表上的共享鎖升到 `MDL_EXCLUSIVE`（`upgrade_shared_lock`），依相容性表，已授予 `MDL_EXCLUSIVE` 時這個請求要等。"
+        evidence: code
+        refs: [my84-mon-tb-se-mdl-init, my84-mon-tb-se-mdl-acq, my84-mon-tb-se-mdl-rel, my84-mon-tb-mdl-sh-row, my84-mon-tb-mdl-x-row, my84-mon-tb-mdl-alter-upg]
+      - part: dd
+        text: "`innobase_get_table_statistics` 呼叫 `dd_table_open_on_name_in_mem`（`dict_locked` 傳 `false`），函式裡用 `dict_sys_mutex_enter` 查 InnoDB 的字典快取、查完 `dict_sys_mutex_exit`，每張表拿放一次。InnoDB 內部 SQL 解析（`pars0pars.cc`）與全文索引輔助表的查找（`fts0sql.cc`）也用同一個函式、同樣傳 `false`。"
+        evidence: code
+        refs: [my84-mon-tb-inn-inmem, my84-mon-tb-dict-inmem-fn, my84-mon-tb-dict-mutex, my84-mon-tb-sh-pars, my84-mon-tb-sh-fts]
+    steps:
+      - part: sql
+        text: "`information_schema.columns` 與 `information_schema.tables` 在 8.4.7 都是資料字典上的系統 view，exporter 的語句是對它們的 `STRAIGHT_JOIN`。`columns` 的 `EXTRA` 是 `INTERNAL_GET_DD_COLUMN_EXTRA`，`tables` 的 `AUTO_INCREMENT` 是 `INTERNAL_AUTO_INCREMENT`（`IF(tbl.type = 'VIEW', NULL, …)`，是 view 的列不求值），後者呼叫 `read_stat`。"
+        evidence: code
+        refs: [my84-mon-tb-view-create, my84-mon-tb-col-from, my84-mon-tb-col-extra, my84-mon-tb-autoinc, my84-mon-tb-if-auto, my84-mon-tb-if-read]
+      - part: dd
+        text: "`columns` view 讀 `mysql.columns`，JOIN `mysql.tables`、`schemata`、`catalogs`、`collations`、`character_sets`；`tables` view 讀 `mysql.tables` 並 LEFT JOIN `mysql.table_stats`。`read_stat` 用 `is_persistent_statistics_expired` 判斷：`cached_time` 是 0、`information_schema_stats_expiry` 是 0、或距現在超過那個秒數，就算過期；沒過期直接回傳 `table_stats` 的存值。"
+        evidence: code
+        refs: [my84-mon-tb-col-from, my84-mon-tb-col-where1, my84-mon-tb-col-where2, my84-mon-tb-from, my84-mon-tb-stat-join, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret, my84-mon-tb-exp-fn, my84-mon-tb-exp-zero, my84-mon-tb-exp-cmp]
+      - part: mdl
+        text: "存值過期且該表的引擎提供統計函式、不是分區表時走 `read_stat_from_SE`：對這張表拿 `MDL_SHARED_HIGH_PRIO`，呼叫引擎的 `get_table_statistics`（旗標含 `HA_STATUS_AUTO`），取完就放。"
+        evidence: code
+        refs: [my84-mon-tb-rs-hton, my84-mon-tb-rs-branch, my84-mon-tb-rs-se, my84-mon-tb-se-mdl-init, my84-mon-tb-se-mdl-acq, my84-mon-tb-se-get, my84-mon-tb-se-flags, my84-mon-tb-se-mdl-rel]
+      - part: dd
+        text: "InnoDB 的 `innobase_get_table_statistics` 先在字典快取找表（`dd_table_open_on_name_in_mem`，拿放 `dict_sys_mutex`），表不在字典快取時，先試 `innodb_get_table_statistics_for_uncached`（持久統計列與 DDTableBuffer）：成功就直接回傳，這條路的 `AUTO_INCREMENT` 來自 `innodb_get_auto_increment_for_uncached`，函式裡拿放 `dict_persist->mutex`；不成功才把表載入。表在字典快取，或載入之後，`AUTO_INCREMENT` 來自 `innobase_peek_autoinc`，拿放該表的 `dict_table_autoinc_lock`。兩條路取得的結果都放進語句內的快取，並在 `can_persist_I_S_dynamic_statistics` 成立時用 attachable 讀寫交易寫回 `mysql.table_stats`。"
+        evidence: code
+        refs: [my84-mon-tb-inn-fn, my84-mon-tb-inn-inmem, my84-mon-tb-inn-uncached, my84-mon-tb-inn-uncached-ret, my84-mon-tb-unc-fn, my84-mon-tb-inn-uncached-ai, my84-mon-tb-inn-uncached-ai-fn, my84-mon-tb-unc-ai-mutex, my84-mon-tb-inn-opendisk, my84-mon-tb-inn-autoinc, my84-mon-tb-inn-peek-lock, my84-mon-tb-inn-close, my84-mon-tb-se-cache, my84-mon-tb-canpersist-fn, my84-mon-tb-canpersist-body, my84-mon-tb-se-persist, my84-mon-tb-persist-fn, my84-mon-tb-persist-store, my84-mon-tb-attach]
+      - part: tcache
+        text: "分區表傳給 `read_stat` 的引擎名是空字串，不走 `read_stat_from_SE`，改走 `read_stat_by_open_table`：用 `open_tables_for_query`（帶 `MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`）開那張使用者表，開表要經過 table cache。非分區的表不走這一步。"
+        evidence: inferred
+        refs: [my84-mon-tb-rs-partcomment, my84-mon-tb-rs-branch, my84-mon-tb-rs-open, my84-mon-tb-bytable-fn, my84-mon-tb-bytable-open]
+        missing: 沒有逐行讀 `open_tables_for_query` 進到 table cache 的路徑；分區表走 `read_stat_by_open_table` 並用 `open_tables_for_query` 開使用者表是讀到的。
+    order_note: 第 3、4 步只在存值過期時才走；第 5 步只有分區表才走。`columns` 側的第 2 步先對每個欄位列求值，通過 `STRAIGHT_JOIN` 的表才在 `tables` 側走 `read_stat`，順序取決於 join 計畫，這裡沒有追，所以各步對每張表交錯。
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `information_schema.COLUMNS` 有 exporter 選的 `COLUMN_NAME`、`DATA_TYPE`、`COLUMN_TYPE`、`EXTRA`，`information_schema.TABLES` 有 `AUTO_INCREMENT`。`AUTO_INCREMENT` 在 `information_schema_stats_expiry`（session 變數，預設 86400 秒）之內用 `mysql.table_stats` 的存值，過期才問引擎。"
+      evidence: code
+      refs: [my84-mon-ai-fld-name, my84-mon-ai-fld-datatype, my84-mon-ai-fld-coltype, my84-mon-ai-fld-extra, my84-mon-ai-fld-autoinc, my84-mon-tb-exp-var, my84-mon-tb-exp-sess, my84-mon-tb-exp-def, my84-mon-tb-rs-expired, my84-mon-tb-rs-ret]
+  - id: mysql-user
+    collectors: [mysql.user]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT` 讀 `mysql.user`，沒有 `WHERE`，選 `user`、`host`、29 個 `*_priv` 與 `max_questions`、`max_updates`、`max_connections`、`max_user_connections`。
+      evidence: code
+      refs: [ex021-col-mu-default, ex021-col-mu-query-select, ex021-col-mu-query-last, ex021-col-mu-query-from, ex021-col-mu-exec]
+    work:
+      by: [accounts]
+      text: "這是一般的 `SELECT`：`Sql_cmd_dml::execute` 用 `open_tables_for_query` 開 `mysql.user`、`lock_tables` 上鎖，之後由表的引擎讀列。沒有 `WHERE`，預期讀整張表，每一列輸出被選的欄位；列數是帳號數（角色也是 `mysql.user` 的列）。"
+      evidence: inferred
+      refs: [my84-mon-mu-sel-case, my84-mon-mu-dml-exec, my84-mon-mu-dml-open, my84-mon-mu-dml-lock, ex021-col-mu-query-from]
+      missing: 沒有追優化器對這條沒有 `WHERE` 的 `SELECT` 選全表掃描還是索引掃描；`mysql.user` 用哪個引擎、引擎怎麼讀列，不在取出的範圍。
+    series:
+      by: [accounts]
+      text: 每一列（一個帳號或角色）固定送四條：`mysql_mysql_max_questions`、`mysql_mysql_max_updates`、`mysql_mysql_max_connections`、`mysql_mysql_max_user_connections`，label 是 `mysql_user` 與 `hostmask`。加 `--collect.mysql.user.privileges`（預設關）後，每列對每個值是 `Y` 或 `N` 的欄位再各送一條，名稱是欄位名小寫，label 相同。
+      evidence: code
+      refs: [ex021-col-mu-labels, ex021-col-mu-metric-questions, ex021-col-mu-metric-updates, ex021-col-mu-metric-connections, ex021-col-mu-metric-user-connections, ex021-col-mu-privileges-if, ex021-col-mu-priv-parse, ex021-col-mu-priv-y, ex021-col-mu-priv-n, ex021-col-mu-privileges-default, ex021-col-mu-priv-flag]
+    holds:
+      - part: tcache
+        text: "`open_table` 用 `get_cache(thd)` 取這個 THD 對應的 table cache instance，再 `lock()` 拿它的 mutex（`mysql_mutex_lock`，會等），在裡面 `get_table` 找可用的 `TABLE` 或 `TABLE_SHARE`。table cache instance 由 `thread_id % table_cache_instances` 決定，落在同一個 instance 的連線，開表走到 `retry_share` 這一步時，拿的是同一把鎖。"
+        evidence: code
+        refs: [my84-mon-mu-tc-get, my84-mon-mu-tc-lock, my84-mon-mu-tc-lock-def, my84-mon-mu-tc-gettable, my84-mon-mu-tc-instance]
+    steps:
+      - part: sql
+        text: "`SELECT` 走一般的 DML 路徑：`Sql_cmd_dml::execute` 呼叫 `open_tables_for_query` 開表、`lock_tables` 上鎖。"
+        evidence: code
+        refs: [my84-mon-mu-sel-case, my84-mon-mu-dml-exec, my84-mon-mu-dml-open, my84-mon-mu-dml-lock]
+      - part: mdl
+        text: "`open_table` 呼叫 `open_table_get_mdl_lock`，用 `acquire_lock` 取這張表的 metadata lock，等待上限是開表情境的逾時（`ot_ctx->get_timeout()`）。"
+        evidence: code
+        refs: [my84-mon-mu-mdl-call, my84-mon-mu-mdl-acq]
+      - part: tcache
+        text: "`open_table` 用 `get_cache(thd)` 取 table cache instance，在它的 mutex 之內 `get_table` 找可用的 `TABLE`（或至少 `TABLE_SHARE`）。"
+        evidence: code
+        refs: [my84-mon-mu-tc-get, my84-mon-mu-tc-lock, my84-mon-mu-tc-gettable]
+      - part: handler
+        text: "取得 `TABLE` 之後，由表的 handler 與儲存引擎逐列讀出被選的欄位，不是運算式，是直接讀存下來的欄位。"
+        evidence: inferred
+        refs: [my84-mon-mu-fld-host, my84-mon-mu-fld-maxq]
+        missing: 沒有讀 handler 與引擎逐列讀取的程式；`mysql.user` 的建立定義與引擎不在取出的範圍，欄位列舉只顯示伺服器把這些欄位當成表的欄位用。
+    order_note: 第 2、3 步是 `open_table` 裡的先後：先取 MDL，再進 table cache；第 4 步在表開好之後。
+    on_basis:
+      state: ok
+      text: "8.4.7 伺服器端對 `mysql.user` 的欄位列舉有 exporter 選的欄位：`Host`、`User`、29 個 `*_priv`（從 `Select_priv` 到 `Create_tablespace_priv`）與 `max_questions`、`max_updates`、`max_connections`、`max_user_connections`。"
+      evidence: code
+      refs: [my84-mon-mu-fld-host, my84-mon-mu-fld-user, my84-mon-mu-fld-select, my84-mon-mu-fld-tablespace, my84-mon-mu-fld-maxq, my84-mon-mu-fld-maxuc]
+  - id: userstat-users
+    collectors: [info_schema.userstats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；exporter 只讀這條檢查查詢的第一列，值不是 `OFF` 才再送 `SELECT * FROM information_schema.user_statistics`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-us-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-us-check-exec, ex021-col-us-off-return, ex021-col-us-query, ex021-col-us-exec]
+    work:
+      by: [fixed]
+      text: "8.4.7 上這個 collector 實際只會送出檢查變數的那一條：它被改寫成對 `performance_schema.global_variables` 的 `SELECT`，`WHERE` 條件只加在這個 `SELECT` 上，表的 `rnd_init`（走索引時是 `index_init`）每次都呼叫 `materialize_global`，沒有條件參數，所以每次都會把全部系統變數物化一遍，工作量和 `global_variables` collector 那一條相同，不因 `WHERE` 縮小。"
+      evidence: code
+      refs: [my84-mon-gv-yacc, my84-mon-gs-bq-where, my84-mon-gv-mk-global, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-indexinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-init, my84-mon-gv-enum, my84-mon-gv-mat-loop, my84-mon-gv-mat-val, my84-mon-gv-mat-push]
+    series:
+      by: [accounts]
+      text: "若表有資料（8.4.7 上不會走到這一步），每列（一個使用者）每個數字欄位送一條，label 只有 `user`；欄位名在 exporter 有對照的用對照的名稱與類型，沒有對照的以 untyped 送出。8.4.7 上這個 collector 不送任何 series。"
+      evidence: code
+      refs: [ex021-col-us-metric-mapped, ex021-col-us-metric-unmapped, ex021-col-us-col-loop, ex021-col-us-row-loop, ex021-col-us-labels]
+    holds:
+      - part: sql
+        text: "檢查變數那一條走 `do_materialize_global`，在一開頭拿 `LOCK_plugin_delete`（會等），整個列舉與逐項取值都在持有期間，最後才放；`reap_plugins`（卸載 plugin）也拿這把。"
+        evidence: code
+        refs: [my84-mon-gv-pd-lock, my84-mon-gv-mat-loop, my84-mon-gv-pd-unlock, my84-mon-gv-reap-fn, my84-mon-gv-plugin-reap]
+    steps:
+      - part: sql
+        text: "檢查變數的 `SHOW GLOBAL VARIABLES WHERE …` 被改寫成對 `performance_schema.global_variables` 的 `SELECT`，物化全部系統變數；做法與 `global_variables` collector 相同。"
+        evidence: code
+        refs: [my84-mon-gv-yacc, my84-mon-gv-mk-global, my84-mon-gs-bq-where, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-loop]
+    on_basis:
+      state: absent
+      text: "8.4.7 的伺服器端程式沒有 `userstat` 這個系統變數，所以檢查查詢不會回任何一列；exporter 看到沒有 `userstat` 這一列就直接回傳 nil，不報錯，也不送後面的統計表查詢。"
+      evidence: inferred
+      refs: [ex021-col-us-check-query, ex021-col-us-check-exec, ex021-col-us-off-return, ex021-col-us-no-row-return]
+      missing: 取出的 `sql/`、`storage/innobase/`、`include/` 搜不到 `userstat` 字樣，但系統變數也可以由 plugin 或 component 登記，那些原始碼不在取出的範圍，沒有讀。
+  - id: userstat-clients
+    collectors: [info_schema.clientstats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；exporter 只讀這條檢查查詢的第一列，值不是 `OFF` 才再送 `SELECT * FROM information_schema.client_statistics`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-uc-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-uc-check-exec, ex021-col-uc-off-return, ex021-col-uc-query, ex021-col-uc-exec]
+    work:
+      by: [fixed]
+      text: "8.4.7 上這個 collector 實際只會送出檢查變數的那一條：它被改寫成對 `performance_schema.global_variables` 的 `SELECT`，`WHERE` 條件只加在這個 `SELECT` 上，表的 `rnd_init`（走索引時是 `index_init`）每次都呼叫 `materialize_global`，沒有條件參數，所以每次都會把全部系統變數物化一遍，工作量和 `global_variables` collector 那一條相同，不因 `WHERE` 縮小。"
+      evidence: code
+      refs: [my84-mon-gv-yacc, my84-mon-gs-bq-where, my84-mon-gv-mk-global, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-indexinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-init, my84-mon-gv-enum, my84-mon-gv-mat-loop, my84-mon-gv-mat-val, my84-mon-gv-mat-push]
+    series:
+      by: [connections]
+      text: "若表有資料（8.4.7 上不會走到這一步），每列（一個用戶端）每個數字欄位送一條，label 只有 `client`。8.4.7 上這個 collector 不送任何 series。"
+      evidence: code
+      refs: [ex021-col-uc-metric-mapped, ex021-col-uc-metric-unmapped, ex021-col-uc-col-loop, ex021-col-uc-row-loop, ex021-col-uc-labels]
+    holds:
+      - part: sql
+        text: "檢查變數那一條走 `do_materialize_global`，在一開頭拿 `LOCK_plugin_delete`（會等），整個列舉與逐項取值都在持有期間，最後才放；`reap_plugins`（卸載 plugin）也拿這把。"
+        evidence: code
+        refs: [my84-mon-gv-pd-lock, my84-mon-gv-mat-loop, my84-mon-gv-pd-unlock, my84-mon-gv-reap-fn, my84-mon-gv-plugin-reap]
+    steps:
+      - part: sql
+        text: "檢查變數的 `SHOW GLOBAL VARIABLES WHERE …` 被改寫成對 `performance_schema.global_variables` 的 `SELECT`，物化全部系統變數；做法與 `global_variables` collector 相同。"
+        evidence: code
+        refs: [my84-mon-gv-yacc, my84-mon-gv-mk-global, my84-mon-gs-bq-where, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-loop]
+    on_basis:
+      state: absent
+      text: "8.4.7 的伺服器端程式沒有 `userstat` 這個系統變數，所以檢查查詢不會回任何一列；exporter 看到沒有 `userstat` 這一列就直接回傳 nil，不報錯，也不送後面的統計表查詢。"
+      evidence: inferred
+      refs: [ex021-col-us-check-query, ex021-col-uc-check-exec, ex021-col-uc-off-return, ex021-col-uc-no-row-return]
+      missing: 取出的 `sql/`、`storage/innobase/`、`include/` 搜不到 `userstat` 字樣，但系統變數也可以由 plugin 或 component 登記，那些原始碼不在取出的範圍，沒有讀。
+  - id: userstat-tables
+    collectors: [info_schema.tablestats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；exporter 只讀這條檢查查詢的第一列，值不是 `OFF` 才再送 `SELECT TABLE_SCHEMA, TABLE_NAME, ROWS_READ, ROWS_CHANGED, ROWS_CHANGED_X_INDEXES FROM information_schema.table_statistics`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-ut-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-ut-check-exec, ex021-col-ut-off-return, ex021-col-ut-query, ex021-col-ut-exec]
+    work:
+      by: [fixed]
+      text: "8.4.7 上這個 collector 實際只會送出檢查變數的那一條：它被改寫成對 `performance_schema.global_variables` 的 `SELECT`，`WHERE` 條件只加在這個 `SELECT` 上，表的 `rnd_init`（走索引時是 `index_init`）每次都呼叫 `materialize_global`，沒有條件參數，所以每次都會把全部系統變數物化一遍，工作量和 `global_variables` collector 那一條相同，不因 `WHERE` 縮小。"
+      evidence: code
+      refs: [my84-mon-gv-yacc, my84-mon-gs-bq-where, my84-mon-gv-mk-global, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-indexinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-init, my84-mon-gv-enum, my84-mon-gv-mat-loop, my84-mon-gv-mat-val, my84-mon-gv-mat-push]
+    series:
+      by: [tables]
+      text: "若表有資料（8.4.7 上不會走到這一步），每列（一張表）送三條：`ROWS_READ`、`ROWS_CHANGED`、`ROWS_CHANGED_X_INDEXES` 各一條，label 是 `schema` 與 `table`。8.4.7 上這個 collector 不送任何 series。"
+      evidence: code
+      refs: [ex021-col-ut-metric-read, ex021-col-ut-metric-xidx, ex021-col-ut-row-loop, ex021-col-ut-labels]
+    holds:
+      - part: sql
+        text: "檢查變數那一條走 `do_materialize_global`，在一開頭拿 `LOCK_plugin_delete`（會等），整個列舉與逐項取值都在持有期間，最後才放；`reap_plugins`（卸載 plugin）也拿這把。"
+        evidence: code
+        refs: [my84-mon-gv-pd-lock, my84-mon-gv-mat-loop, my84-mon-gv-pd-unlock, my84-mon-gv-reap-fn, my84-mon-gv-plugin-reap]
+    steps:
+      - part: sql
+        text: "檢查變數的 `SHOW GLOBAL VARIABLES WHERE …` 被改寫成對 `performance_schema.global_variables` 的 `SELECT`，物化全部系統變數；做法與 `global_variables` collector 相同。"
+        evidence: code
+        refs: [my84-mon-gv-yacc, my84-mon-gv-mk-global, my84-mon-gs-bq-where, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-loop]
+    on_basis:
+      state: absent
+      text: "8.4.7 的伺服器端程式沒有 `userstat` 這個系統變數，所以檢查查詢不會回任何一列；exporter 看到沒有 `userstat` 這一列就直接回傳 nil，不報錯，也不送後面的統計表查詢。"
+      evidence: inferred
+      refs: [ex021-col-us-check-query, ex021-col-ut-check-exec, ex021-col-ut-off-return, ex021-col-ut-no-row-return]
+      missing: 取出的 `sql/`、`storage/innobase/`、`include/` 搜不到 `userstat` 字樣，但系統變數也可以由 plugin 或 component 登記，那些原始碼不在取出的範圍，沒有讀。
+  - id: userstat-schemas
+    collectors: [info_schema.schemastats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；exporter 只讀這條檢查查詢的第一列，值不是 `OFF` 才再送 `SELECT TABLE_SCHEMA, SUM(ROWS_READ), SUM(ROWS_CHANGED), SUM(ROWS_CHANGED_X_INDEXES) FROM information_schema.TABLE_STATISTICS GROUP BY TABLE_SCHEMA`。
+      evidence: code
+      refs: [ex021-col-ua-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-ua-check-exec, ex021-col-ua-off-return, ex021-col-ua-query, ex021-col-ua-exec]
+    work:
+      by: [fixed]
+      text: "8.4.7 上這個 collector 實際只會送出檢查變數的那一條：它被改寫成對 `performance_schema.global_variables` 的 `SELECT`，`WHERE` 條件只加在這個 `SELECT` 上，表的 `rnd_init`（走索引時是 `index_init`）每次都呼叫 `materialize_global`，沒有條件參數，所以每次都會把全部系統變數物化一遍，工作量和 `global_variables` collector 那一條相同，不因 `WHERE` 縮小。"
+      evidence: code
+      refs: [my84-mon-gv-yacc, my84-mon-gs-bq-where, my84-mon-gv-mk-global, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-indexinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-init, my84-mon-gv-enum, my84-mon-gv-mat-loop, my84-mon-gv-mat-val, my84-mon-gv-mat-push]
+    series:
+      by: [schemas]
+      text: "若表有資料（8.4.7 上不會走到這一步），每個 schema 送三條：`ROWS_READ`、`ROWS_CHANGED`、`ROWS_CHANGED_X_INDEXES` 的加總，label 只有 `schema`。8.4.7 上這個 collector 不送任何 series。"
+      evidence: code
+      refs: [ex021-col-ua-metric-read, ex021-col-ua-metric-xidx, ex021-col-ua-row-loop, ex021-col-ua-labels]
+    holds:
+      - part: sql
+        text: "檢查變數那一條走 `do_materialize_global`，在一開頭拿 `LOCK_plugin_delete`（會等），整個列舉與逐項取值都在持有期間，最後才放；`reap_plugins`（卸載 plugin）也拿這把。"
+        evidence: code
+        refs: [my84-mon-gv-pd-lock, my84-mon-gv-mat-loop, my84-mon-gv-pd-unlock, my84-mon-gv-reap-fn, my84-mon-gv-plugin-reap]
+    steps:
+      - part: sql
+        text: "檢查變數的 `SHOW GLOBAL VARIABLES WHERE …` 被改寫成對 `performance_schema.global_variables` 的 `SELECT`，物化全部系統變數；做法與 `global_variables` collector 相同。"
+        evidence: code
+        refs: [my84-mon-gv-yacc, my84-mon-gv-mk-global, my84-mon-gs-bq-where, my84-mon-gv-bq-tbl, my84-mon-gv-rndinit, my84-mon-gv-mat-fn, my84-mon-gv-mat-loop]
+    on_basis:
+      state: absent
+      text: "8.4.7 的伺服器端程式沒有 `userstat` 這個系統變數，所以檢查查詢不會回任何一列；exporter 看到沒有 `userstat` 這一列就直接回傳 nil，不報錯，也不送後面的統計表查詢。"
+      evidence: inferred
+      refs: [ex021-col-us-check-query, ex021-col-ua-check-exec, ex021-col-ua-off-return, ex021-col-ua-no-row-return]
+      missing: 取出的 `sql/`、`storage/innobase/`、`include/` 搜不到 `userstat` 字樣，但系統變數也可以由 plugin 或 component 登記，那些原始碼不在取出的範圍，沒有讀。
+  - id: query-response-time
+    collectors: [info_schema.query_response_time]
+    default: true
+    sends:
+      text: 一次 scrape 先送 `SELECT @@query_response_time_stats`；值不是 0 才依序再送三條 `SELECT TIME, COUNT, TOTAL`，分別讀 `QUERY_RESPONSE_TIME`、`QUERY_RESPONSE_TIME_READ`、`QUERY_RESPONSE_TIME_WRITE`，都沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-qr-default, ex021-col-qr-check-query, ex021-col-qr-check-exec, ex021-col-qr-check-off, ex021-col-qr-queries, ex021-col-qr-queries-read, ex021-col-qr-queries-write, ex021-col-qr-query-loop]
+    work:
+      by: [fixed]
+      text: "8.4.7 上這個 collector 只會送出檢查那一條 `SELECT @@query_response_time_stats`。這條在解析階段（`PTI_get_system_variable` 轉成 `Item` 時的 `get_system_variable`）就失敗，語句沒有進到開表與執行；工作量是一次系統變數查找，不隨連線、表或資料量變。"
+      evidence: inferred
+      refs: [my84-mon-ab-qr-itemize, my84-mon-bs-getsys, my84-mon-ab-qr-make-tracker, my84-mon-ab-qr-access, my84-mon-ab-qr-null-return, ex021-col-qr-check-query]
+      missing: 8.4.7 有沒有 `query_response_time_stats` 這個變數取決於 plugin 或 component 有沒有登記，這些原始碼不在取出的範圍；取出的 `sql/` 與 `include/` 搜不到這個名字，所以推定查找會失敗。
+    series:
+      by: [fixed]
+      text: 檢查查詢出錯時 exporter 回傳 nil，後面三條查詢與 histogram 都不送；8.4.7 上這個 collector 不送任何 series。若檢查通過，每張表送一組 histogram（`_count`、`_sum` 與每個區間一條 bucket），三張表成功時是三組。
+      evidence: code
+      refs: [ex021-col-qr-check-err, ex021-col-qr-histogram, ex021-col-qr-zero-skip, ex021-col-qr-bucket, ex021-col-qr-desc-all, ex021-col-qr-row-loop]
+    holds:
+      - part: sql
+        text: "變數是 plugin 變數時，`visit_plugin_variable` 在查找期間對 `LOCK_system_variables_hash` 拿讀鎖（`mysql_rwlock_rdlock`，會等），查完就放；找不到變數時在放鎖之後才報 `ER_UNKNOWN_SYSTEM_VARIABLE`。"
+        evidence: inferred
+        refs: [my84-mon-ab-qr-tracker-plugin, my84-mon-ab-qr-visit-plugin, my84-mon-ab-qr-rdlock, my84-mon-ab-qr-find-dyn, my84-mon-ab-qr-unlock, my84-mon-ab-qr-err]
+        missing: 讀鎖只在 `force_hash_lock` 成立時才拿（`thd` 非空、遞迴深度為 1、呼叫端沒有先鎖、不是單執行緒），這四個條件在這條語句上是否都成立沒有逐一追。
+    steps:
+      - part: sql
+        text: "`SELECT @@query_response_time_stats` 在 `get_system_variable` 用 `make_tracker` 建立追蹤器；名稱不是內建變數時追蹤器標成 plugin 變數，`access_system_variable` 到 `find_dynamic_system_variable` 查不到，就報 `ER_UNKNOWN_SYSTEM_VARIABLE`，`get_system_variable` 回傳 `nullptr`，語句在解析階段結束。"
+        evidence: inferred
+        refs: [my84-mon-bs-getsys, my84-mon-ab-qr-make-tracker, my84-mon-ab-qr-tracker-plugin, my84-mon-ab-qr-access, my84-mon-ab-qr-find-dyn, my84-mon-ab-qr-err, my84-mon-ab-qr-null-return]
+        missing: 這條走法的前提是 8.4.7 沒有登記這個變數；plugin 與 component 的原始碼不在取出的範圍，沒有讀。錯誤編號（`ER_UNKNOWN_SYSTEM_VARIABLE` 的數字）也不在取出的範圍。
+    on_basis:
+      state: absent
+      text: "這個 collector 預設開，但 8.4.7 沒有 `query_response_time` plugin 的變數與表。exporter 先查 `@@query_response_time_stats`，查詢出錯只寫 debug log 並回傳 nil、不報錯；值是 0 也直接回傳；兩種情形都不送後面三條查詢。"
+      evidence: inferred
+      refs: [ex021-col-qr-check-query, ex021-col-qr-check-exec, ex021-col-qr-check-err, ex021-col-qr-check-off, my84-mon-ab-qr-err]
+      missing: 取出的 `sql/`、`storage/innobase/`、`include/` 搜不到 `query_response_time`，但 plugin 與 component 的原始碼不在取出的範圍。
+  - id: heartbeat
+    collectors: [heartbeat]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT UNIX_TIMESTAMP(ts), UNIX_TIMESTAMP(NOW(6)), server_id` 讀 `heartbeat` database 的 `heartbeat` 表（預設）；`--collect.heartbeat.utc` 打開時 `NOW(6)` 換成 `UTC_TIMESTAMP(6)`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-dg-ex-hb-def, ex021-col-hb-default-db, ex021-col-hb-default-table, ex021-col-hb-default-utc, ex021-dg-ex-hb-q, ex021-col-hb-now-expr, ex021-col-hb-now-expr-local, ex021-col-hb-format, ex021-col-hb-exec]
+    work:
+      by: [fixed]
+      text: 整張表每一列都讀；表是使用者自己建的（`pt-heartbeat` 這類工具寫入，預期有 `ts` 與 `server_id` 兩欄），列數取決於寫入它的來源數，不隨本機連線或資料量變。
+      evidence: inferred
+      refs: [ex021-dg-ex-hb-desc, ex021-col-hb-create, ex021-dg-ex-hb-q, ex021-col-hb-row-loop]
+      missing: 沒有讀 8.4.7 伺服器端；列數是依 `pt-heartbeat` 一個來源一列的慣例推的，exporter 的程式沒有限制列數。
+    series:
+      by: [fixed]
+      text: 每一列送兩條 gauge：`mysql_heartbeat_now_timestamp_seconds` 與 `mysql_heartbeat_stored_timestamp_seconds`，label 是 `server_id`。
+      evidence: code
+      refs: [ex021-col-hb-row-loop, ex021-col-hb-metric-now, ex021-col-hb-metric-stored, ex021-col-hb-desc-stored, ex021-col-hb-desc-now]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關，而且讀的是 exporter 註解說明由 `pt-heartbeat` 這類工具寫入的表，要自己建；表不存在時查詢出錯，exporter 把錯誤直接回傳。
+      evidence: inferred
+      refs: [ex021-dg-ex-hb-def, ex021-dg-ex-hb-q, ex021-dg-ex-hb-desc, ex021-col-hb-err-return]
+      missing: 沒有讀 8.4.7 伺服器端；沒有確認表不存在時伺服器回什麼錯。
+  - id: replica-host
+    collectors: [info_schema.replica_host]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT SERVER_ID, if(SESSION_ID='MASTER_SESSION_ID','writer','reader') AS ROLE, CPU, …` 讀 `information_schema.replica_host_status`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-rh-default, ex021-col-rh-query-select, ex021-col-rh-query, ex021-col-rh-exec]
+    work:
+      by: [fixed]
+      text: 8.4.7 上這條查詢在解析階段就因為沒有這張 `information_schema` 表而失敗，沒有讀任何列；若表存在，exporter 讀它的每一列。
+      evidence: inferred
+      refs: [my84-mon-ab-isname-sysview, my84-mon-ab-isname-sysview-if, my84-mon-ab-isname-find, my84-mon-ab-isname-err, my84-mon-ab-find-fn, my84-mon-ab-find-plugin, my84-mon-ab-arr-start, my84-mon-ab-arr-end, ex021-col-rh-query, ex021-col-rh-row-loop]
+      missing: 取出的 `sql_show.cc` 的 `schema_tables[]` 沒有 `REPLICA_HOST_STATUS`，但 `find_schema_table` 之後還會找 plugin 登記的 `information_schema` 表，plugin 的原始碼不在取出的範圍。解析時先用 `is_system_view_name` 看這個名字是不是資料字典的系統 view（是才走 `is_system_view` 那一支），不是才走 `find_schema_table`；系統 view 的清單沒有逐一讀。
+    series:
+      by: [fixed]
+      text: 若表有列，每一列送五條 gauge（`replica_host_cpu_percent`、`replica_host_replica_latency_seconds`、`replica_host_lag_seconds`、`replica_host_log_stream_speed`、`replica_host_replay_latency_seconds`），label 是 `server_id` 與 `role`；8.4.7 上不送。
+      evidence: code
+      refs: [ex021-col-rh-row-loop, ex021-col-rh-labels, ex021-col-rh-desc-cpu, ex021-col-rh-desc-latency, ex021-col-rh-desc-lag, ex021-col-rh-desc-speed, ex021-col-rh-desc-replay]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關。查詢出錯時，exporter 只在錯誤碼是 1109 時寫 debug log 並回傳 nil，其他錯誤都回傳。8.4.7 對不存在的 `information_schema` 表報 `ER_UNKNOWN_TABLE`。
+      evidence: inferred
+      refs: [ex021-col-rh-default, ex021-col-rh-err-1109, ex021-col-rh-err-1109-debug, ex021-col-rh-err-other, my84-mon-ab-isname-err]
+      missing: "`ER_UNKNOWN_TABLE` 的數字編號（exporter 比的是 1109）在生成的 `mysqld_error.h`，不在取出的範圍，兩者是否相等沒有讀到。"
+  - id: engine-tokudb-status
+    collectors: [engine_tokudb_status]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SHOW ENGINE TOKUDB STATUS`。
+      evidence: code
+      refs: [ex021-col-tk-default, ex021-col-tk-query, ex021-col-tk-exec]
+    work:
+      by: [fixed]
+      text: 8.4.7 上這條語句在解析階段以引擎名 `TOKUDB` 查引擎 plugin，查不到就失敗，不進引擎的狀態輸出；若引擎存在，exporter 讀它回傳的每一列。
+      evidence: inferred
+      refs: [my84-mon-ab-eng-make, my84-mon-ab-eng-resolve, my84-mon-ab-eng-err, ex021-col-tk-query, ex021-col-tk-row-loop]
+      missing: 8.4.7 有沒有載入名為 `TOKUDB` 的引擎 plugin 沒有讀（plugin 與引擎目錄不在取出的範圍）。
+    series:
+      by: [fixed]
+      text: 若有回傳列，每一列的值能解析成數字才送一條 untyped，名稱由列名轉小寫並替換特殊字元而來，沒有 label；8.4.7 上不送。
+      evidence: code
+      refs: [ex021-col-tk-row-loop, ex021-col-tk-scan, ex021-col-tk-parse, ex021-col-tk-metric]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關。查詢出錯時 exporter 直接回傳錯誤，沒有特別處理。8.4.7 對查不到的引擎名報 `ER_UNKNOWN_STORAGE_ENGINE`。
+      evidence: inferred
+      refs: [ex021-col-tk-default, ex021-col-tk-exec, ex021-col-tk-err-return, my84-mon-ab-eng-err]
+      missing: 8.4.7 有沒有 TokuDB 引擎沒有讀；`ER_UNKNOWN_STORAGE_ENGINE` 的數字編號在生成的 `mysqld_error.h`，不在取出的範圍。
+      also:
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開）：不帶 `collect[]` 抓 5 次，每次都是 HTTP 200、`mysql_up` 1，`collector_success` 是 0 的正好是 `engine_tokudb_status`、`info_schema.rocksdb_perf_context`、`slave_hosts` 這 3 個。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i1-mysql-up-with-failed-collectors]
+  - id: rocksdb-perf-context
+    collectors: [info_schema.rocksdb_perf_context]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT TABLE_SCHEMA, TABLE_NAME, ifnull(PARTITION_NAME, ''), STAT_TYPE, VALUE FROM information_schema.ROCKSDB_PERF_CONTEXT`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-rd-default, ex021-col-rd-query, ex021-col-rd-query-select, ex021-col-rd-exec]
+    work:
+      by: [fixed]
+      text: 8.4.7 上這條查詢在解析階段就因為沒有這張 `information_schema` 表而失敗，沒有讀任何列；若表存在，exporter 讀它的每一列。
+      evidence: inferred
+      refs: [my84-mon-ab-isname-sysview, my84-mon-ab-isname-sysview-if, my84-mon-ab-isname-find, my84-mon-ab-isname-err, my84-mon-ab-find-fn, my84-mon-ab-find-plugin, my84-mon-ab-arr-start, my84-mon-ab-arr-end, ex021-col-rd-query, ex021-col-rd-row-loop]
+      missing: 取出的 `sql_show.cc` 的 `schema_tables[]` 沒有 `ROCKSDB_PERF_CONTEXT`，但 `find_schema_table` 之後還會找 plugin 登記的 `information_schema` 表，plugin 的原始碼不在取出的範圍。解析時先用 `is_system_view_name` 看這個名字是不是資料字典的系統 view（是才走 `is_system_view` 那一支），不是才走 `find_schema_table`；系統 view 的清單沒有逐一讀。
+    series:
+      by: [tables]
+      text: 若表有列，每一列的 `STAT_TYPE` 在 exporter 的對照表裡才送一條 counter，label 是 `schema`、`table`、`part`；不在對照表的略過；8.4.7 上不送。
+      evidence: code
+      refs: [ex021-col-rd-row-loop, ex021-col-rd-map-filter, ex021-col-rd-send, ex021-col-rd-labels]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關。查詢出錯時 exporter 直接回傳錯誤，沒有特別處理。8.4.7 對不存在的 `information_schema` 表報 `ER_UNKNOWN_TABLE`。
+      evidence: inferred
+      refs: [ex021-col-rd-default, ex021-col-rd-exec, ex021-col-rd-err-return, my84-mon-ab-isname-err]
+      missing: 8.4.7 有沒有 `ROCKSDB_PERF_CONTEXT` 沒有讀（plugin 目錄不在取出的範圍）；`ER_UNKNOWN_TABLE` 的數字編號不在取出的範圍。
+      also:
+        - text: '實驗（MySQL 8.4.7 預設設定（`table_open_cache` 4000、`table_definition_cache` 2000）、mysqld_exporter v0.21.0；38 個 collector 全開）：不帶 `collect[]` 抓 5 次，每次都是 HTTP 200、`mysql_up` 1，`collector_success` 是 0 的正好是 `engine_tokudb_status`、`info_schema.rocksdb_perf_context`、`slave_hosts` 這 3 個。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i1-mysql-up-with-failed-collectors]
+  - id: replication-group-members
+    collectors: [perf_schema.replication_group_members]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT * FROM performance_schema.replication_group_members`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-gm-default, ex021-col-gm-query, ex021-col-gm-exec]
+    work:
+      by: [fixed]
+      text: "`rnd_next` 先呼叫 `is_group_replication_plugin_loaded`，外掛沒載入就直接回 EOF；載入時每個群組成員一列，列數是外掛 `get_members_number_info` 回報的成員數。每次判斷與每列的 `make_row` 都經 `my_plugin_lock_by_name` 查找外掛。Group Replication 外掛本身的原始碼不在取出的範圍。"
+      evidence: code
+      refs: [my84-mon-gr-g-rnd, my84-mon-gr-g-chk, my84-mon-gr-g-eof, my84-mon-gr-g-loop, my84-mon-gr-g-rc, my84-mon-gr-num, my84-mon-gr-num-call, my84-mon-gr-g-mk, my84-mon-gr-g-info, my84-mon-gr-mem-fn, my84-mon-gr-loaded]
+    series:
+      by: [fixed]
+      text: 每一列送一條值為 1 的 `mysql_perf_schema_replication_group_member_info`，label 是該列所有欄位名稱轉小寫。
+      evidence: code
+      refs: [ex021-col-gm-row-loop, ex021-col-gm-labels, ex021-col-gm-send, ex021-col-gm-desc]
+    holds:
+      - part: repl
+        text: "`is_group_replication_plugin_loaded`、`get_group_replication_members_number_info`、`get_group_replication_group_members_info` 都經 `my_plugin_lock_by_name`，進到 `plugin_lock_by_name` 在 `LOCK_plugin` 下查找並加引用，查完就放；其他所有 plugin 的查找與引用也拿這把。外掛內部取什麼鎖看不到。"
+        evidence: code
+        refs: [my84-mon-gr-loaded, my84-mon-gr-lock1, my84-mon-gr-lock1-unlock, my84-mon-gr-mem-fn, my84-mon-gr-mem-lock, my84-mon-gr-num, my84-mon-gr-macro, my84-mon-gr-plk, my84-mon-gr-plk-m, my84-mon-gr-plk-u]
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表是 perpetual，`performance_schema` 是 `OFF` 時仍然讀得到。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-gr-g-perp]
+      - part: repl
+        text: "`rnd_next` 先查外掛有沒有載入；有載入才對每個成員呼叫 `get_group_replication_group_members_info`，經外掛的 `st_mysql_group_replication` 介面取資料。"
+        evidence: code
+        refs: [my84-mon-gr-g-chk, my84-mon-gr-g-loop, my84-mon-gr-g-info, my84-mon-gr-mem-fn]
+    on_basis:
+      state: empty
+      text: "要載入 Group Replication 外掛才有列；沒載入時 `rnd_next` 在 `is_group_replication_plugin_loaded` 為假時回 EOF，表是空的，查詢成功但沒有列。這張表是 perpetual，不受 `performance_schema` 的設定影響。"
+      evidence: code
+      refs: [my84-mon-gr-g-chk, my84-mon-gr-g-eof, my84-mon-gr-loaded, my84-mon-gr-g-perp]
+  - id: replication-group-member-stats
+    collectors: [perf_schema.replication_group_member_stats]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT * FROM performance_schema.replication_group_member_stats WHERE MEMBER_ID=@@server_uuid`。
+      evidence: code
+      refs: [ex021-col-gms-default, ex021-col-gms-query, ex021-col-gms-exec]
+    work:
+      by: [fixed]
+      text: "`rnd_next` 先呼叫 `is_group_replication_plugin_loaded`，外掛沒載入就直接回 EOF；載入時每個群組成員一列，列數是外掛回報的成員數，`WHERE MEMBER_ID=@@server_uuid` 由 sql 層套用，表本身逐列產生。Group Replication 外掛本身的原始碼不在取出的範圍。"
+      evidence: inferred
+      refs: [my84-mon-gr-s-rnd, my84-mon-gr-s-chk, my84-mon-gr-s-eof, my84-mon-gr-s-loop, my84-mon-gr-s-rc, my84-mon-gr-num, my84-mon-gr-s-info, ex021-col-gms-query]
+      missing: 沒有讀 sql 層怎麼處理 `MEMBER_ID=@@server_uuid`；這張表沒有看到索引掃描的程式，所以推得條件不會下推。
+    series:
+      by: [fixed]
+      text: 每一列對 exporter 對照表裡的 8 個欄位各送一條，沒有 label；欄位不在對照表就略過。
+      evidence: code
+      refs: [ex021-col-gms-row-loop, ex021-col-gms-col-loop, ex021-col-gms-map-filter, ex021-col-gms-send, ex021-col-gms-first-col, ex021-col-gms-last-col]
+    holds:
+      - part: repl
+        text: "`is_group_replication_plugin_loaded`、`get_group_replication_members_number_info`、`get_group_replication_group_member_stats_info` 都經 `my_plugin_lock_by_name`，進到 `plugin_lock_by_name` 在 `LOCK_plugin` 下查找並加引用，查完就放；其他所有 plugin 的查找與引用也拿這把。外掛內部取什麼鎖看不到。"
+        evidence: code
+        refs: [my84-mon-gr-loaded, my84-mon-gr-lock1, my84-mon-gr-lock1-unlock, my84-mon-gr-stat-fn, my84-mon-gr-stat-lock, my84-mon-gr-num, my84-mon-gr-macro, my84-mon-gr-plk, my84-mon-gr-plk-m, my84-mon-gr-plk-u]
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表是 perpetual，`performance_schema` 是 `OFF` 時仍然讀得到。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-gr-s-perp]
+      - part: repl
+        text: "`rnd_next` 先查外掛有沒有載入；有載入才對每個成員呼叫 `get_group_replication_group_member_stats_info`，經外掛的 `st_mysql_group_replication` 介面取資料。"
+        evidence: code
+        refs: [my84-mon-gr-s-chk, my84-mon-gr-s-loop, my84-mon-gr-s-info, my84-mon-gr-stat-fn]
+    on_basis:
+      state: empty
+      text: "要載入 Group Replication 外掛才有列；沒載入時 `rnd_next` 在 `is_group_replication_plugin_loaded` 為假時回 EOF，表是空的，查詢成功但沒有列。這張表是 perpetual，不受 `performance_schema` 的設定影響。"
+      evidence: code
+      refs: [my84-mon-gr-s-chk, my84-mon-gr-s-eof, my84-mon-gr-loaded, my84-mon-gr-s-perp]
+  - id: innodb-metrics
+    collectors: [info_schema.innodb_metrics]
+    default: false
+    sends:
+      text: "一次 scrape 送兩條。第一條查 `information_schema.columns`，看 `INNODB_METRICS` 有 `status` 還是 `enabled` 欄；第二條依結果對 `information_schema.innodb_metrics` 送 `WHERE enabled = '1'`（欄位是 `status` 時改成 `status = 'enabled'`），取 `name`、`subsystem`、`type`、`comment`、`count`。"
+      evidence: code
+      refs: [ex021-col-im-default, ex021-col-im-colq, ex021-col-im-exec1, ex021-col-im-switch, ex021-col-im-q, ex021-col-im-exec2]
+    work:
+      by: [fixed]
+      text: "`i_s_metrics_fill` 對 `0` 到 `NUM_MONITOR` 的每個項目走一次；`NUM_MONITOR` 是列舉的最後一項，編譯時就定了，不隨表、連線或資料量變。型態含 `MONITOR_MODULE` 或 `MONITOR_HIDDEN` 的跳過，其餘每項輸出一列，不論有沒有開；型態是 `MONITOR_EXISTING` 且開著的項目，輸出前先呼叫 `srv_mon_process_existing_counter` 重新算值。填表函式的條件參數註解寫 not used。`log_lsn_buf_pool_oldest_approx` 與 `log_lsn_buf_pool_oldest_lwm` 重算時，`buf_pool_get_oldest_modification_approx` 對每個 buffer pool 實例拿放一次 `buf_flush_list_mutex`；這兩項沒有 `MONITOR_DEFAULT_ON`，而 `srv_mon_default_on` 只打開有這個旗標的項目。"
+      evidence: code
+      refs: [my84-mon-im-loop, my84-mon-im-numon, my84-mon-im-skip, my84-mon-im-exist, my84-mon-im-recalc, my84-mon-im-cond, my84-mon-im-approx-def, my84-mon-im-lwm-def, my84-mon-im-approx-case, my84-mon-im-lwm-case, my84-mon-im-lwm-fn, my84-mon-im-approx-fn, my84-mon-im-fl-loop, my84-mon-im-fl-enter, my84-mon-im-fl-exit, my84-mon-im-default-on-fn, my84-mon-im-default-on-flag, my84-mon-im-default-on-call]
+    series:
+      by: [fixed]
+      text: "結果每一列送一條 series，`buffer_pool_pages_total` 例外，會跳過。`buffer_page_read_*`、`buffer_page_written_*` 併成帶 `type` label 的同一個 metric；`buffer_pool_pages_dirty` 另送成沒有 label 的 `innodb_metrics_buffer_pool_dirty_pages`；其餘 `buffer_pool_pages_*` 併成帶 `state` label 的 metric；剩下的每列各自一個 metric，沒有 label。列數是 `STATUS` 欄為 `enabled` 的項目數，上限是 `NUM_MONITOR`；啟動時 `srv_mon_default_on` 打開有 `MONITOR_DEFAULT_ON` 的項目。"
+      evidence: code
+      refs: [ex021-col-im-rowloop, ex021-col-im-bufio, ex021-col-im-bufpool, ex021-col-im-total-skip, ex021-col-im-dirty-case, ex021-col-im-dirty-send, ex021-col-im-dirty-name, ex021-col-im-dirty-nolabel, ex021-col-im-generic, my84-mon-im-status-on, my84-mon-im-numon, my84-mon-im-default-on-fn, my84-mon-im-default-on-flag, my84-mon-im-default-on-call]
+    holds: []
+    steps:
+      - part: dd
+        text: "exporter 的第一條查 `information_schema.columns`；這是資料字典上的系統 view，從 `mysql.columns` 讀。"
+        evidence: code
+        refs: [ex021-col-im-colq, ex021-col-im-exec1, my84-mon-tb-col-from]
+      - part: sql
+        text: "第二條對 `INNODB_METRICS` 這張 InnoDB 的 information_schema 表：`MaterializeInformationSchemaTableIterator` 的 `Init` 呼叫 `do_fill_information_schema_table`，進到填表函式 `i_s_metrics_fill_table`；它先檢查 `PROCESS` 權限，再呼叫 `i_s_metrics_fill` 走完整個項目陣列。"
+        evidence: code
+        refs: [my84-mon-im-mat-init, my84-mon-im-dofill, my84-mon-im-init, my84-mon-im-fillfn, my84-mon-im-acl, my84-mon-im-callfill, my84-mon-im-loop]
+      - part: tmpt
+        text: "每個項目用 `schema_table_store_record` 存一列進 information_schema 的暫存表。"
+        evidence: code
+        refs: [my84-mon-im-store]
+    order_note: "第一步是 exporter 的第一條；後兩步屬第二條，迴圈裡每個項目先重算、再存列，所以交錯。"
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `INNODB_METRICS` 欄位是 `STATUS`，沒有 `ENABLED`，所以 exporter 走 `status = 'enabled'` 那條。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [my84-mon-im-name, my84-mon-im-status-fld, my84-mon-im-status-on, ex021-col-im-switch, my84-mon-im-acl]
+  - id: innodb-cmp
+    collectors: [info_schema.innodb_cmp]
+    default: true
+    sends:
+      text: "一次 scrape 送一條 `SELECT page_size, compress_ops, compress_ops_ok, compress_time, uncompress_ops, uncompress_time FROM information_schema.innodb_cmp`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-cmp-default, ex021-col-cmp-q, ex021-col-cmp-exec]
+    work:
+      by: [fixed]
+      text: "`i_s_cmp_fill_low` 對 `PAGE_ZIP_SSIZE_MAX` 個壓縮頁大小各讀一次全域陣列 `page_zip_stat` 的元素、輸出一列。`PAGE_ZIP_SSIZE_MAX` 是 `UNIV_ZIP_SIZE_SHIFT_MAX - UNIV_ZIP_SIZE_SHIFT_MIN + 1`，兩個都是編譯時就定的常數（14 與 10）；填表函式的條件參數註解寫 ignored。"
+      evidence: code
+      refs: [my84-mon-cmp-loop, my84-mon-cmp-stat, my84-mon-cmp-ssize, my84-mon-cmp-shift-min, my84-mon-cmp-shift-max, my84-mon-cmp-low]
+    series:
+      by: [fixed]
+      text: "結果每一列（每個壓縮頁大小）送 5 條 series，label 只有 `page_size`。列數是 `PAGE_ZIP_SSIZE_MAX`，由兩個編譯時常數相減再加 1 得到，不隨連線或資料量變。"
+      evidence: code
+      refs: [ex021-col-cmp-rowloop, ex021-col-cmp-first, ex021-col-cmp-last, my84-mon-cmp-ssize, my84-mon-cmp-shift-min, my84-mon-cmp-shift-max]
+    holds: []
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_CMP` 的填表函式 `i_s_cmp_fill`，它轉呼叫 `i_s_cmp_fill_low`；先檢查 `PROCESS` 權限，再逐個壓縮頁大小讀 `page_zip_stat`。累計計數沒有任何 mutex 保護（函式內註解），這裡沒有拿鎖。"
+        evidence: code
+        refs: [my84-mon-cmp-name, my84-mon-cmp-init, my84-mon-cmp-fill, my84-mon-cmp-low, my84-mon-cmp-acl, my84-mon-cmp-loop, my84-mon-cmp-nomutex, my84-mon-cmp-body]
+      - part: tmpt
+        text: "每個壓縮頁大小用 `schema_table_store_record` 存一列進 information_schema 的暫存表。"
+        evidence: code
+        refs: [my84-mon-cmp-store]
+    on_basis:
+      state: ok
+      text: "8.4.7 有 `INNODB_CMP`。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [my84-mon-cmp-name, my84-mon-cmp-acl]
+  - id: innodb-cmpmem
+    collectors: [info_schema.innodb_cmpmem]
+    default: true
+    sends:
+      text: "一次 scrape 送一條 `SELECT page_size, buffer_pool_instance, pages_used, pages_free, relocation_ops, relocation_time FROM information_schema.innodb_cmpmem`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-cm-default, ex021-col-cm-q, ex021-col-cm-exec]
+    work:
+      by: [fixed]
+      text: "`i_s_cmpmem_fill_low` 對 `srv_buf_pool_instances` 個 buffer pool 實例逐個處理：每個實例先在 `zip_free_mutex` 之內，對 `0` 到 `BUF_BUDDY_SIZES` 逐項把 buddy 統計複製到區域陣列，放鎖後再逐項輸出一列。`BUF_BUDDY_SIZES` 是 `srv_page_size_shift` 減 `BUF_BUDDY_LOW_SHIFT`；實例數是 `innodb_buffer_pool_instances`，兩者都由啟動設定決定，不隨連線或資料量變。"
+      evidence: code
+      refs: [my84-mon-cm-iloop, my84-mon-cm-lock, my84-mon-cm-x1, my84-mon-cm-unlock, my84-mon-cm-x2, my84-mon-cm-buddy-sizes, my84-mon-cm-page-shift, my84-mon-cm-pgsize-var, my84-mon-cm-pgsize-ro, my84-mon-cm-shift-set, my84-mon-cm-bpi-var]
+    series:
+      by: [fixed]
+      text: "結果每一列送 4 條 series，label 是 `page_size` 與 `buffer_pool`。列數是 `srv_buf_pool_instances` 乘以 `BUF_BUDDY_SIZES + 1`，不隨連線或資料量變。"
+      evidence: code
+      refs: [ex021-col-cm-rowloop, ex021-col-cm-first, ex021-col-cm-last, my84-mon-cm-iloop, my84-mon-cm-x2, my84-mon-cm-buddy-sizes]
+    holds:
+      - part: bp
+        text: "每個實例的 `zip_free_mutex` 只在複製 buddy 統計那一小段持有，輸出列時已經放掉；同一時間只持有一個實例的鎖。壓縮頁的 buddy 配置路徑 `buf_buddy_alloc_zip` 也拿這把。"
+        evidence: code
+        refs: [my84-mon-cm-lock, my84-mon-cm-x1, my84-mon-cm-unlock, my84-mon-cm-x2, my84-mon-cm-alloc-fn, my84-mon-cm-alloc]
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_CMPMEM` 的填表函式 `i_s_cmpmem_fill`，它轉呼叫 `i_s_cmpmem_fill_low`；先檢查 `PROCESS` 權限。"
+        evidence: code
+        refs: [my84-mon-cm-name, my84-mon-cm-init, my84-mon-cm-fill, my84-mon-cm-low, my84-mon-cm-acl]
+      - part: bp
+        text: "對每個 buffer pool 實例拿 `zip_free_mutex`，把每個 buddy 大小的統計複製到區域陣列，再放開。"
+        evidence: code
+        refs: [my84-mon-cm-iloop, my84-mon-cm-lock, my84-mon-cm-x1, my84-mon-cm-unlock]
+      - part: tmpt
+        text: "放鎖之後逐項用 `schema_table_store_record` 存一列進 information_schema 的暫存表，`buffer_pool_instance` 欄填實例編號。"
+        evidence: code
+        refs: [my84-mon-cm-x2, my84-mon-cm-instcol, my84-mon-cm-store]
+    on_basis:
+      state: ok
+      text: "8.4.7 有 `INNODB_CMPMEM`。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [my84-mon-cm-name, my84-mon-cm-acl]
+  - id: innodb-tablespaces
+    collectors: [info_schema.innodb_tablespaces]
+    default: false
+    sends:
+      text: "一次 scrape 送兩條。第一條查 `information_schema.tables`，找名稱是 `INNODB_SYS_TABLESPACES` 或 `INNODB_TABLESPACES` 的表，只取第一列；第二條讀那張表，並帶一個查 `information_schema.COLUMNS` 有沒有 `FILE_FORMAT` 欄的子查詢。exporter 只有 MariaDB 10.5 以上才改走不含 `SPACE_TYPE` 的 SQL（用版本字串有沒有 `mariadb` 判斷），MySQL 8.4.7 走含 `SPACE_TYPE` 的那條。"
+      evidence: code
+      refs: [ex021-col-ts-default, ex021-col-ts-nameq, ex021-col-ts-exec1, ex021-col-ts-mysqlq, ex021-col-ts-mysql-assign, ex021-col-ts-branch, ex021-col-ts-exec2, ex021-col-flavor]
+    work:
+      by: [files]
+      text: "`i_s_innodb_tablespaces_fill_table` 用 `dd_startscan_system` 掃資料字典的表 `mysql/tablespaces`，`dd_process_dd_tablespaces_rec` 把引擎不是 InnoDB 的記錄丟掉，`space != 0` 的才產生一列。每一列對檔案呼叫 `os_file_get_status`（內部對路徑 `stat`），成功才呼叫 `os_file_get_size`（內部對檔名 `stat`）；取路徑的 `fil_space_get_first_path` 在 `space->size` 為 0（檔案還沒開過）時會經 `space_load` 開檔。所以跟 `mysql/tablespaces` 裡 InnoDB tablespace 的筆數成正比。"
+      evidence: code
+      refs: [my84-mon-ts-scan, my84-mon-ts-next, my84-mon-ts-proc, my84-mon-ts-engine, my84-mon-ts-skip0, my84-mon-ts-callfill, my84-mon-ts-getstatus, my84-mon-ts-os-status, my84-mon-ts-status-ok, my84-mon-ts-getsize, my84-mon-ts-os-size, my84-mon-ts-firstpath, my84-mon-ts-fp-load, my84-mon-ts-load-fn, my84-mon-ts-load-size, my84-mon-ts-load-prep]
+    series:
+      by: [files]
+      text: "結果每一列（每個 tablespace）送 3 條 series：`innodb_tablespace_space_info`、`..._file_size_bytes`、`..._allocated_size_bytes`。後兩條只有 `tablespace_name` label；第一條多 `file_format`、`row_format`、`space_type`，MySQL 走的 SQL 有 `SPACE_TYPE`，`space_type` 取 `ifnull(SPACE_TYPE, 'NONE')`。"
+      evidence: code
+      refs: [ex021-col-ts-rowloop, ex021-col-ts-scan-branch, ex021-col-ts-m1, ex021-col-ts-m3, ex021-col-ts-desc-info, ex021-col-ts-desc-size, ex021-col-ts-desc-alloc, ex021-col-ts-mysqlq, my84-mon-ts-f-stype]
+    holds:
+      - part: dd
+        text: "走訪 `mysql/tablespaces` 的每筆記錄時，`dict_sys_mutex` 每筆拿放兩對。主迴圈一對：解析記錄、`mtr_commit` 之後放掉，取下一筆前再拿。填那一列的 `i_s_dict_fill_innodb_tablespaces` 另有一對：包住取路徑的 `fil_space_get_first_path`，取完就放。一般的 InnoDB 開表路徑 `dd_table_open_on_name` 在呼叫端沒有持有時（`dict_locked` 為假）自己拿同一把。"
+        evidence: code
+        refs: [my84-mon-ts-mutex-enter, my84-mon-ts-proc, my84-mon-ts-unlock-before-fill, my84-mon-ts-relock, my84-mon-ts-fill-enter, my84-mon-ts-firstpath, my84-mon-ts-fill-exit, my84-mon-ts-shared-dict-fn, my84-mon-ts-dd-open-enter]
+      - part: files
+        text: "`fil_space_get_first_path` 對該 tablespace 所屬分片的 mutex 做 `mutex_acquire`，取完路徑才 `mutex_release`；拿著它的期間呼叫 `space_load`，檔案還沒開過就在這時開檔。`fil_space_get_n_reserved_extents` 也對分片的 mutex 做 `mutex_acquire`。"
+        evidence: code
+        refs: [my84-mon-st-fp-fn, my84-mon-st-fp-mtx, my84-mon-ts-fp-load, my84-mon-ts-fp-rel, my84-mon-ts-load-prep, my84-mon-st-resv-fn, my84-mon-st-resv-mtx]
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_TABLESPACES` 的填表函式 `i_s_innodb_tablespaces_fill_table`；它先檢查 `PROCESS` 權限。"
+        evidence: code
+        refs: [my84-mon-ts-name, my84-mon-ts-init, my84-mon-ts-fillfn, my84-mon-ts-acl]
+      - part: mdl
+        text: "`dd_startscan_system` 經 `dd_table_open_on_name` 對 `mysql.tablespaces` 取共享的 metadata lock（`dd_mdl_acquire`），取之前先放掉 `dict_sys_mutex`、取完再拿；`dd_table_close` 時釋放。"
+        evidence: code
+        refs: [my84-mon-ts-startscan-open, my84-mon-ts-mdl-acq, my84-mon-ts-mdl-doc, my84-mon-ts-mdl-shared, my84-mon-ts-mdl-exit, my84-mon-ts-close, my84-mon-ts-mdl-release]
+      - part: dd
+        text: "直接在 InnoDB 的 B-tree 上掃 `mysql/tablespaces` 的聚簇索引（`open_at_side`、`move_to_next_user_rec`），每筆記錄在主迴圈拿放一次 `dict_sys_mutex`（解析記錄）；取路徑時另外再拿放一次，見下一步。"
+        evidence: code
+        refs: [my84-mon-ts-dd-name, my84-mon-ts-pcur-open, my84-mon-ts-pcur-next, my84-mon-ts-mutex-enter, my84-mon-ts-unlock-before-fill, my84-mon-ts-relock, my84-mon-ts-fill-enter, my84-mon-ts-fill-exit]
+      - part: files
+        text: "對每個 tablespace：取路徑時拿放 `Fil_shard` 的 mutex（檔案還沒開過就開檔），再對資料檔 `stat`：先用 `os_file_get_status` 取檔案系統的區塊大小，成功才再用 `os_file_get_size` 取檔案大小與配置大小；取不到大小時三個值填 0。"
+        evidence: code
+        refs: [my84-mon-ts-firstpath, my84-mon-st-fp-mtx, my84-mon-ts-getstatus, my84-mon-ts-os-status, my84-mon-ts-status-ok, my84-mon-ts-getsize, my84-mon-ts-os-size, my84-mon-ts-zero, my84-mon-ts-store-fs, my84-mon-ts-store-fsize, my84-mon-ts-store-alloc]
+      - part: tmpt
+        text: "每個 tablespace 用 `schema_table_store_record` 存一列進 information_schema 的暫存表。"
+        evidence: code
+        refs: [my84-mon-ts-store-rec]
+    order_note: "第三步與第四步在同一個迴圈裡交錯：每筆記錄先在 `dict_sys_mutex` 之內解析、放鎖，再做第四步與第五步，其中取路徑那一段另外再拿放一次 `dict_sys_mutex`；下一筆前重新拿 `dict_sys_mutex`。exporter 的第一條查 `information_schema.tables` 的內容沒有列進來。"
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `INNODB_TABLESPACES` 有 `ROW_FORMAT`、`SPACE_TYPE`、`FILE_SIZE`、`ALLOCATED_SIZE` 欄位，exporter 走含 `SPACE_TYPE` 的 SQL，語句能執行。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [my84-mon-ts-name, my84-mon-ts-f-space, my84-mon-ts-f-name, my84-mon-ts-f-rowfmt, my84-mon-ts-f-stype, my84-mon-ts-f-file-size, my84-mon-ts-f-alloc, ex021-col-ts-mysqlq, ex021-col-ts-branch, my84-mon-ts-acl]
+  - id: innodb-status
+    collectors: [engine_innodb_status]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SHOW ENGINE INNODB STATUS`；只讀第一列的文字欄，再逐行用正則比對。"
+      evidence: code
+      refs: [ex021-col-st-default, ex021-col-st-q, ex021-col-st-exec, ex021-col-st-first, ex021-col-st-re-queries, ex021-col-st-re-views]
+    work:
+      by: [transactions]
+      text: "`innodb_show_status` 先拿 `srv_monitor_file_mutex`，再呼叫 `srv_printf_innodb_monitor`，`nowait` 傳 `false`。交易那一段在 `Global_exclusive_latch_guard` 之內做：`lock_print_info_all_transactions` 先對 `mysql_trx_list` 上沒開始的交易各印一次，再用只走 `rw_trx_list` 的 `TrxListIterator` 對每筆交易呼叫 `lock_trx_print_wait_and_mvcc_state`，走完才放 latch。`innodb_status_output_locks` 預設是 `false`，每筆交易持有的鎖不印。AHI 一段對 `innodb_adaptive_hash_index_parts`（預設 8）個分區各讀一次，buffer pool 一段對 `srv_buf_pool_instances` 個實例各一圈，都不隨交易數變。輸出先寫進暫存檔再讀回記憶體，超過 `MAX_STATUS_SIZE`（1048576 位元組）就截斷。"
+      evidence: code
+      refs: [my84-mon-st-fmtx, my84-mon-st-print, my84-mon-st-xguard, my84-mon-st-locks-call, my84-mon-st-all, my84-mon-st-notstarted, my84-mon-st-iter, my84-mon-st-waitmvcc, my84-mon-st-monitor, my84-mon-st-lockmon-if, my84-mon-st-locksvar, my84-mon-st-locksdef, my84-mon-st-ahiloop, my84-mon-st-ahiparts, my84-mon-st-ahidef, my84-mon-st-bufloop, my84-mon-st-max, my84-mon-st-fread]
+    series:
+      by: [fixed]
+      text: "exporter 逐行用兩個正則比對。8.4.7 的輸出有 `queries inside InnoDB, ... queries in queue` 與 `read views open inside InnoDB` 兩行，所以送 3 條：`engine_innodb_queries_inside_innodb`、`engine_innodb_queries_in_queue`、`engine_innodb_read_views_open_inside_innodb`，不隨交易數變。"
+      evidence: code
+      refs: [ex021-col-st-re-queries, ex021-col-st-re-views, ex021-dg-innodb-status-three, ex021-col-st-queue-metric, ex021-col-st-views-metric, my84-mon-st-queries-line, my84-mon-st-views-line]
+    holds:
+      - part: sql
+        text: "`srv_printf_innodb_monitor` 一開頭拿 `srv_innodb_monitor_mutex`、函式結尾才放，包住所有區段。匯出 InnoDB 狀態變數的 `srv_export_innodb_status` 也拿同一把，所以兩者會互相等。"
+        evidence: code
+        refs: [my84-mon-gs-monitor-fn, my84-mon-gs-monitor-enter, my84-mon-st-mexit, my84-mon-gs-srv-fn, my84-mon-gs-srv-monenter, my84-mon-gs-export-call]
+      - part: rowlock
+        text: "`nowait` 是 `false` 時用 `Global_exclusive_latch_guard` 對 `lock_sys` 取全域獨占 latch（`x_lock`，會等到拿到為止；`nowait` 為 `true` 才改用 `try_x_lock`），交易那一段走完才放。表鎖與記錄鎖的路徑（`lock_table`、`lock_rec_insert_check_and_lock`）以 `Shard_latch_guard` 先對同一個 latch 取共享；死結檢查 `lock_wait_check_candidate_cycle` 與外鍵錯誤報告 `row_ins_foreign_trx_print` 也取它的獨占。"
+        evidence: code
+        refs: [my84-mon-st-xguard, my84-mon-st-nowait, my84-mon-st-gx, my84-mon-st-try, my84-mon-st-sg, my84-mon-st-sg-s, my84-mon-st-lock-table, my84-mon-st-rec-ins, my84-mon-st-dl-fn, my84-mon-st-dl, my84-mon-st-fk-fn, my84-mon-st-fk]
+      - part: rowlock
+        text: "`lock_print_info_all_transactions` 一開始 `mutex_enter(&trx_sys->mutex)`，兩段都印完才放，與上面的獨占 latch 重疊。`trx_print` 也拿這把。"
+        evidence: code
+        refs: [my84-mon-st-sysmtx, my84-mon-st-sysexit, my84-mon-st-all, my84-mon-st-trxprint-fn, my84-mon-st-trxprint-mtx]
+      - part: conn
+        text: "印每筆交易時，`trx_print_latched` 經 `innobase_mysql_print_thd` 呼叫 `thd_security_context`，它對該連線的 `LOCK_thd_query` 用 `mysql_mutex_lock`（會等，不是 trylock）複製語句文字，這發生在 latch 與 `trx_sys->mutex` 持有期間。連線每次 `THD::set_query` 也拿同一把。"
+        evidence: code
+        refs: [my84-mon-st-printlatched, my84-mon-st-printthd, my84-mon-st-secctx, my84-mon-st-secq, my84-mon-pl-setquery-fn, my84-mon-pl-setquery]
+      - part: ahi
+        text: "AHI 一段對每個分區 `rw_lock_s_lock(&part.latch)`，印完該分區就放。寫入 AHI 的 `btr_search_update_hash_ref` 以 `btr_search_x_lock_nowait` 取 AHI 的 latch 獨占，拿不到就返回。"
+        evidence: code
+        refs: [my84-mon-st-ahiloop, my84-mon-st-ahilock, my84-mon-st-ahi-fn, my84-mon-st-ahi-x, my84-mon-st-ahi-part, my84-mon-st-ahi-latch-fn, my84-mon-st-ahi-latch-ret]
+      - part: redo
+        text: "`log_print` 先拿 `log_files_mutex`，其內再拿 `log_limits_mutex`，讀完 LSN 後依序放。log writer 的 `log_writer_wait_on_consumers` 也拿 `log_files_mutex`。"
+        evidence: code
+        refs: [my84-mon-st-logprint-fn, my84-mon-st-logf, my84-mon-st-logl, my84-mon-st-logfx, my84-mon-st-logw-fn, my84-mon-st-logw]
+      - part: files
+        text: "`fil_space_get_n_reserved_extents(0)` 對該 space 所屬分片的 mutex 做 `mutex_acquire`；`fil_space_get_first_path` 也拿同一類分片 mutex。"
+        evidence: code
+        refs: [my84-mon-st-resv, my84-mon-st-resv-fn, my84-mon-st-resv-mtx, my84-mon-st-fp-fn, my84-mon-st-fp-mtx]
+    steps:
+      - part: sql
+        text: "`SHOW ENGINE INNODB STATUS` 的 `Sql_cmd_show_engine_status` 先檢查 `PROCESS` 權限，呼叫 `ha_show_status`，經 `innobase_show_status` 轉到 `innodb_show_status`；它拿 `srv_monitor_file_mutex`，再由 `srv_printf_innodb_monitor` 拿 `srv_innodb_monitor_mutex`，依序輸出各區段。"
+        evidence: code
+        refs: [my84-mon-st-pt, my84-mon-st-acl, my84-mon-st-exec, my84-mon-st-hass, my84-mon-st-hton, my84-mon-st-case, my84-mon-st-fmtx, my84-mon-st-print, my84-mon-gs-monitor-enter]
+      - part: rowlock
+        text: "交易與鎖的區段：拿 `lock_sys` 的全域獨占 latch，再拿 `trx_sys->mutex`；先印 `mysql_trx_list` 上沒開始的交易，再走 `rw_trx_list`；預設不印每筆交易持有的鎖。"
+        evidence: code
+        refs: [my84-mon-st-xguard, my84-mon-st-locks-call, my84-mon-st-sysmtx, my84-mon-st-notstarted, my84-mon-st-iter, my84-mon-st-monitor, my84-mon-st-lockmon-if, my84-mon-st-locksdef]
+      - part: conn
+        text: "印每筆交易時對該連線的 `LOCK_thd_query` 用阻塞式 mutex 複製語句文字。"
+        evidence: code
+        refs: [my84-mon-st-printlatched, my84-mon-st-secq]
+      - part: files
+        text: "FILE I/O 一段：`os_aio_print` 拿 AIO array 的 `m_mutex`。"
+        evidence: code
+        refs: [my84-mon-st-aio, my84-mon-st-aiomtx]
+      - part: ahi
+        text: "對每個 AHI 分區讀鎖後印出該分區的 hash table 資訊。"
+        evidence: code
+        refs: [my84-mon-st-ahiloop, my84-mon-st-ahilock]
+      - part: redo
+        text: "`log_print` 在 `log_files_mutex` 與 `log_limits_mutex` 之內讀 LSN 與檔案編號。"
+        evidence: code
+        refs: [my84-mon-st-logprint, my84-mon-st-logf, my84-mon-st-logl]
+      - part: bp
+        text: "`buf_print_io` 對 `srv_buf_pool_instances` 個實例逐個讀統計（`buf_stats_get_pool_info`）。"
+        evidence: code
+        refs: [my84-mon-st-bufio, my84-mon-st-bufloop, my84-mon-st-bufpool]
+      - part: files
+        text: "ROW OPERATIONS 一段，在 buffer pool 一段之後：`fil_space_get_n_reserved_extents(0)` 拿 `Fil_shard` 的 mutex。"
+        evidence: code
+        refs: [my84-mon-st-rowops, my84-mon-st-resv, my84-mon-st-resv-mtx]
+    order_note: "步驟照輸出的順序：交易與鎖、FILE I/O、AHI、log、buffer pool、ROW OPERATIONS。`srv_monitor_file_mutex` 與 `srv_innodb_monitor_mutex` 從頭持有到最後，所以後面各步都在這兩把鎖之內。"
+    on_basis:
+      state: ok
+      text: "8.4.7 的 `SHOW ENGINE INNODB STATUS` 需要 `PROCESS` 權限；輸出有 `queries inside InnoDB, ... queries in queue` 與 `read views open inside InnoDB` 兩行，exporter 的兩個正則都比對得到。"
+      evidence: code
+      refs: [my84-mon-st-acl, my84-mon-st-queries-line, my84-mon-st-views-line, ex021-col-st-re-queries, ex021-col-st-re-views]
+  - id: pfs-statements-digest
+    collectors: [perf_schema.eventsstatements]
+    default: false
+    sends:
+      text: "一次 scrape 送一條：內層 `SELECT * FROM performance_schema.events_statements_summary_by_digest`，條件是 `SCHEMA_NAME NOT IN (…)` 與 `LAST_SEEN` 在預設 86400 秒之內，`ORDER BY LAST_SEEN DESC`；外層對選出的所有欄位 `GROUP BY`，再 `ORDER BY SUM_TIMER_WAIT DESC LIMIT 250`。`DIGEST_TEXT` 用 `LEFT(…, 120)` 截短。版本字串沒有 `mariadb` 且在 8.0.28 以上時走另一條，多取 `SUM_LOCK_TIME`、`SUM_CPU_TIME`、`QUANTILE_95`、`QUANTILE_99`、`QUANTILE_999`，MySQL 8.4.7 走這一條。"
+      evidence: code
+      refs: [ex021-col-sd-default, ex021-col-sd-mysqlq, ex021-col-sd-mysql-where, ex021-col-sd-mysql-order, ex021-col-sd-mysql-limit, ex021-col-sd-fmt, ex021-col-sd-exec, ex021-col-sd-limit, ex021-col-sd-timelimit, ex021-col-sd-textlimit, ex021-col-sd-mysql-flag, ex021-col-sd-mysql-branch, ex021-col-flavor]
+    work:
+      by: [statements]
+      text: "`table_esms_by_digest::rnd_next` 走訪 `statements_digest_stat_array` 的 `digest_max` 個槽（含空槽），已佔用且 `m_first_seen` 不是 0 的才呼叫 `make_row`。`digest_max` 是 `performance_schema_digests_size`；預設 `-1` 時依 `estimate_hints` 在 `small_data`、`medium_data`、`large_data` 三組預設中選一組（`large_data` 是 10000）。每個產生的列，`make_row` 還原 `DIGEST_TEXT`、對 450 個 bucket 的 histogram 掃一圈，有執行次數（總數不是 0）時再掃第二圈，算 `QUANTILE_95`、`QUANTILE_99`、`QUANTILE_999`、再格式化查詢樣本；這些在 `make_row` 內做，所以不論 SQL 選不選這些欄位都要算。"
+      evidence: code
+      refs: [my84-mon-sd-rnd, my84-mon-sd-loop, my84-mon-sd-pop, my84-mon-sd-first, my84-mon-sd-dmax, my84-mon-sd-dvar, my84-mon-sd-ddef, my84-mon-sd-asize, my84-mon-sd-est, my84-mon-sd-small, my84-mon-sd-medium, my84-mon-sd-medium-ret, my84-mon-sd-large, my84-mon-sd-large-ret, my84-mon-sd-mk, my84-mon-sd-dtext, my84-mon-sd-b1, my84-mon-sd-count0, my84-mon-sd-b2, my84-mon-sd-nb, my84-mon-sd-sample, my84-mon-sd-rdall]
+    series:
+      by: [statements]
+      text: "外層 `LIMIT`（預設 250）限制結果列數，每一列（一個 schema 加 digest）送 19 條 series：14 條 counter，加 1 個 summary `events_statements_latency`（`_sum`、`_count` 與 3 個 quantile，共 5 條），label 是 `schema`、`digest`、`digest_text`。MySQL 8.4.7 走帶 `SUM_LOCK_TIME`、`SUM_CPU_TIME`、`QUANTILE_*` 的那條 SQL，這些值是表裡讀到的。"
+      evidence: code
+      refs: [ex021-col-sd-limit, ex021-col-sd-rowloop, ex021-col-sd-scan-base, ex021-col-sd-first, ex021-col-sd-summary, ex021-col-sd-mysql-branch, ex021-col-sd-mysql-scan]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表不是 perpetual，`performance_schema` 是 `OFF` 時 `rnd_next` 直接回 EOF。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-sd-perp]
+      - part: pfs
+        text: "`rnd_next` 走完 `digest_max` 個槽，沒有拿 mutex，只用 `m_lock.is_populated()` 判斷槽有沒有被佔用；每個佔用的槽，`make_row` 還原 digest 文字、掃 histogram、格式化查詢樣本。"
+        evidence: code
+        refs: [my84-mon-sd-loop, my84-mon-sd-pop, my84-mon-sd-mk, my84-mon-sd-dtext, my84-mon-sd-b1, my84-mon-sd-b2, my84-mon-sd-sample]
+      - part: tmpt
+        text: "外層的衍生表、`GROUP BY` 與 `ORDER BY ... LIMIT` 在 sql 層做。"
+        evidence: inferred
+        refs: [ex021-col-sd-mysqlq, ex021-col-sd-mysql-order, ex021-col-sd-mysql-limit]
+        missing: 沒有讀 sql 層怎麼執行衍生表、分組與排序；只依 exporter 送的 SQL 推得。
+    on_basis:
+      state: ok
+      text: "表裡要有已佔用的 digest 槽，且 `LAST_SEEN` 在 `timelimit`（預設 86400 秒）之內、`SCHEMA_NAME` 不在排除清單，才會有列；有列時最多取前 250 筆。`SCHEMA_NAME` 是 NULL 的列，`NOT IN` 的比較結果不成立，也不會被選到，所以沒有指定預設 schema 的語句不會出現。"
+      evidence: inferred
+      refs: [my84-mon-sd-first, ex021-col-sd-mysql-where, ex021-col-sd-timelimit, ex021-col-sd-limit, my84-mon-sd-schema-col]
+      missing: "`NOT IN` 對 NULL 的比較結果是 SQL 的通則，沒有在 sql 層的原始碼讀到；沒有讀哪些語句預設會建立 digest 列。"
+  - id: pfs-statements-sum
+    collectors: [perf_schema.eventsstatementssum]
+    default: false
+    sends:
+      text: "一次 scrape 送一條：對 `performance_schema.events_statements_summary_by_digest` 做 21 個 `SUM(…)`，沒有 `WHERE`，也沒有 `GROUP BY`。"
+      evidence: code
+      refs: [ex021-col-pss-default, ex021-col-pss-q, ex021-col-pss-from, ex021-col-pss-exec]
+    work:
+      by: [statements]
+      text: "沒有 `WHERE`，同一張表整個掃一遍：`table_esms_by_digest::rnd_next` 走訪 `digest_max` 個槽，已佔用且 `m_first_seen` 不是 0 的都呼叫 `make_row`（還原 digest 文字、掃 450 個 bucket 的 histogram 一圈，有執行次數時再掃第二圈、格式化查詢樣本）。`digest_max` 是 `performance_schema_digests_size`，預設依 `estimate_hints` 在 `small_data`、`medium_data`、`large_data` 三組預設中選一組（`large_data` 是 10000）。`SUM` 由 sql 層對讀到的列做。"
+      evidence: inferred
+      refs: [ex021-col-pss-from, my84-mon-sd-rnd, my84-mon-sd-loop, my84-mon-sd-pop, my84-mon-sd-first, my84-mon-sd-dmax, my84-mon-sd-dvar, my84-mon-sd-ddef, my84-mon-sd-est, my84-mon-sd-small, my84-mon-sd-medium, my84-mon-sd-medium-ret, my84-mon-sd-large, my84-mon-sd-large-ret, my84-mon-sd-mk, my84-mon-sd-b1, my84-mon-sd-count0, my84-mon-sd-b2, my84-mon-sd-rdall]
+      missing: "沒有讀 sql 層怎麼對 `events_statements_summary_by_digest` 做 `SUM` 聚合；「`SUM` 由 sql 層對讀到的列做」靠推理。"
+    series:
+      by: [fixed]
+      text: "查詢沒有 `GROUP BY`，結果只有一列，exporter 對這一列送 21 條沒有 label 的 series，不隨 digest 數增加。"
+      evidence: code
+      refs: [ex021-col-pss-q, ex021-col-pss-rowloop, ex021-col-pss-first, ex021-col-pss-last]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled]
+      - part: pfs
+        text: "走完 `digest_max` 個槽，沒有拿 mutex，每個佔用的槽呼叫 `make_row`。"
+        evidence: code
+        refs: [my84-mon-sd-loop, my84-mon-sd-pop, my84-mon-sd-mk]
+    on_basis:
+      state: ok
+      text: "`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），表有資料。`performance_schema` 是 `OFF` 時這張表不是 perpetual，`rnd_next` 直接回 EOF。"
+      evidence: code
+      refs: [my84-mon-pf-var, my84-mon-pf-default, my84-mon-pf-rndnext-en, my84-mon-pf-enabled, my84-mon-sd-perp]
+  - id: pfs-table-waits
+    collectors: [perf_schema.tableiowaits, perf_schema.indexiowaits, perf_schema.tablelocks]
+    default: false
+    sends:
+      text: "各送一條，各讀一張表：`table_io_waits_summary_by_table`、`table_io_waits_summary_by_index_usage`、`table_lock_waits_summary_by_table`，都沒有取列數的上限。前兩條排除 `mysql`、`performance_schema` 兩個 schema，第三條再多排除 `information_schema`。"
+      evidence: code
+      refs: [ex021-col-tw-default, ex021-col-tw-q, ex021-col-tw-where, ex021-col-tw-exec, ex021-col-ix-default, ex021-col-ix-q, ex021-col-ix-where, ex021-col-ix-exec, ex021-col-tl-default, ex021-col-tl-q, ex021-col-tl-where, ex021-col-tl-exec]
+    work:
+      by: [tables]
+      text: "`table_tiws_by_table` 與 `table_tlws_by_table` 的 `rnd_next` 用 `global_table_share_container.iterate`、`scan_next` 走訪全部已佔用的 `PFS_table_share`，沒有 `m_enabled` 之類的過濾；`table_tiws_by_index_usage` 對每個 share 每個索引一列，再多一列 `MAX_INDEXES`（沒有索引名的表本身）。每一列的 `make_row` 又呼叫 `visit_tables` 或 `visit_table_indexes`：先累加該 share 的統計，再用 `global_table_container.apply` 掃過全部 `PFS_table`（開啟中的表 handle）槽，挑 `m_share` 相同的累加。所以每個 share（或每個索引）一圈，每圈掃完整個 handle 容器。"
+      evidence: code
+      refs: [my84-mon-tw-t1-rnd, my84-mon-tw-t1-it, my84-mon-tw-t1-scan, my84-mon-tw-t3-iter, my84-mon-tw-t3-scan, my84-mon-tw-t2-rnd, my84-mon-tw-t2-get, my84-mon-tw-t2-key, my84-mon-tw-t2-max, my84-mon-tw-t1-visit, my84-mon-tw-t2-visit, my84-mon-tw-t3-visit, my84-mon-tw-v-tables, my84-mon-tw-v-apply, my84-mon-tw-v-idx-apply, my84-mon-tw-v-match]
+    series:
+      by: [tables]
+      text: "每個 share 一列。`tableiowaits` 每列 8 條（`fetch`、`insert`、`update`、`delete` 各一條次數、一條秒數），label 是 `schema`、`name`、`operation`。`tablelocks` 每列 20 條：SQL 鎖 8 種、外部鎖 2 種，各有次數與秒數兩組。`indexiowaits` 每個索引一列，每列 6 條（`fetch`、`update`、`delete`），沒有索引名的那一列（`NONE`）多送 `insert`，共 8 條。"
+      evidence: code
+      refs: [ex021-col-tw-rowloop, ex021-col-tw-first, ex021-col-tw-last, ex021-col-ix-rowloop, ex021-col-ix-none, ex021-col-tl-rowloop, ex021-col-tl-first, ex021-col-tl-last, my84-mon-tw-t2-key, my84-mon-tw-t2-max]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這三張表都不是 perpetual，`performance_schema` 是 `OFF` 時回 EOF。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-tw-perp]
+      - part: pfs
+        text: "走訪 table share 容器，每一列的 `make_row` 以 `begin_optimistic_lock`／`end_optimistic_lock` 檢查 share 有沒有在讀的時候被刪除，沒有拿 mutex；每列再掃一遍全部的 table handle 槽。"
+        evidence: code
+        refs: [my84-mon-tw-t1-scan, my84-mon-tw-t1-opt, my84-mon-tw-t1-endopt, my84-mon-tw-t1-visit, my84-mon-tw-v-apply]
+    on_basis:
+      state: ok
+      text: "`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），三張表有資料。`performance_schema` 是 `OFF` 時這三張表不是 perpetual，`rnd_next` 直接回 EOF。"
+      evidence: code
+      refs: [my84-mon-pf-var, my84-mon-pf-default, my84-mon-pf-rndnext-en, my84-mon-pf-enabled, my84-mon-tw-perp]
+  - id: pfs-event-waits
+    collectors: [perf_schema.eventswaits]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT EVENT_NAME, COUNT_STAR, SUM_TIMER_WAIT FROM performance_schema.events_waits_summary_global_by_event_name`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-ew-default, ex021-col-ew-q, ex021-col-ew-exec]
+    work:
+      by: [buffers]
+      text: "每個 instrument class 一列（`rnd_next` 依 mutex、rwlock、cond、file、table、socket 等 view 逐段走，table 這一段固定兩列：table io 與 table lock）。mutex、file 等類的 `make_*_row` 呼叫 `visit_*_instances`：class 不是 singleton 時用 `global_*_container.iterate`、`scan_next` 掃全部 instance，挑 `m_class` 相同的累加；table io 與 table lock 兩列各呼叫 `visit_all_tables`，掃全部 table share 與全部 table handle。class 數的上限由 `performance_schema_max_mutex_classes`（預設 350）這類變數決定。"
+      evidence: code
+      refs: [my84-mon-ew-rnd, my84-mon-ew-mutex, my84-mon-ew-tbl, my84-mon-ew-tbl-lock, my84-mon-ew-mm, my84-mon-ew-fm, my84-mon-ew-all, my84-mon-ew-all-lock, my84-mon-ew-v-mi, my84-mon-ew-v-single, my84-mon-ew-v-mcont, my84-mon-ew-v-mcls, my84-mon-ew-v-sh, my84-mon-ew-v-hd, my84-mon-ew-mx-cls, my84-mon-ew-mx-def, my84-mon-ew-mx-n]
+    series:
+      by: [fixed]
+      text: "每個 instrument class 一列，每列 2 條 series（次數與秒數），label 只有 `event_name`。class 數由註冊的 instrument 決定，上限是 `performance_schema_max_mutex_classes` 這類變數，不隨連線數或資料量變。"
+      evidence: code
+      refs: [ex021-col-ew-rowloop, ex021-col-ew-first, ex021-col-ew-last, my84-mon-ew-mx-cls, my84-mon-ew-mx-def, my84-mon-ew-rc]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表不是 perpetual，`performance_schema` 是 `OFF` 時回 EOF。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-ew-perp]
+      - part: pfs
+        text: "逐個 class 呼叫 `make_*_row`，在 visitor 內掃全部 instance 容器與 table 容器累加，沒有拿 mutex。"
+        evidence: code
+        refs: [my84-mon-ew-mm, my84-mon-ew-v-mcont, my84-mon-ew-v-mcls, my84-mon-ew-all, my84-mon-ew-v-sh, my84-mon-ew-v-hd]
+    on_basis:
+      state: ok
+      text: "`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），表有資料。`performance_schema` 是 `OFF` 時這張表不是 perpetual，`rnd_next` 直接回 EOF。"
+      evidence: code
+      refs: [my84-mon-pf-var, my84-mon-pf-default, my84-mon-pf-rndnext-en, my84-mon-pf-enabled, my84-mon-ew-perp]
+  - id: pfs-file-events
+    collectors: [perf_schema.file_events]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT EVENT_NAME, COUNT_READ, SUM_TIMER_READ, … FROM performance_schema.file_summary_by_event_name`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-fe-default, ex021-col-fe-q, ex021-col-fe-exec]
+    work:
+      by: [files]
+      text: "每個 file class 一列：`rnd_next` 用 `find_file_class` 逐個取 class，`make_row` 呼叫 `visit_file_instances`，class 不是 singleton 時掃全部 file instance，挑 `m_class` 相同的累加。所以跟 file class 數乘以 file instance 數有關。file class 數的上限是 `performance_schema_max_file_classes`，預設 80；`performance_schema_max_file_instances` 預設自動（`-1`），這個值原樣交給 file container 的 `init`；`-1` 時 file container 仍以編譯時的頁數為上限（4096 頁、每頁 4096 個）。"
+      evidence: code
+      refs: [my84-mon-fe-find, my84-mon-fe-vis, my84-mon-ew-v-fi-fn, my84-mon-ew-v-single, my84-mon-ew-v-fi, my84-mon-ew-v-mcls, my84-mon-fe-fc-n, my84-mon-fe-fc-def, my84-mon-fe-fi-var, my84-mon-fe-fi-def, my84-mon-fe-fi-autoscale, my84-mon-fe-fi-param, my84-mon-fe-fi-init, my84-mon-fe-cont-on, my84-mon-fe-cont-def, my84-mon-fe-cont-max, my84-mon-fe-cont-unbounded]
+    series:
+      by: [fixed]
+      text: "每個 file class 一列，每列 8 條 series：`read`、`write`、`misc` 的次數與秒數各一條，另外 `read`、`write` 各一條位元組數；label 是 `event_name` 與 `mode`。class 數是註冊的 file instrument 數，上限是 `performance_schema_max_file_classes`，不隨連線數或資料量變。"
+      evidence: code
+      refs: [ex021-col-fe-rowloop, ex021-col-fe-first, ex021-col-fe-last, my84-mon-fe-fc-n, my84-mon-fe-fc-def, my84-mon-fe-rc]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表不是 perpetual，`performance_schema` 是 `OFF` 時回 EOF。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-fe-perp]
+      - part: pfs
+        text: "每個 file class 在 visitor 內掃全部 file instance 累加，沒有拿 mutex。"
+        evidence: code
+        refs: [my84-mon-fe-vis, my84-mon-ew-v-fi, my84-mon-ew-v-mcls]
+    on_basis:
+      state: ok
+      text: "`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），表有資料。`performance_schema` 是 `OFF` 時這張表不是 perpetual，`rnd_next` 直接回 EOF。"
+      evidence: code
+      refs: [my84-mon-pf-var, my84-mon-pf-default, my84-mon-pf-rndnext-en, my84-mon-pf-enabled, my84-mon-fe-perp]
+  - id: pfs-file-instances
+    collectors: [perf_schema.file_instances]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT FILE_NAME, EVENT_NAME, COUNT_READ, COUNT_WRITE, … FROM performance_schema.file_summary_by_instance where FILE_NAME REGEXP ?`；`?` 是 `--collect.perf_schema.file_instances.filter`，預設 `.*`，等於全部符合。"
+      evidence: code
+      refs: [ex021-col-fi-default, ex021-col-fi-q, ex021-col-fi-regexp, ex021-col-fi-exec, ex021-col-fi-filter-default]
+    work:
+      by: [files]
+      text: "`table_file_summary_by_instance::rnd_next` 用 `global_file_container.iterate`、`scan_next` 逐個走訪 file instance，每個一列，`make_row` 以樂觀鎖檢查 file 有沒有被刪除；已關閉但沒被刪除的檔案不會被釋放（`close` 只呼叫 `release_file`，只有 `delete` 才 `destroy_file`）。這張表只有 `FILE_NAME` 的 hash 鍵，`REGEXP` 不是等值，用不上。所以工作量跟 file instance 數成正比。"
+      evidence: inferred
+      refs: [my84-mon-fi-rnd, my84-mon-fi-it, my84-mon-fi-opt, my84-mon-fi-key, my84-mon-fi-close, my84-mon-fi-release-fn, my84-mon-fi-dec, my84-mon-fi-delete, my84-mon-fi-destroy, ex021-col-fi-regexp]
+      missing: "沒有讀 sql 層怎麼處理 `REGEXP` 條件（只讀到表上只有 `FILE_NAME` 的 hash 鍵）；`close` 與 `delete` 兩個分支只讀了呼叫處，沒有逐行讀 `release_file`、`destroy_file`。"
+    series:
+      by: [files]
+      text: "每個符合 `filter` 的 file instance 一列，每列 4 條 series（`read`、`write` 各一條次數與位元組數），label 是 `file_name`、`event_name`、`mode`。`file_name` 會先去掉 `--collect.perf_schema.file_instances.remove_prefix`。"
+      evidence: code
+      refs: [ex021-col-fi-rowloop, ex021-col-fi-filter-default, ex021-col-fi-prefix, ex021-col-fi-trim]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表不是 perpetual，`performance_schema` 是 `OFF` 時回 EOF。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-fi-perp]
+      - part: pfs
+        text: "逐個走訪 file instance，每個一列，`make_row` 只用樂觀鎖檢查，沒有拿 mutex。"
+        evidence: code
+        refs: [my84-mon-fi-it, my84-mon-fi-opt, my84-mon-fi-endopt]
+    on_basis:
+      state: ok
+      text: "`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），表有資料。`performance_schema` 是 `OFF` 時這張表不是 perpetual，`rnd_next` 直接回 EOF。"
+      evidence: code
+      refs: [my84-mon-pf-var, my84-mon-pf-default, my84-mon-pf-rndnext-en, my84-mon-pf-enabled, my84-mon-fi-perp]
+  - id: pfs-memory-events
+    collectors: [perf_schema.memory_events]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT EVENT_NAME, SUM_NUMBER_OF_BYTES_ALLOC, … FROM performance_schema.memory_summary_global_by_event_name where COUNT_ALLOC > 0`。"
+      evidence: code
+      refs: [ex021-col-me-default, ex021-col-me-q, ex021-col-me-where, ex021-col-me-exec]
+    work:
+      by: [buffers]
+      text: "每個 memory class 一列（先是內建的 memory class，再是註冊的 memory class）。`make_row` 對 global 的 class 不掃任何容器；其餘的 class 在 `visit_global` 逐個掃 host、account、thread 三個容器累加。`COUNT_ALLOC > 0` 在 sql 層過濾，這張表的鍵只有 `EVENT_NAME`，用不上。memory class 數的上限是 `performance_schema_max_memory_classes`，預設 470。"
+      evidence: inferred
+      refs: [my84-mon-me-rnd, my84-mon-me-builtin, my84-mon-me-m-find, my84-mon-me-glob, my84-mon-me-vg, my84-mon-me-vg-fn, my84-mon-me-v-host, my84-mon-me-v-acct, my84-mon-me-v-thr, my84-mon-me-pk, my84-mon-me-mc-n, my84-mon-me-mc-def, ex021-col-me-where]
+      missing: "沒有讀 sql 層怎麼處理 `COUNT_ALLOC > 0`；哪些 memory class 帶 global 旗標沒有逐一查。"
+    series:
+      by: [fixed]
+      text: "每個 `COUNT_ALLOC > 0` 的 memory class 一列，每列 3 條 series（配置位元組數、釋放位元組數、目前使用位元組數），label 只有 `event_name`，會先去掉前綴 `memory/`。class 數由註冊的 memory instrument 決定，上限是 `performance_schema_max_memory_classes`，不隨連線數或資料量變。"
+      evidence: code
+      refs: [ex021-col-me-rowloop, ex021-col-me-where, ex021-col-me-prefix, ex021-col-me-trim, ex021-col-me-send-alloc, ex021-col-me-send-free, ex021-col-me-send-used, ex021-col-me-lbl-alloc, ex021-col-me-lbl-free, ex021-col-me-lbl-used, my84-mon-me-mc-n, my84-mon-me-mc-def, my84-mon-me-rc]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表不是 perpetual，`performance_schema` 是 `OFF` 時回 EOF。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-me-perp]
+      - part: pfs
+        text: "逐個 memory class 呼叫 `make_row`，非 global 的 class 在 visitor 內掃 host、account、thread 三個容器，沒有拿 mutex。"
+        evidence: code
+        refs: [my84-mon-me-glob, my84-mon-me-vg, my84-mon-me-v-host, my84-mon-me-v-acct, my84-mon-me-v-thr]
+    on_basis:
+      state: ok
+      text: "`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），表有資料。`performance_schema` 是 `OFF` 時這張表不是 perpetual，`rnd_next` 直接回 EOF。"
+      evidence: code
+      refs: [my84-mon-pf-var, my84-mon-pf-default, my84-mon-pf-rndnext-en, my84-mon-pf-enabled, my84-mon-me-perp]
+  - id: pfs-applier-worker
+    collectors: [perf_schema.replication_applier_status_by_worker]
+    default: false
+    sends:
+      text: 一次 scrape 送一條，從 `performance_schema.replication_applier_status_by_worker` 選 `CHANNEL_NAME`、`WORKER_ID` 與 7 個 `LAST_APPLIED_TRANSACTION_*`、`APPLYING_TRANSACTION_*` 時間戳，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-aw-default, ex021-col-aw-q, ex021-col-aw-worker-id, ex021-col-aw-exec]
+    work:
+      by: [channels]
+      text: "`rnd_next` 在 `channel_map` 的讀鎖下，從上次位置起把 channel 槽走到 `get_max_channels()`（`MAX_CHANNELS` 是 256），跳過空槽、`host` 為空、`rli` 為空的槽；對有效的 channel 拿 `rli->data_lock`，取 `get_worker_count()`：為 0（單執行緒 applier）就以 `Master_info` 產生一列，否則逐個 worker 槽各一列。每個 worker 的 `make_row` 再拿該 worker 的 `jobs_lock`。所以跟 channel 數與各 channel 的 worker 數成正比。"
+      evidence: code
+      refs: [my84-mon-aw-rnd, my84-mon-aw-guard, my84-mon-aw-chloop, my84-mon-aw-maxch, my84-mon-aw-nomi, my84-mon-aw-nohost, my84-mon-aw-norli, my84-mon-aw-dl, my84-mon-aw-wc, my84-mon-aw-single, my84-mon-aw-wloop, my84-mon-aw-mkw, my84-mon-aw-jobs]
+    series:
+      by: [channels]
+      text: 若查詢成功，每個 worker 一列，每列送 7 條 series，label 是 `channel_name` 與 `member_id`（`member_id` 的值取自 `WORKER_ID`）；時間戳解析失敗時該條的值是 0。
+      evidence: code
+      refs: [ex021-col-aw-rowloop, ex021-col-aw-labels, ex021-col-aw-lbl-first, ex021-col-aw-lbl-last]
+    holds:
+      - part: repl
+        text: "`Relay_log_info::data_lock` 對每個有效的 channel 拿（註解是 prevent worker deletion），產生那一列期間一直持有；applier 的 `exec_relay_log_event` 與 `SHOW REPLICA STATUS` 的 `show_slave_status_send_data` 也拿它。`channel_map` 的讀鎖是 `Rdlock_guard`，`show_slave_status_cmd` 也取同一個讀鎖。"
+        evidence: code
+        refs: [my84-mon-aw-dl-comment, my84-mon-aw-dl, my84-mon-aw-lockmacro, my84-mon-aw-ret-single, my84-mon-aw-ret-worker, my84-mon-aw-mkw, my84-mon-ss-exec-fn, my84-mon-ss-exec-data, my84-mon-aw-show-fn, my84-mon-ss-rli-data, my84-mon-aw-guard, my84-mon-ss-cmd-fn, my84-mon-ss-cm-rd]
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`，再用 `read_row` 把欄位填入。這張表是 perpetual，`performance_schema` 是 `OFF` 時仍然讀得到。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-rndnext-read, my84-mon-pf-enabled, my84-mon-aw-perp]
+      - part: repl
+        text: "拿 `channel_map` 的讀鎖，逐個 channel 拿 `rli->data_lock`，逐個 worker 拿 `jobs_lock` 讀它的狀態與 last applied、applying 的交易資訊；只讀記憶體裡的 `Master_info`、`Relay_log_info`、`Slave_worker`。"
+        evidence: code
+        refs: [my84-mon-aw-guard, my84-mon-aw-dl, my84-mon-aw-jobs, my84-mon-aw-mkw]
+    on_basis:
+      state: empty
+      text: "要有複寫的 applier（`host` 不為空且有 `Relay_log_info` 的 channel）才有列；單執行緒 applier 一個 channel 一列，多執行緒 applier 每個 worker 一列。沒有設定複寫時 channel 槽都被跳過，`rnd_next` 回 EOF。"
+      evidence: code
+      refs: [my84-mon-aw-nomi, my84-mon-aw-nohost, my84-mon-aw-norli, my84-mon-aw-single, my84-mon-aw-wloop]
+  - id: sys-user-summary
+    collectors: [sys.user_summary]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT user, statements, statement_latency, table_scans, file_ios, file_io_latency, current_connections, total_connections, unique_hosts, current_memory, total_memory_allocated FROM sys.x$user_summary`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-sus-default, ex021-col-sus-q, ex021-col-sus-exec]
+    work:
+      by: [accounts]
+      text: "`sys.x$user_summary` 是 `ALGORITHM = TEMPTABLE` 的 view，從 `performance_schema.accounts` 讀，`LEFT JOIN` 三個同樣是 `TEMPTABLE` 的子 view（`x$user_summary_by_statement_latency`、`x$user_summary_by_file_io`、`x$memory_by_user_by_current_bytes`，分別讀 `events_statements_summary_by_user_by_event_name`、`events_waits_summary_by_user_by_event_name`、`memory_summary_by_user_by_event_name`）。三張 `by_user_by_event_name` 表的列數是 user 容器大小乘以 class 數，每列的 `make_row` 呼叫 `visit_user`，在 visitor 內掃整個 account 容器與整個 thread 容器；`accounts` 表的每列 `make_row` 呼叫 `visit_account` 掃 thread 容器。JOIN 條件是 `IF(accounts.user IS NULL, 'background', accounts.user)` 這個運算式。"
+      evidence: code
+      refs: [my84-mon-sus-alg, my84-mon-sus-from, my84-mon-sus-j1, my84-mon-sus-j2, my84-mon-sus-j3, my84-mon-sus-s-alg, my84-mon-sus-f-alg, my84-mon-sus-m-alg, my84-mon-sus-s-from, my84-mon-sus-f-from, my84-mon-sus-m-from, my84-mon-sus-rc, my84-mon-sus-st-rc, my84-mon-sus-mem-rc, my84-mon-sus-visit, my84-mon-sus-v-user, my84-mon-sus-v-acct, my84-mon-sus-v-thr, my84-mon-sus-a-visit]
+    series:
+      by: [accounts]
+      text: "view 依 user 名稱 `GROUP BY`（沒有 user 名稱的歸成 `background`），每個 user 一列，每列送 10 條 series，label 只有 `user`。"
+      evidence: code
+      refs: [my84-mon-sus-grp, ex021-col-sus-rowloop, ex021-col-sus-first, ex021-col-sus-last]
+    holds: []
+    steps:
+      - part: sql
+        text: "sql 層展開 `x$user_summary`：`ALGORITHM = TEMPTABLE`、`SQL SECURITY INVOKER`，外層 `GROUP BY` 與 `ORDER BY SUM(stmt.total_latency) DESC`，三個子 view 也各自物化。"
+        evidence: code
+        refs: [my84-mon-sus-alg, my84-mon-sus-def, my84-mon-sus-grp, my84-mon-sus-ord, my84-mon-sus-s-alg, my84-mon-sus-f-alg, my84-mon-sus-m-alg]
+      - part: handler
+        text: "底下每張 performance_schema 表都經 `ha_perfschema::rnd_next`：先檢查 `PFS_ENABLED()`，成立才呼叫表的 `rnd_next`。"
+        evidence: code
+        refs: [my84-mon-pf-rndnext-en, my84-mon-pf-rndnext-call, my84-mon-pf-enabled]
+      - part: pfs
+        text: "`accounts` 與三張 `by_user_by_event_name` 表逐列用樂觀鎖檢查，沒有拿 mutex，visitor 掃 account 與 thread 容器只用 `is_populated` 判斷。"
+        evidence: code
+        refs: [my84-mon-sus-opt, my84-mon-sus-opt-acct, my84-mon-sus-opt-esms, my84-mon-sus-opt-mems, my84-mon-fe-cont-on, my84-mon-sus-acct-cont, my84-mon-sus-thr-cont, my84-mon-sus-populated, my84-mon-sus-v-acct, my84-mon-sus-v-thr, my84-mon-sus-a-visit]
+      - part: tmpt
+        text: "外層與三個子 view 各物化成暫存表，外層另做 `GROUP BY` 與 `ORDER BY`。"
+        evidence: code
+        refs: [my84-mon-sus-alg, my84-mon-sus-s-alg, my84-mon-sus-f-alg, my84-mon-sus-m-alg, my84-mon-sus-grp, my84-mon-sus-ord]
+    on_basis:
+      state: ok
+      text: "8.4.7 的安裝腳本裝的是 `x_user_summary.sql`，`sys.x$user_summary` 有這個 collector 要的欄位。`performance_schema` 在 8.4.7 預設是 `ON`（變數宣告的預設值是 `true`），底下的表有資料。"
+      evidence: code
+      refs: [my84-mon-sus-cm, my84-mon-sus-alg, my84-mon-pf-var, my84-mon-pf-default]
+
+# 元件地圖（docs/contributing.md#component-map）：第一版，只有監控查詢會讀到的元件；沒有線、views 與 counters。
+map:
+  basis: MySQL 8.4.7
+  page: architecture/mysql.md
+  monitor_page: architecture/mysql-monitoring.md
+  rows:
+  - {id: server-conn, title: Server 層｜每條連線或每個語句, parts: [tmpt, net, conn]}
+  - {id: server-shared, title: Server 層｜所有連線共用, parts: [binlog, tcache, dd, handler, sql, mdl]}
+  - {id: innodb-mem, title: InnoDB 層｜記憶體, parts: [rowsearch, bp, ahi, rowlock]}
+  - {id: innodb-bg, title: InnoDB 層｜背景工作與磁碟, parts: [purge, redo, files]}
+  - {id: os, title: 作業系統, parts: [disk]}
+  - {id: repl, title: 複寫, parts: [repl]}
+  - {id: perfschema, title: Server 層｜performance_schema, parts: [pfs]}
+  parts:
+  - id: conn
+    name: 連線與 thread
+    text: 每條連線佔一個 `max_connections` 名額，滿了新連線被拒並計入 `Connection_errors_max_connections`；MySQL 只留一條 `CONNECTION_ADMIN` 的保留連線。
+    scope: per-connection
+    signals: [connections, connection-headroom, thread-cache, aborted-connects]
+    cites: [connections]
+    also:
+    - text: 'THD 清單 `thd_list` 分成 8 個分區（`NUM_PARTITIONS`），每個分區有一把 `LOCK_thd_list` 保護清單，另有一把 `LOCK_thd_remove` 用來保護從分區移除元素。'
+      evidence: code
+      refs: [my84-mon-gs-nparts, my84-map-conn-thd-list-doc, my84-map-conn-thd-list-lock, my84-map-conn-thd-remove-doc, my84-map-conn-thd-remove-lock]
+    - text: '每個 THD 有自己的 `LOCK_thd_query`，保護 `THD::m_query_string`。'
+      evidence: code
+      refs: [my84-map-conn-thd-query-doc, my84-mon-trx-thdq-member]
+  - id: net
+    name: Network buffer
+    text: 每條連線在 THD 上有自己的一份 `net`：`Channel_info::create_thd` 新建 THD 後呼叫 `init_net`，`init_net` 呼叫 `my_net_init`。`my_net_local_init`（原始碼註解寫它由 `my_net_init` 呼叫）把 `net->max_packet` 設成全域的 `net_buffer_length`，把 `net->max_packet_size` 設成 `net_buffer_length` 與 `max_allowed_packet` 較大的那個；輸出封包字串另由 `check_connection` 配 `net_buffer_length` 大小，`do_command` 在分派指令前後都把它縮回這個大小。
+    scope: per-connection
+    params: [net_buffer_length, max_allowed_packet]
+    evidence: code
+    refs: [my84-map-net-create-thd-init, my84-map-net-init-net, my84-map-net-local-init-doc, my84-map-net-max-packet, my84-map-net-max-size-nbl, my84-map-net-max-size-map, my84-map-net-out-alloc, my84-map-net-out-alloc-size, my84-map-net-shrink-before, my84-map-net-shrink-after]
+  - id: tmpt
+    name: 內部暫存表
+    text: 查詢的內部暫存表先放 TempTable 的記憶體，超過 `temptable_max_ram` 後溢出（8.4.7 預設轉成磁碟上的 InnoDB 暫存表，不用 mmap 檔），並計入 `Created_tmp_disk_tables`。
+    scope: per-statement
+    signals: [tmp-tables]
+    cites: [temp-tables]
+  - id: sql
+    name: SQL 執行
+    text: 連線 thread 在迴圈裡呼叫 `do_command`，`dispatch_command` 收到 `COM_QUERY` 就交給 `dispatch_sql_command`，先 `parse_sql` 解析，再呼叫 `mysql_execute_command`；`mysql_execute_command` 的 `SQLCOM_SELECT` 分支（與其他命令共用）呼叫 `lex->m_sql_cmd->execute`；SELECT 的 `Sql_cmd_select` 繼承 `Sql_cmd_dml`，`Sql_cmd_dml` 覆寫 `execute`，它在語句還沒 prepare 時先 `prepare`，再 `execute_inner`（不是 EXPLAIN 時，`Query_expression::optimize` 之後是 `Query_expression::execute`）。全域狀態變數的清單是 `all_status_vars`，`add_status_vars` 在啟動後新增，與 performance_schema 彙總全域狀態時，都持有 `LOCK_status`；系統變數放在 `static_system_variable_hash` 與 `dynamic_system_variable_hash`，performance_schema 讀每個系統變數的值時持有 `LOCK_global_system_variables`，建全域系統變數快取時另持有 `LOCK_plugin_delete`。
+    scope: shared
+    signals: [slow-sql-visibility, slow-queries]
+    evidence: code
+    refs: [my84-map-sql-thread-loop, my84-map-sql-do-dispatch, my84-map-sql-dispatch-def, my84-map-sql-com-query, my84-map-sql-dispatch-sql-call, my84-map-sql-parse-sql-call, my84-map-sql-exec-cmd-call, my84-map-sql-select-exec, my84-mon-mu-dml-exec, my84-map-sql-dml-prepare, my84-map-sql-dml-inner, my84-map-sql-inner-optimize, my84-map-sql-inner-execute, my84-map-sql-all-status, my84-map-sql-add-status-lock, my84-map-sql-status-lock-def, my84-mon-gs-mat-lock, my84-map-sql-pfs-status-note, my84-map-sql-sysvar-static, my84-map-sql-sysvar-dynamic, my84-map-sql-gsv-lock-def, my84-mon-gv-gsv-lock, my84-map-sql-pfs-gsv-note, my84-mon-gv-pd-lock, my84-map-sql-pfs-pd-note, my84-mon-mu-sel-case, my84-map-sql-select-class, my84-map-sql-dml-exec-decl, my84-map-sql-dml-not-prepared, my84-map-sql-inner-explain]
+  - id: mdl
+    name: Metadata lock
+    text: 語句對表持有共享 MDL 到交易結束；DDL 要排他 MDL，等待期間後到的語句排在它後面，state 是 `Waiting for table metadata lock`。
+    scope: shared
+    signals: [metadata-locks, long-transactions]
+    cites: [metadata-lock]
+  - id: tcache
+    name: Table cache
+    text: 已開啟的表（`TABLE`）放在全域 `table_cache_manager` 的多個 `Table_cache` instance 裡（最多 64 個，預設 16 個，個數是唯讀的 `table_open_cache_instances`）；每條連線依 `thread_id % table_cache_instances` 選一個 instance，`m_lock` 的註解寫的設計意圖是：查詢在自己的 instance 找到快取的 `TABLE` 時只需要鎖該 instance 的 `m_lock`，建立與釋放 `TABLE` 才仍要 `LOCK_open`；instance 的 `TABLE` 數超過 `table_open_cache` 除以 instance 數時，取 `LOCK_open` 從未使用清單開頭（最久沒用的）釋放。表定義（`TABLE_SHARE`）放在另一個以名稱為鍵的 `table_def_cache`，`get_table_share` 與 `process_found_table_share` 開頭都斷言持有 `LOCK_open`；筆數超過 `table_definition_cache` 時，從最舊的未使用 share 開始淘汰。
+    scope: shared
+    params: [table_open_cache, table_open_cache_instances, table_definition_cache]
+    signals: [table-open-cache]
+    evidence: code
+    refs: [my84-map-tcache-mgr-array, my84-map-tcache-max-caches, my84-map-tcache-default-caches, my84-map-tcache-instances-var, my84-map-tcache-mgr-global, my84-mon-mu-tc-instance, my84-map-tcache-m-lock, my84-map-tcache-note-lock-only, my84-map-tcache-note-open-create, my84-map-tcache-note-open-create2, my84-map-tcache-per-instance, my84-map-tcache-free-cond, my84-map-tcache-free-lock, my84-map-tcache-free-first, my84-map-tcache-lru-doc, my84-map-tcache-lock-open-def, my84-map-tcache-def-doc-hash, my84-map-tcache-def-typedef, my84-map-tcache-def-global, my84-map-tcache-def-evict, my84-map-tcache-def-var, my84-map-tcache-def-var-bind, my84-map-tcache-def-get-assert, my84-map-tcache-def-found-assert]
+  - id: dd
+    name: 資料字典
+    text: 資料字典存在 `mysql` schema 的 InnoDB 表裡（表定義的選項寫死 `ENGINE=INNODB`，例如 `mysql.tables`、`mysql.table_stats`、`mysql.index_stats`）。每條連線的 THD 帶一個 `Dictionary_client`，`Dictionary_client` 的類別說明寫：從共用快取第一次取到的物件放進這個 client 的 registry，再取同一個物件就從 registry 拿；共用的 `Shared_dictionary_cache` 是單例，每種物件各有一個 `Shared_multi_map` 成員，用一把 `m_lock` 鎖整個 map，容量表與 view 取 `max_connections`，schema、tablespace、stored program 各取 `schema_definition_cache`、`tablespace_definition_cache`、`stored_program_definition_cache`。`information_schema.TABLES` 定義在 `mysql.tables` join `mysql.schemata` 上，統計欄位再 LEFT JOIN `mysql.table_stats`；統計值的快取時間距今超過 `information_schema_stats_expiry` 秒就視為過期，變數為 0 時一律視為過期。
+    scope: shared
+    params: [max_connections, schema_definition_cache, tablespace_definition_cache, stored_program_definition_cache, information_schema_stats_expiry]
+    evidence: code
+    refs: [my84-map-dd-engine-innodb, my84-map-dd-reg-tables, my84-map-dd-reg-table-stats, my84-map-dd-reg-index-stats, my84-map-dd-def-tables, my84-map-dd-def-table-stats, my84-map-dd-def-index-stats, my84-map-dd-client-doc-member, my84-map-dd-client-ctor, my84-map-dd-client-registry, my84-map-dd-client-doc-first, my84-map-dd-client-doc-registry, my84-map-dd-client-doc-get, my84-map-dd-shared-instance, my84-map-dd-shared-lock, my84-map-dd-shared-get-lock, my84-map-dd-shared-abstract, my84-map-dd-shared-schema, my84-map-dd-shared-tablespace, my84-map-dd-shared-routine, my84-map-dd-view-name, my84-mon-tb-from, my84-map-dd-view-schemata, my84-mon-tb-stat-join, my84-map-dd-schema-var, my84-map-dd-tablespace-var, my84-map-dd-sp-var, my84-mon-tb-exp-var, my84-mon-tb-exp-cmp, my84-mon-tb-exp-zero, my84-map-dd-shared-abstract-member, my84-map-dd-shared-schema-member]
+  - id: binlog
+    name: Binary log
+    text: binlog 檔與 index 檔由全域物件 `mysql_bin_log`（類別 `MYSQL_BIN_LOG`）管理，成員有 `m_binlog_file`（`Binlog_ofile`）與 `index_file`（`IO_CACHE`）；開新 binlog 檔的 `open_binlog` 斷言呼叫者已持有 `LOCK_log`，`LOCK_index` 則由參數 `need_lock_index` 決定誰來拿；commit 的 flush、sync 兩個階段依序換入 `LOCK_log`、`LOCK_sync`，`binlog_order_commits` 開著（預設開）或 clone 需要 commit 順序時，再換入 `LOCK_commit`。已註冊的 replica 清單是 `rpl_source.cc` 的全域 `slave_list`（以 server_id 為鍵）：`COM_REGISTER_SLAVE` 在 `LOCK_replica_list` 下放入，`SHOW REPLICAS` 的 `show_replicas` 也在這把鎖下走訪。
+    scope: shared
+    when: '`log_bin` 是唯讀的系統變數，宣告預設為 true；已註冊的 replica 清單只有 replica 送 `COM_REGISTER_SLAVE` 後才有項目。'
+    params: [log_bin]
+    signals: [binlog-growth, binlog-pitr, disk-space]
+    evidence: code
+    refs: [my84-map-binlog-class, my84-map-binlog-global, my84-map-binlog-binlog-file, my84-map-binlog-index-file, my84-map-binlog-lock-log, my84-map-binlog-lock-index, my84-map-binlog-lock-sync, my84-map-binlog-lock-commit, my84-map-binlog-flush-stage, my84-map-binlog-sync-stage, my84-map-binlog-commit-stage, my84-mon-sh-map, my84-map-binlog-reg-case, my84-map-binlog-reg-call, my84-mon-sh-reg-lock, my84-mon-sh-reg-emplace, my84-mon-sh-fn, my84-mon-sh-lock, my84-mon-sh-loop, my84-mon-sh-cmd-exec, my84-map-binlog-lock-replica-list-def, my84-mon-bs-sysvar, my84-map-binlog-logbin-readonly, my84-mon-bs-sysvar-def, my84-map-binlog-open-def, my84-map-binlog-open-assert-log, my84-map-binlog-commit-cond, my84-map-binlog-order-commits-default]
+  - id: handler
+    name: Handler 介面
+    text: 每個 `TABLE` 帶一個 `handler *file`，執行器的 iterator 透過它的 `ha_*` 方法讀寫引擎（例如 `TableScanIterator` 呼叫 `ha_rnd_next`）；`ha_rnd_next` 把引擎的 `rnd_next` 包在 `MYSQL_TABLE_IO_WAIT` 裡呼叫，`ha_write_row` 同樣包 `write_row`。`Handler_read_rnd_next`、`Handler_write` 由引擎自己累加：`ha_innobase::rnd_next` 與 `ha_innobase::write_row` 各呼叫 `ha_statistic_increment`，把對應欄位加到 `TABLE::in_use` 那個 THD 的 `status_var`，performance_schema 引擎的 `ha_perfschema::rnd_next` 也一樣。
+    scope: shared
+    signals: [throughput-drop]
+    evidence: code
+    refs: [my84-map-handler-class, my84-map-handler-table-file, my84-map-handler-table-inuse, my84-map-handler-iter-scan, my84-map-handler-rnd-next-def, my84-map-handler-io-wait, my84-map-handler-rnd-next-call, my84-map-handler-write-def, my84-map-handler-write-call, my84-map-handler-stat-inc, my84-map-handler-innodb-rnd-inc, my84-map-handler-innodb-write-inc, my84-map-handler-pfs-rnd-inc, my84-map-handler-status-rnd, my84-map-handler-status-rnd-off, my84-map-handler-status-write]
+  - id: pfs
+    name: PFS 緩衝
+    text: performance_schema 依唯讀的 sizing 參數建立容器：statement digest 是長度 `performance_schema_digests_size` 的固定陣列 `statements_digest_stat_array`，table share、file instance 與開著的表各放在 `PFS_buffer_scalable_container`，上限由 `performance_schema_max_table_instances`、`performance_schema_max_file_instances`、`performance_schema_max_table_handles` 決定，容器的 `init` 收到 -1 時走 unbounded 的分支（註解 `max_size = -1 means unbounded allocation`），但 `m_max_page_count` 維持開頭設的 `PFS_PAGE_COUNT`，後面還有 `assert(m_max_page_count <= PFS_PAGE_COUNT)`，也就是不照設定值設上限，仍以編譯時的頁數為上限（file 與 table share 的容器各 4096 頁、每頁 4096 個，開著的表的容器 1024 頁、每頁 1024 個；`USE_SCALABLE` 是無條件定義的）；這四個變數的宣告預設都是 -1，digests 的 -1 在啟動時依 `max_connections`、`table_definition_cache`、`table_open_cache` 是否都不超過預設值（一倍、兩倍或更高），取 small、medium、large 三組取值之一。表的讀取靠每筆記錄的 `m_lock`：`file_instances` 用 `begin_optimistic_lock`／`end_optimistic_lock` 夾住取值，期間記錄被改動就回 `HA_ERR_RECORD_DELETED`，digest 表只讀 `m_lock.is_populated()` 為真的記錄。
+    scope: shared
+    when: '`performance_schema` 是唯讀的啟動選項，宣告預設為真。'
+    params: [performance_schema, performance_schema_digests_size, performance_schema_max_table_instances, performance_schema_max_file_instances, performance_schema_max_table_handles]
+    evidence: code
+    refs: [my84-mon-pf-var, my84-map-pfs-enabled-ro, my84-mon-pf-default, my84-mon-sd-dvar, my84-map-pfs-digest-sizing, my84-mon-sd-ddef, my84-mon-sd-dmax, my84-map-pfs-digest-alloc, my84-map-pfs-digest-global, my84-map-pfs-ts-var, my84-map-pfs-ts-default, my84-map-pfs-ts-container-init, my84-map-pfs-ts-type, my84-mon-fe-fi-var, my84-mon-fe-fi-def, my84-mon-fe-fi-init, my84-mon-fe-cont-def, my84-map-pfs-th-var, my84-map-pfs-th-default, my84-map-pfs-th-init, my84-map-pfs-th-type, my84-map-pfs-cont-none, my84-map-pfs-cont-bounded, my84-mon-fe-cont-unbounded, my84-mon-sd-asize, my84-mon-fe-fi-autoscale, my84-map-pfs-hint-conn-set, my84-map-pfs-hint-tdc-set, my84-map-pfs-hint-toc-set, my84-map-pfs-hints, my84-map-pfs-hint-tdc, my84-map-pfs-hint-toc, my84-mon-sd-est, my84-map-pfs-hint-medium-conn, my84-mon-sd-medium-ret, my84-mon-sd-large-ret, my84-map-pfs-hint-apply, my84-map-pfs-hint-apply-set, my84-map-pfs-file-opt-begin, my84-map-pfs-file-opt-end, my84-map-pfs-file-deleted, my84-map-pfs-opt-begin-def, my84-map-pfs-opt-end-def, my84-mon-sd-pop, my84-mon-fe-cont-on, my84-map-pfs-cont-max-pages, my84-map-pfs-cont-assert-pages]
+  - id: rowlock
+    name: Row lock
+    text: 交易持有的列鎖到 commit 或 rollback 才放；等待者計入 `Innodb_row_lock_current_waits`，等太久回 1205，形成環時選一個 victim rollback。
+    scope: shared
+    signals: [lock-waits, deadlocks]
+    cites: [row-lock]
+    also:
+    - text: 'InnoDB 鎖系統有一個全域的讀寫 latch（`global_latch`）：多數操作只以共享方式拿它，再拿某個 shard 的 mutex；要停住全世界的操作以獨占方式拿它，其他執行緒就拿不到任何 shard。'
+      evidence: code
+      refs: [my84-map-rowlock-global-latch-doc, my84-map-rowlock-global-latch-shared, my84-map-rowlock-global-latch-excl, my84-map-rowlock-global-latch-decl]
+    - text: '`trx_sys->mutex`（`trx_sys_t::mutex`）保護這個結構裡大多數欄位；它宣告在標為由它保護的區段，同一區段有 `rw_trx_list`（讀寫交易）與 `mysql_trx_list`（為 MySQL 建立的交易）兩個交易清單。'
+      evidence: code
+      refs: [my84-map-rowlock-trxsys-section, my84-map-rowlock-trxsys-mutex-doc, my84-map-rowlock-trxsys-rw-list, my84-map-rowlock-trxsys-mysql-list]
+  - id: rowsearch
+    name: 列讀取
+    text: InnoDB 表的掃描由 `ha_innobase::rnd_next` 進來：掃描開頭呼叫 `index_first`（它呼叫 `index_read`），之後每次呼叫 `general_fetch`，兩條路最後都進 `row_search_mvcc`。語句開頭若是一致性讀（`prebuilt->select_lock_type == LOCK_NONE`），`row_search_mvcc` 呼叫 `trx_assign_read_view`，它在 `trx->read_view` 還沒開時呼叫 `trx_sys->mvcc->view_open`；`trx_t` 由連線的 THD 經 `thd_to_trx` 取得，read view 的指標就在 `trx_t` 上。
+    scope: per-connection
+    evidence: code
+    refs: [my84-map-rowsearch-rnd-next, my84-map-rowsearch-first-call, my84-map-rowsearch-index-first-read, my84-map-rowsearch-general-call, my84-map-rowsearch-index-read-mvcc, my84-map-rowsearch-general-mvcc, my84-map-rowsearch-mvcc-def, my84-map-rowsearch-stat-start, my84-map-rowsearch-consistent-cond, my84-map-rowsearch-consistent, my84-map-rowsearch-assign-call, my84-map-rowsearch-assign-def, my84-map-rowsearch-view-open, my84-map-rowsearch-view-not-active, my84-map-rowsearch-trx-view, my84-map-rowsearch-thd-to-trx, my84-map-rowsearch-session-trx]
+  - id: bp
+    name: Buffer pool
+    text: buffer pool 由 `srv_buf_pool_instances` 個 `buf_pool_t` 組成，每個 instance 有自己的 `LRU_list_mutex`、`free_list_mutex`（保護 free list 與 withdraw list）、`flush_list_mutex`、`zip_free_mutex`（壓縮頁的 buddy 配置器）等 mutex；instance 數在總大小小於 1GiB 時固定為 1，沒明確設定時取 `innodb_buffer_pool_size / (chunk 大小 * 2)` 與 `hardware_concurrency() / 4` 的較小者，夾在 1 到 64 之間。要 free page 時，`buf_LRU_get_free_block` 先從 free list 拿，沒有就掃 LRU 試著釋放一個（第一圈要 `buf_pool->try_LRU_scan` 為真才掃，且只掃尾端，之後的圈掃整個 LRU），再沒有就設 `buf_flush_event` 喚醒 page cleaner、自己呼叫 `buf_flush_single_page_from_LRU` 刷一頁後重來，迴圈次數超過 1 之後每圈睡 10 毫秒。
+    scope: shared
+    params: [innodb_buffer_pool_size, innodb_buffer_pool_instances, innodb_buffer_pool_chunk_size]
+    signals: [buffer-pool-misses, innodb-pressure]
+    evidence: code
+    refs: [my84-map-bp-init-def, my84-map-bp-init-call, my84-map-bp-init-alloc, my84-map-bp-mtx-lru, my84-map-bp-doc-lru, my84-map-bp-mtx-free, my84-map-bp-doc-free, my84-map-bp-mtx-flush, my84-map-bp-doc-flush, my84-map-bp-mtx-zipfree, my84-map-bp-mtx-zipfree-doc, my84-map-bp-inst-lt1g, my84-map-bp-inst-unset, my84-map-bp-inst-small, my84-map-bp-inst-threshold, my84-map-bp-inst-bphint, my84-map-bp-inst-cpuhint, my84-map-bp-inst-auto, my84-map-bp-getfree-def, my84-map-bp-getfree-only, my84-map-bp-getfree-scan, my84-map-bp-getfree-event, my84-map-bp-getfree-sleep-cond, my84-map-bp-getfree-sleep, my84-map-bp-getfree-single, my84-map-bp-free-only-lock, my84-map-bp-size-name, my84-map-bp-chunk-name, my84-map-bp-getfree-scan-cond, my84-map-bp-lru-scan-all]
+  - id: ahi
+    name: AHI
+    text: adaptive hash index 是全域的 `btr_search_sys`，分成 `innodb_adaptive_hash_index_parts` 個 `search_part_t`，每個分區各有一把 `rw_lock_t latch` 和一個 `hash_table`（雜湊值對到索引頁上的紀錄指標，由該分區的 latch 保護），索引依 space id 與 index id 的雜湊值對分區數取餘數選一個分區；每個分區的 hash 表以 buffer pool 目前大小除以 `sizeof(void *)` 與 64、再除以分區數的值建立。
+    scope: shared
+    when: '`btr_search_enabled` 為真時（初值來自 `innodb_adaptive_hash_index`），B-tree 搜尋才先呼叫 `btr_search_guess_on_hash`。'
+    params: [innodb_adaptive_hash_index, innodb_adaptive_hash_index_parts]
+    evidence: code
+    refs: [my84-map-ahi-sys-class, my84-map-ahi-latch, my84-map-ahi-hash-doc-map, my84-map-ahi-hash-doc-latch, my84-map-ahi-hash-table, my84-map-ahi-parts-array, my84-map-ahi-parts-make, my84-map-ahi-latch-create, my84-map-ahi-part-hash, my84-map-ahi-part-slot, my84-mon-st-ahi-part, my84-mon-st-ahiparts, my84-map-ahi-parts-doc, my84-map-ahi-size-create, my84-map-ahi-size-part, my84-map-ahi-enabled-copy, my84-map-ahi-enabled-var, my84-map-ahi-enabled-check, my84-map-ahi-guess]
+  - id: purge
+    name: Purge
+    text: 每個寫入交易留下 undo 紀錄，purge 清掉沒有任何 read view 還需要的部分；清不掉的長度在 MySQL 沒有 status 變數，要從 `innodb_metrics` 的 `trx_rseg_history_len` 讀。
+    scope: shared
+    signals: [undo-history, long-transactions]
+    cites: [purge]
+  - id: redo
+    name: Redo log
+    text: redo 空間用完前 checkpoint 要往前推，髒頁要先寫出去。
+    scope: shared
+    signals: [innodb-pressure, throughput-drop]
+    cites: [redo-checkpoint]
+    also:
+    - text: '`log_files_mutex`（成員 `m_files_mutex`）保護現有 redo 檔案的集合與它們的 metadata。'
+      evidence: code
+      refs: [my84-map-redo-files-mutex-doc, my84-map-redo-files-mutex-decl, my84-map-redo-files-mutex-macro]
+    - text: '`log_limits_mutex`（成員 `limits_mutex`）保護 `available_for_checkpoint_lsn` 與 `requested_checkpoint_lsn`，也同步 `free_check_limit_lsn`、`concurrency_margin`、`dict_persist_margin` 的更新。'
+      evidence: code
+      refs: [my84-map-redo-limits-mutex-doc, my84-map-redo-limits-mutex-doc2, my84-map-redo-limits-mutex-decl, my84-map-redo-limits-mutex-macro]
+  - id: files
+    name: 資料檔
+    text: InnoDB 的 tablespace 與檔案由全域 `fil_system`（`Fil_system`）管理，下分 `MAX_SHARDS`（68）個 `Fil_shard`：最後 4 個專給 undo tablespace，其餘 64 個依 `space_id % 64` 分配，每個 shard 有自己的 `m_mutex` 和一份 `space_id` 到 `fil_space_t` 的 map。shard 個數是編譯期常數；同時開著的檔案數上限由 `innodb_open_files` 決定，在 `fil_init` 時傳進 `Fil_system`，它小於 10 時啟動時改成 300，若 `innodb_file_per_table` 開著而 `table_open_cache` 大於 300，則改成 `table_open_cache`。
+    scope: shared
+    params: [innodb_open_files]
+    evidence: code
+    refs: [my84-map-files-global, my84-map-files-system-class, my84-map-files-shard-class, my84-map-files-shards-const, my84-map-files-undo-shards, my84-map-files-undo-start, my84-map-files-shard-by-id, my84-map-files-undo-shard-by-id, my84-map-files-shard-mutex, my84-map-files-shard-mutex-doc, my84-map-files-system-new, my84-map-files-ctor, my84-map-files-limit-member, my84-map-files-init-call, my84-map-files-open-name, my84-map-files-open-lt10, my84-map-files-open-300, my84-map-files-open-fpt-tcache, my84-map-files-open-tcache, my84-map-files-fpt-var, my84-map-files-spaces-member]
+  - id: disk
+    name: 磁碟與 fsync
+    text: 資料檔的 fsync：`fil_flush` 在該 tablespace 所屬 shard 的 `m_mutex` 下進 `Fil_shard::space_flush`，對需要 flush 的每個檔放掉 mutex 後呼叫 `os_file_flush`，它進 `os_file_fsync_posix`，每嘗試一次就讓 `os_n_fsyncs` 加一，依 `innodb_use_fdatasync` 呼叫 `fdatasync` 或 `fsync`。redo 的 fsync 由 log flusher 的 `log_flush_low` 呼叫 `log.m_current_file_handle.fsync()`（最後同樣進 `os_file_flush`），`innodb_flush_method` 是 `O_DSYNC` 時不呼叫；交易提交時 `trx_flush_log_if_needed_low` 依 `innodb_flush_log_at_trx_commit`：2 時 `flush` 設假再 `log_write_up_to`，1 時 `flush` 為 `innodb_flush_method != nosync`，0 時什麼都不做；不是 1 時，log flusher 距上次 flush 不到 `innodb_flush_log_at_timeout` 秒就先在 `flusher_event` 上等剩下的時間。
+    scope: os
+    params: [innodb_flush_log_at_trx_commit, innodb_flush_method, innodb_flush_log_at_timeout, innodb_use_fdatasync]
+    signals: [pending-fsyncs, disk-space, durability-settings]
+    evidence: code
+    refs: [my84-map-disk-fil-flush, my84-map-disk-shard-lock, my84-map-disk-space-flush, my84-map-disk-release-before-flush, my84-map-disk-space-os-flush, my84-map-disk-os-flush-func, my84-map-disk-flush-func, my84-map-disk-posix-def, my84-map-disk-posix-count, my84-map-disk-posix-call, my84-map-disk-fdatasync-name, my84-map-disk-log-flush-def, my84-map-disk-log-do-flush, my84-map-disk-log-fsync, my84-map-disk-logfile-fsync, my84-map-disk-trx-nosync, my84-map-disk-trx-switch, my84-map-disk-trx-flush-2, my84-map-disk-trx-flush-1, my84-map-disk-trx-case-2, my84-map-disk-trx-case-0, my84-map-disk-flusher-cond, my84-map-disk-flusher-timeout, my84-map-disk-flusher-wait, my84-map-disk-flusher-wait-call, my84-map-disk-fltc-name, my84-map-disk-fm-names, my84-map-disk-flt-name, my84-map-disk-skip-flush-cond]
+  - id: repl
+    name: 複寫套用
+    text: applier 依序（或平行）套用 relay log；遇到錯誤就停下並記在 `Last_SQL_Errno`，套用比 source 寫入慢就是延遲。
+    scope: shared
+    signals: [replication-running, replication-error, replication-lag]
+    cites: [replication-apply]
+    also:
+    - text: '全域的 `channel_map`（`Multisource_info`）有一把讀寫鎖 `m_channel_map_lock`，註解寫它保護 `channel_map` 在加入或移除 `master_info`（新增或移除複寫 channel）時不被同時改動。'
+      evidence: code
+      refs: [my84-map-repl-channel-map-global, my84-map-repl-channel-map-lock-doc, my84-map-repl-channel-map-lock-decl]
+    - text: '每個 channel 的 `Master_info` 與 `Relay_log_info` 都繼承 `Rpl_info`，各有一把 `data_lock`；`data_cond` 在 `data_lock` 保護的資料改變時通知，重置 relay log 時要先拿 `Relay_log_info` 的 `data_lock`。'
+      evidence: code
+      refs: [my84-map-repl-mi-class, my84-map-repl-rli-class, my84-map-repl-data-lock-decl, my84-map-repl-data-cond-doc, my84-map-repl-rli-reset-doc]

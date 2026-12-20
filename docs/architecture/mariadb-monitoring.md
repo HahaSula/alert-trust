@@ -4,6 +4,7 @@ mysqld_exporter 每個 collector 送的 SQL，在 MariaDB 裡依序讀哪些元�
 
 - 依據是兩個版本的原始碼：mysqld_exporter v0.21.0（送什麼、series 數）與 MariaDB 11.4.13（資料庫裡做什麼）。
 - 每一句話的依據怎麼看：同[內部元件地圖](mariadb.md)開頭的說明。
+- 同一個 exporter 接 MySQL 8.4.7 時資料庫裡做什麼，見 [MySQL：監控查詢讀哪裡](mysql-monitoring.md)；兩邊不一樣的地方整理在[那一頁最後一節](mysql-monitoring.md#vs-mariadb)。
 - scrape 太慢、想把慢的 collector 移到另一個 job 時，看最後一節[怎麼拆 job](#split-job)。
 
 <!-- component-map-monitor: mariadb -->

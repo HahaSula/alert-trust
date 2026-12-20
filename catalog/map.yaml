@@ -2920,6 +2920,650 @@ cards:
     - Row lock 的阻擋者（誰擋住誰）
     - 語句錯誤是哪一個錯誤碼
     - 此刻正在執行的是哪個語句
+    map:
+      basis: MySQL 8.4.7
+      rows:
+      - id: server-conn
+        title: Server 層｜每條連線或每個語句
+        parts:
+        - tmpt
+        - net
+        - conn
+      - id: server-shared
+        title: Server 層｜所有連線共用
+        parts:
+        - binlog
+        - tcache
+        - dd
+        - handler
+        - sql
+        - mdl
+      - id: innodb-mem
+        title: InnoDB 層｜記憶體
+        parts:
+        - rowsearch
+        - bp
+        - ahi
+        - rowlock
+      - id: innodb-bg
+        title: InnoDB 層｜背景工作與磁碟
+        parts:
+        - purge
+        - redo
+        - files
+      - id: os
+        title: 作業系統
+        parts:
+        - disk
+      - id: repl
+        title: 複寫
+        parts:
+        - repl
+      - id: perfschema
+        title: Server 層｜performance_schema
+        parts:
+        - pfs
+      parts:
+      - id: conn
+        name: 連線與 thread
+        scope: per-connection
+        signals:
+        - connections
+        - connection-headroom
+        - thread-cache
+        - aborted-connects
+        silent_failures: 0
+        blind_spots: 0
+      - id: net
+        name: Network buffer
+        scope: per-connection
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: tmpt
+        name: 內部暫存表
+        scope: per-statement
+        signals:
+        - tmp-tables
+        silent_failures: 0
+        blind_spots: 0
+      - id: sql
+        name: SQL 執行
+        scope: shared
+        signals:
+        - slow-sql-visibility
+        - slow-queries
+        silent_failures: 0
+        blind_spots: 0
+      - id: mdl
+        name: Metadata lock
+        scope: shared
+        signals:
+        - metadata-locks
+        - long-transactions
+        silent_failures: 0
+        blind_spots: 0
+      - id: tcache
+        name: Table cache
+        scope: shared
+        signals:
+        - table-open-cache
+        silent_failures: 0
+        blind_spots: 0
+      - id: dd
+        name: 資料字典
+        scope: shared
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: binlog
+        name: Binary log
+        scope: shared
+        signals:
+        - binlog-growth
+        - binlog-pitr
+        - disk-space
+        silent_failures: 0
+        blind_spots: 0
+      - id: handler
+        name: Handler 介面
+        scope: shared
+        signals:
+        - throughput-drop
+        silent_failures: 0
+        blind_spots: 0
+      - id: pfs
+        name: PFS 緩衝
+        scope: shared
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: rowlock
+        name: Row lock
+        scope: shared
+        signals:
+        - lock-waits
+        - deadlocks
+        silent_failures: 0
+        blind_spots: 0
+      - id: rowsearch
+        name: 列讀取
+        scope: per-connection
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: bp
+        name: Buffer pool
+        scope: shared
+        signals:
+        - buffer-pool-misses
+        - innodb-pressure
+        silent_failures: 0
+        blind_spots: 0
+      - id: ahi
+        name: AHI
+        scope: shared
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: purge
+        name: Purge
+        scope: shared
+        signals:
+        - undo-history
+        - long-transactions
+        silent_failures: 0
+        blind_spots: 0
+      - id: redo
+        name: Redo log
+        scope: shared
+        signals:
+        - innodb-pressure
+        - throughput-drop
+        silent_failures: 0
+        blind_spots: 0
+      - id: files
+        name: 資料檔
+        scope: shared
+        signals: []
+        silent_failures: 0
+        blind_spots: 0
+      - id: disk
+        name: 磁碟與 fsync
+        scope: os
+        signals:
+        - pending-fsyncs
+        - disk-space
+        - durability-settings
+        silent_failures: 0
+        blind_spots: 0
+      - id: repl
+        name: 複寫套用
+        scope: shared
+        signals:
+        - replication-running
+        - replication-error
+        - replication-lag
+        silent_failures: 0
+        blind_spots: 0
+      flows: []
+      cases: []
+    monitor_queries:
+    - id: global-status
+      collectors:
+      - global_status
+      default: true
+      work_by:
+      - connections
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - conn
+      - bp
+      - tcache
+    - id: info-schema-tables
+      collectors:
+      - info_schema.tables
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: ok
+      steps:
+      - sql
+      - dd
+      - mdl
+      - dd
+      - tcache
+    - id: innodb-trx
+      collectors:
+      - info_schema.innodb_trx
+      default: false
+      work_by:
+      - transactions
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - rowlock
+      - conn
+      - tmpt
+    - id: global-variables
+      collectors:
+      - global_variables
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - sql
+      - sql
+    - id: slave-status
+      collectors:
+      - slave_status
+      default: true
+      work_by:
+      - channels
+      series_by:
+      - channels
+      on_basis: empty
+      steps:
+      - sql
+      - repl
+      - net
+    - id: slave-hosts
+      collectors:
+      - slave_hosts
+      default: false
+      work_by:
+      - connections
+      series_by:
+      - connections
+      on_basis: ok
+      steps:
+      - sql
+      - binlog
+      - net
+    - id: binlog-size
+      collectors:
+      - binlog_size
+      default: false
+      work_by:
+      - files
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - binlog
+      - net
+    - id: processlist
+      collectors:
+      - info_schema.processlist
+      default: false
+      work_by:
+      - connections
+      series_by:
+      - connections
+      on_basis: ok
+      steps:
+      - sql
+      - conn
+      - tmpt
+    - id: schema-size
+      collectors:
+      - info_schema.schema_size
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - schemas
+      on_basis: ok
+      steps:
+      - sql
+      - dd
+      - mdl
+      - dd
+      - tcache
+    - id: auto-increment
+      collectors:
+      - auto_increment.columns
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: ok
+      steps:
+      - sql
+      - dd
+      - mdl
+      - dd
+      - tcache
+    - id: mysql-user
+      collectors:
+      - mysql.user
+      default: false
+      work_by:
+      - accounts
+      series_by:
+      - accounts
+      on_basis: ok
+      steps:
+      - sql
+      - mdl
+      - tcache
+      - handler
+    - id: userstat-users
+      collectors:
+      - info_schema.userstats
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - accounts
+      on_basis: absent
+      steps:
+      - sql
+    - id: userstat-clients
+      collectors:
+      - info_schema.clientstats
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - connections
+      on_basis: absent
+      steps:
+      - sql
+    - id: userstat-tables
+      collectors:
+      - info_schema.tablestats
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - tables
+      on_basis: absent
+      steps:
+      - sql
+    - id: userstat-schemas
+      collectors:
+      - info_schema.schemastats
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - schemas
+      on_basis: absent
+      steps:
+      - sql
+    - id: query-response-time
+      collectors:
+      - info_schema.query_response_time
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps:
+      - sql
+    - id: heartbeat
+      collectors:
+      - heartbeat
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps: []
+    - id: replica-host
+      collectors:
+      - info_schema.replica_host
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps: []
+    - id: engine-tokudb-status
+      collectors:
+      - engine_tokudb_status
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps: []
+    - id: rocksdb-perf-context
+      collectors:
+      - info_schema.rocksdb_perf_context
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - tables
+      on_basis: absent
+      steps: []
+    - id: replication-group-members
+      collectors:
+      - perf_schema.replication_group_members
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: empty
+      steps:
+      - handler
+      - repl
+    - id: replication-group-member-stats
+      collectors:
+      - perf_schema.replication_group_member_stats
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: empty
+      steps:
+      - handler
+      - repl
+    - id: innodb-metrics
+      collectors:
+      - info_schema.innodb_metrics
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - dd
+      - sql
+      - tmpt
+    - id: innodb-cmp
+      collectors:
+      - info_schema.innodb_cmp
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - tmpt
+    - id: innodb-cmpmem
+      collectors:
+      - info_schema.innodb_cmpmem
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - bp
+      - tmpt
+    - id: innodb-tablespaces
+      collectors:
+      - info_schema.innodb_tablespaces
+      default: false
+      work_by:
+      - files
+      series_by:
+      - files
+      on_basis: ok
+      steps:
+      - sql
+      - mdl
+      - dd
+      - files
+      - tmpt
+    - id: innodb-status
+      collectors:
+      - engine_innodb_status
+      default: false
+      work_by:
+      - transactions
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - sql
+      - rowlock
+      - conn
+      - files
+      - ahi
+      - redo
+      - bp
+      - files
+    - id: pfs-statements-digest
+      collectors:
+      - perf_schema.eventsstatements
+      default: false
+      work_by:
+      - statements
+      series_by:
+      - statements
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+      - tmpt
+    - id: pfs-statements-sum
+      collectors:
+      - perf_schema.eventsstatementssum
+      default: false
+      work_by:
+      - statements
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+    - id: pfs-table-waits
+      collectors:
+      - perf_schema.tableiowaits
+      - perf_schema.indexiowaits
+      - perf_schema.tablelocks
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+    - id: pfs-event-waits
+      collectors:
+      - perf_schema.eventswaits
+      default: false
+      work_by:
+      - buffers
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+    - id: pfs-file-events
+      collectors:
+      - perf_schema.file_events
+      default: false
+      work_by:
+      - files
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+    - id: pfs-file-instances
+      collectors:
+      - perf_schema.file_instances
+      default: false
+      work_by:
+      - files
+      series_by:
+      - files
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+    - id: pfs-memory-events
+      collectors:
+      - perf_schema.memory_events
+      default: false
+      work_by:
+      - buffers
+      series_by:
+      - fixed
+      on_basis: ok
+      steps:
+      - handler
+      - pfs
+    - id: pfs-applier-worker
+      collectors:
+      - perf_schema.replication_applier_status_by_worker
+      default: false
+      work_by:
+      - channels
+      series_by:
+      - channels
+      on_basis: empty
+      steps:
+      - handler
+      - repl
+    - id: sys-user-summary
+      collectors:
+      - sys.user_summary
+      default: false
+      work_by:
+      - accounts
+      series_by:
+      - accounts
+      on_basis: ok
+      steps:
+      - sql
+      - handler
+      - pfs
+      - tmpt
   postgres_exporter:
     name: postgres_exporter＋PostgreSQL
     kind: target

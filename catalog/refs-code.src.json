@@ -2187,6 +2187,6363 @@
   "scripts/sys_schema/procedures/ps_trace_statement_digest.sql",
   "TRUNCATE TABLE performance_schema.events_statements_history_long;"
  ],
+ "my84-mon-gs-yacc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "NEW_PTN PT_show_status(@$, $2, $4.wild, $4.where);"
+ ],
+ "my84-mon-gs-mk-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_nodes.cc",
+  "build_show_global_status(m_pos, thd, lex->wild, m_where)"
+ ],
+ "my84-mon-gs-bq-tbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show_status.cc",
+  "STRING_WITH_LEN(\"global_status\")"
+ ],
+ "my84-mon-gs-bq-where": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show_status.cc",
+  "where_clause = where_cond;"
+ ],
+ "my84-mon-gs-show-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return Sql_cmd_select::execute(thd);"
+ ],
+ "my84-mon-gs-rndinit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_global_status.cc",
+  "m_status_cache.materialize_global();"
+ ],
+ "my84-mon-gs-indexinit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_global_status.cc",
+  "m_status_cache.materialize_global();",
+  2
+ ],
+ "my84-mon-gs-mat-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "int PFS_status_variable_cache::do_materialize_global() {"
+ ],
+ "my84-mon-gs-mat-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_mutex_lock(&LOCK_status);",
+  2
+ ],
+ "my84-mon-gs-mat-recur": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "if (m_current_thd->fill_status_recursion_level++ == 0) {",
+  2
+ ],
+ "my84-mon-gs-mat-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_mutex_unlock(&LOCK_status);",
+  2
+ ],
+ "my84-mon-gs-mat-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "init_show_var_array(OPT_GLOBAL, true);",
+  2
+ ],
+ "my84-mon-gs-init-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "for (auto show_var : all_status_vars) {"
+ ],
+ "my84-mon-gs-mat-visit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "PFS_connection_iterator::visit_global(false, /* hosts */"
+ ],
+ "my84-mon-gs-mat-manifest": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "manifest(m_current_thd, m_show_var_array.begin(), &status_totals, \"\", false,"
+ ],
+ "my84-mon-gs-visit-global-thd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "All_THD_visitor_adapter adapter(visitor);"
+ ],
+ "my84-mon-gs-visit-thd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "add_to_status(m_status_vars, &thd->status_var);"
+ ],
+ "my84-mon-gs-doall-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "void Global_THD_manager::do_for_all_thd(Do_THD_Impl *func) {"
+ ],
+ "my84-mon-gs-doall-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "MUTEX_LOCK(lock, &LOCK_thd_list[i]);",
+  2
+ ],
+ "my84-mon-gs-doall-each": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "std::for_each(thd_list[i].begin(), thd_list[i].end(), doit);"
+ ],
+ "my84-mon-gs-nparts": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.h",
+  "static const int NUM_PARTITIONS = 8;"
+ ],
+ "my84-mon-gs-manifest-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "for (const SHOW_VAR *show_var_iter = show_var_array;"
+ ],
+ "my84-mon-gs-manifest-func": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "((mysql_show_var_func)(var->value))(thd, &show_var_tmp, value_buf);"
+ ],
+ "my84-mon-gs-show-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "mysql_mutex_lock(&LOCK_status);"
+ ],
+ "my84-mon-gs-show-diff": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "add_diff_to_status(&global_status_var, &thd->status_var, &old_status_var);"
+ ],
+ "my84-mon-gs-cleanup-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "mysql_mutex_lock(&LOCK_status);"
+ ],
+ "my84-mon-gs-release-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "mysql_mutex_lock(&LOCK_status);",
+  2
+ ],
+ "my84-mon-gs-comstat-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "mysql_mutex_lock(&LOCK_status);"
+ ],
+ "my84-mon-gs-comstat": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "calc_sum_of_all_status(&current_global_status_var);"
+ ],
+ "my84-mon-gs-addthd-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "MUTEX_LOCK(lock_list, &LOCK_thd_list[partition]);"
+ ],
+ "my84-mon-gs-remthd-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "MUTEX_LOCK(lock_list, &LOCK_thd_list[partition]);",
+  2
+ ],
+ "my84-mon-gs-innodb-reg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "{\"Innodb\", (char *)&show_innodb_vars, SHOW_FUNC, SHOW_SCOPE_GLOBAL},"
+ ],
+ "my84-mon-gs-innodb-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static int show_innodb_vars(THD *, SHOW_VAR *var, char *) {"
+ ],
+ "my84-mon-gs-innodb-export": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_export_status();"
+ ],
+ "my84-mon-gs-srv-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "void srv_export_innodb_status(void) {"
+ ],
+ "my84-mon-gs-srv-bufstat": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "buf_get_total_stat(&stat);"
+ ],
+ "my84-mon-gs-buf-total-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "for (i = 0; i < srv_buf_pool_instances; i++) {",
+  2
+ ],
+ "my84-mon-gs-srv-monenter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "mutex_enter(&srv_innodb_monitor_mutex);",
+  3
+ ],
+ "my84-mon-gs-srv-undo-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "undo::spaces->s_lock();"
+ ],
+ "my84-mon-gs-srv-undo-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "undo::spaces->s_unlock();"
+ ],
+ "my84-mon-gs-srv-monexit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "mutex_exit(&srv_innodb_monitor_mutex);",
+  3
+ ],
+ "my84-mon-gs-monitor-enter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "mutex_enter(&srv_innodb_monitor_mutex);",
+  2
+ ],
+ "my84-mon-gs-refresh-enter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "mutex_enter(&srv_innodb_monitor_mutex);"
+ ],
+ "my84-mon-gs-open-tables": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "{\"Open_tables\", (char *)&show_open_tables, SHOW_FUNC, SHOW_SCOPE_ALL},"
+ ],
+ "my84-mon-gs-show-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "*((long *)buff) = (long)table_cache_manager.cached_tables();"
+ ],
+ "my84-mon-gs-cached-tables": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.cc",
+  "result += m_table_cache[i].cached_tables();"
+ ],
+ "my84-mon-gs-cached-note": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.cc",
+  "inexact number"
+ ],
+ "my84-mon-gs-monitor-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "bool srv_printf_innodb_monitor(FILE *file, bool nowait, ulint *trx_start_pos,"
+ ],
+ "my84-mon-gs-refresh-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "static void srv_refresh_innodb_monitor_stats(void) {"
+ ],
+ "my84-mon-gv-yacc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "NEW_PTN PT_show_variables(@$, $2, $4.wild, $4.where);"
+ ],
+ "my84-mon-gv-mk-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_nodes.cc",
+  "build_show_global_variables(m_pos, thd, lex->wild, m_where)"
+ ],
+ "my84-mon-gv-bq-tbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show_status.cc",
+  "STRING_WITH_LEN(\"global_variables\")"
+ ],
+ "my84-mon-gv-rndinit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_global_variables.cc",
+  "m_sysvar_cache.materialize_global();"
+ ],
+ "my84-mon-gv-indexinit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_global_variables.cc",
+  "m_sysvar_cache.materialize_global();",
+  2
+ ],
+ "my84-mon-gv-mat-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "int PFS_system_variable_cache::do_materialize_global() {"
+ ],
+ "my84-mon-gv-pd-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_mutex_lock(&LOCK_plugin_delete);",
+  2
+ ],
+ "my84-mon-gv-pd-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_mutex_unlock(&LOCK_plugin_delete);",
+  2
+ ],
+ "my84-mon-gv-mat-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "init_show_var_array(OPT_GLOBAL, true);"
+ ],
+ "my84-mon-gv-hash-rd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_rwlock_rdlock(&LOCK_system_variables_hash);"
+ ],
+ "my84-mon-gv-enum": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "System_variable_tracker::enumerate_sys_vars(true, m_query_scope, strict,"
+ ],
+ "my84-mon-gv-hash-un": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_rwlock_unlock(&LOCK_system_variables_hash);"
+ ],
+ "my84-mon-gv-mat-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "for (const System_variable_tracker &i : m_sys_var_tracker_array) {"
+ ],
+ "my84-mon-gv-mat-val": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "const System_variable system_var(m_current_thd, &show_var,"
+ ],
+ "my84-mon-gv-mat-push": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "m_cache.push_back(system_var);"
+ ],
+ "my84-mon-gv-gsv-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_mutex_lock(&LOCK_global_system_variables);"
+ ],
+ "my84-mon-gv-gsv-get": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "value = get_one_variable_ext(current_thread, target_thd, show_var,"
+ ],
+ "my84-mon-gv-gsv-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "mysql_mutex_unlock(&LOCK_global_system_variables);"
+ ],
+ "my84-mon-gv-init-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "void System_variable::init(THD *target_thd, const SHOW_VAR *show_var,"
+ ],
+ "my84-mon-gv-reap-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "static void reap_plugins() {"
+ ],
+ "my84-mon-gv-plugin-reap": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "mysql_mutex_lock(&LOCK_plugin_delete);"
+ ],
+ "my84-mon-gv-plugin-reap-wr": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "mysql_rwlock_wrlock(&LOCK_system_variables_hash);"
+ ],
+ "my84-mon-gv-thd-init-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "void THD::init(void) {"
+ ],
+ "my84-mon-gv-thd-init-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "plugin_thdvar_init(this, m_enable_plugins);"
+ ],
+ "my84-mon-gv-thdvar-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "void plugin_thdvar_init(THD *thd, bool enable_plugins) {"
+ ],
+ "my84-mon-gv-thdvar-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "mysql_mutex_lock(&LOCK_global_system_variables);",
+  2
+ ],
+ "my84-mon-gv-getsys-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "MUTEX_LOCK(lock, &LOCK_global_system_variables);"
+ ],
+ "my84-mon-gv-getsys-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "longlong Item_func_get_system_var::get_sys_var_safe(THD *thd, sys_var *var) {"
+ ],
+ "my84-mon-ss-y-stmt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "NEW_PTN PT_show_replica_status(@$, $4);"
+ ],
+ "my84-mon-ss-y-rule": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "SHOW REPLICA_SYM STATUS_SYM opt_channel"
+ ],
+ "my84-mon-ss-y-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "show_replica_status_stmt"
+ ],
+ "my84-mon-ss-slave-tok": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "%token<lexer.keyword> SLAVE 766"
+ ],
+ "my84-mon-ss-slave-event": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "| DISABLE_SYM ON_SYM SLAVE"
+ ],
+ "my84-mon-ss-slave-kw": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "| SLAVE"
+ ],
+ "my84-mon-ss-slave-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "| REPLICATION SLAVE"
+ ],
+ "my84-mon-ss-parse-err-yacc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "thd->syntax_error_at(*location);"
+ ],
+ "my84-mon-ss-parse-err-thd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "my_printf_error(ER_PARSE_ERROR, ER_THD(this, ER_PARSE_ERROR), MYF(0), buff,"
+ ],
+ "my84-mon-ss-noplan-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.h",
+  "if (execute_inner(thd)) return true;"
+ ],
+ "my84-mon-ss-noplan-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.h",
+  "if (check_privileges(thd)) return true;"
+ ],
+ "my84-mon-ss-cmd-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return check_global_access(thd, SUPER_ACL | REPL_CLIENT_ACL);",
+  3
+ ],
+ "my84-mon-ss-cmd-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return show_slave_status_cmd(thd);"
+ ],
+ "my84-mon-ss-cmd-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "bool show_slave_status_cmd(THD *thd) {"
+ ],
+ "my84-mon-ss-cm-rd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "channel_map.rdlock();",
+  2
+ ],
+ "my84-mon-ss-cmd-all": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "res = show_slave_status(thd);"
+ ],
+ "my84-mon-ss-cm-un": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "channel_map.unlock();",
+  10
+ ],
+ "my84-mon-ss-all-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "bool show_slave_status(THD *thd) {"
+ ],
+ "my84-mon-ss-num-inst": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "num_io_gtid_sets = channel_map.get_num_instances();"
+ ],
+ "my84-mon-ss-tsid-g": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "global_tsid_lock->wrlock();"
+ ],
+ "my84-mon-ss-gtid-str": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "sql_gtid_set_size = sql_gtid_set->to_string(&sql_gtid_set_buffer);"
+ ],
+ "my84-mon-ss-tsid-g-un": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "global_tsid_lock->unlock();"
+ ],
+ "my84-mon-ss-loop1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "for (mi_map::iterator it = channel_map.begin(); it != channel_map.end();",
+  6
+ ],
+ "my84-mon-ss-is-conf": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "if (Master_info::is_configured(mi)) {",
+  2
+ ],
+ "my84-mon-ss-conf-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_mi.h",
+  "static bool is_configured(Master_info *mi) { return mi && mi->host[0]; }"
+ ],
+ "my84-mon-ss-tsid-r": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mi->rli->get_tsid_lock()->wrlock();"
+ ],
+ "my84-mon-ss-tsid-r-un": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mi->rli->get_tsid_lock()->unlock();"
+ ],
+ "my84-mon-ss-loop2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "for (mi_map::iterator it = channel_map.begin(); it != channel_map.end();",
+  7
+ ],
+ "my84-mon-ss-send": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "if (show_slave_status_send_data(thd, mi, io_gtid_set_buffer_array[idx],"
+ ],
+ "my84-mon-ss-endrow": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "if (protocol->end_row()) goto err;"
+ ],
+ "my84-mon-ss-info-thd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&mi->info_thd_lock);"
+ ],
+ "my84-mon-ss-data": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&mi->data_lock);",
+  8
+ ],
+ "my84-mon-ss-rli-data": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&mi->rli->data_lock);",
+  2
+ ],
+ "my84-mon-ss-err": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&mi->err_lock);"
+ ],
+ "my84-mon-ss-rli-err": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&mi->rli->err_lock);"
+ ],
+ "my84-mon-ss-filter-rd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "rpl_filter->rdlock();"
+ ],
+ "my84-mon-ss-filter-un": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "rpl_filter->unlock();"
+ ],
+ "my84-mon-ss-data-un": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_unlock(&mi->data_lock);",
+  11
+ ],
+ "my84-mon-ss-start-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "bool start_slave_cmd(THD *thd) {"
+ ],
+ "my84-mon-ss-start-wr": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "channel_map.wrlock();",
+  2
+ ],
+ "my84-mon-ss-flush-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "bool flush_relay_logs_cmd(THD *thd) {"
+ ],
+ "my84-mon-ss-flush-rd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "channel_map.rdlock();",
+  4
+ ],
+ "my84-mon-ss-exec-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "int exec_relay_log_event(THD *thd, Relay_log_info *rli,"
+ ],
+ "my84-mon-ss-exec-data": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&rli->data_lock);",
+  4
+ ],
+ "my84-mon-ss-fld-host": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "new Item_empty_string(\"Source_Host\", HOSTNAME_LENGTH + 1));"
+ ],
+ "my84-mon-ss-fld-uuid": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "new Item_empty_string(\"Source_UUID\", UUID_LENGTH)"
+ ],
+ "my84-mon-ss-fld-chan": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "new Item_empty_string(\"Channel_Name\", CHANNEL_NAME_LENGTH)"
+ ],
+ "my84-mon-ss-client-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "PT_static_privilege(@$, @1, REPL_CLIENT_ACL)"
+ ],
+ "my84-mon-ss-client-kw": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "REPLICATION CLIENT_SYM"
+ ],
+ "my84-mon-sh-y-stmt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "SHOW REPLICAS_SYM"
+ ],
+ "my84-mon-sh-y-new": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "NEW_PTN PT_show_replicas(@$);"
+ ],
+ "my84-mon-sh-y-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "show_replicas_stmt"
+ ],
+ "my84-mon-sh-slave-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_yacc.yy",
+  "PT_static_privilege(@$, @1, REPL_SLAVE_ACL)"
+ ],
+ "my84-mon-sh-cmd-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return check_global_access(thd, REPL_SLAVE_ACL);",
+  3
+ ],
+ "my84-mon-sh-cmd-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return show_replicas(thd);"
+ ],
+ "my84-mon-sh-chk-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/sql_authorization.cc",
+  "my_error(ER_SPECIFIC_ACCESS_DENIED_ERROR, MYF(0), command);"
+ ],
+ "my84-mon-sh-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "bool show_replicas(THD *thd) {"
+ ],
+ "my84-mon-sh-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_lock(&LOCK_replica_list);",
+  3
+ ],
+ "my84-mon-sh-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "for (const auto &key_and_value : slave_list) {"
+ ],
+ "my84-mon-sh-endrow": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if (protocol->end_row()) {"
+ ],
+ "my84-mon-sh-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_unlock(&LOCK_replica_list);",
+  3
+ ],
+ "my84-mon-sh-unlock2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_unlock(&LOCK_replica_list);",
+  4
+ ],
+ "my84-mon-sh-map": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "malloc_unordered_map<uint32, unique_ptr_my_free<REPLICA_INFO>> slave_list{"
+ ],
+ "my84-mon-sh-reg-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "int register_replica(THD *thd, uchar *packet, size_t packet_length) {"
+ ],
+ "my84-mon-sh-reg-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_lock(&LOCK_replica_list);"
+ ],
+ "my84-mon-sh-reg-emplace": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "res = !slave_list.emplace(si->server_id, std::move(si)).second;"
+ ],
+ "my84-mon-sh-reg-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_unlock(&LOCK_replica_list);"
+ ],
+ "my84-mon-sh-unreg-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "void unregister_replica(THD *thd, bool only_mine, bool need_lock_slave_list) {"
+ ],
+ "my84-mon-sh-unreg-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if (need_lock_slave_list)"
+ ],
+ "my84-mon-sh-unreg-erase": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "slave_list.erase(it);"
+ ],
+ "my84-mon-sh-auth": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if (opt_show_replica_auth_info) {"
+ ],
+ "my84-mon-sh-dump-unreg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "unregister_replica(thd, true, true /*need_lock_slave_list=true*/);"
+ ],
+ "my84-mon-sh-dump-gtid-unreg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "unregister_replica(thd, true, true /*need_lock_slave_list=true*/);",
+  2
+ ],
+ "my84-mon-bs-sysvar": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "static Sys_var_bool Sys_log_bin(\"log_bin\", \"Whether the binary log is enabled\","
+ ],
+ "my84-mon-bs-sysvar-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "NO_CMD_LINE, DEFAULT(true));"
+ ],
+ "my84-mon-bs-getsys": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "Item *get_system_variable(Parse_context *pc, enum_var_type scope,"
+ ],
+ "my84-mon-bs-getsys-new": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "return new Item_func_get_system_var(var_tracker, resolved_scope);"
+ ],
+ "my84-mon-bs-val-int": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "return var_tracker.access_system_variable<longlong>(thd, f).value_or(0);"
+ ],
+ "my84-mon-bs-bool-type": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.h",
+  "SHOW_MY_BOOL"
+ ],
+ "my84-mon-bs-case-bool": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "case SHOW_MY_BOOL:",
+  2
+ ],
+ "my84-mon-bs-safe-bool": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "return get_sys_var_safe<bool>(thd, var);",
+  2
+ ],
+ "my84-mon-bs-cmd-priv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "bool Sql_cmd_show_binlogs::check_privileges(THD *thd) {"
+ ],
+ "my84-mon-bs-cmd-priv-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return check_global_access(thd, SUPER_ACL | REPL_CLIENT_ACL);"
+ ],
+ "my84-mon-bs-cmd-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "bool Sql_cmd_show_binlogs::execute_inner(THD *thd) { return show_binlogs(thd); }"
+ ],
+ "my84-mon-bs-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "bool show_binlogs(THD *thd) {"
+ ],
+ "my84-mon-bs-isopen": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if (!mysql_bin_log.is_open()) {"
+ ],
+ "my84-mon-bs-loglock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_lock(mysql_bin_log.get_log_lock());"
+ ],
+ "my84-mon-bs-lockindex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_bin_log.lock_index();"
+ ],
+ "my84-mon-bs-rawcur": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_bin_log.raw_get_current_log(&cur);           // dont take mutex"
+ ],
+ "my84-mon-bs-logunlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_mutex_unlock(mysql_bin_log.get_log_lock());  // lockdep, OK"
+ ],
+ "my84-mon-bs-reinit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "reinit_io_cache(index_file, READ_CACHE, (my_off_t)0, false, false);"
+ ],
+ "my84-mon-bs-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "while ((length = my_b_gets(index_file, fname, sizeof(fname))) > 1) {"
+ ],
+ "my84-mon-bs-cur": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "file_length = cur.pos; /* The active log, use the active position */"
+ ],
+ "my84-mon-bs-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if ((file = mysql_file_open(key_file_binlog, fname, O_RDONLY, MYF(0))) >="
+ ],
+ "my84-mon-bs-read": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if (mysql_file_read(file, magic, BINLOG_MAGIC_SIZE, MYF(0)) == 4 &&"
+ ],
+ "my84-mon-bs-seek": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "file_length = (ulonglong)mysql_file_seek(file, 0L, MY_SEEK_END, MYF(0));"
+ ],
+ "my84-mon-bs-close": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_file_close(file, MYF(0));"
+ ],
+ "my84-mon-bs-endrow": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "if (protocol->end_row()) {",
+  3
+ ],
+ "my84-mon-bs-unlockindex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_source.cc",
+  "mysql_bin_log.unlock_index();"
+ ],
+ "my84-mon-bs-lockindex-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "inline void lock_index() { mysql_mutex_lock(&LOCK_index); }"
+ ],
+ "my84-mon-bs-findnext-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "int MYSQL_BIN_LOG::find_next_log(LOG_INFO *linfo, bool need_lock_index) {"
+ ],
+ "my84-mon-bs-findnext": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "mysql_mutex_lock(&LOCK_index);",
+  5
+ ],
+ "my84-mon-bs-purge-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "int MYSQL_BIN_LOG::purge_logs(const char *to_log, bool included,"
+ ],
+ "my84-mon-bs-purge": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "mysql_mutex_lock(&LOCK_index);",
+  9
+ ],
+ "my84-mon-bs-reset-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "bool MYSQL_BIN_LOG::reset_logs(THD *thd, bool delete_only) {"
+ ],
+ "my84-mon-bs-reset-log": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "mysql_mutex_lock(&LOCK_log);",
+  3
+ ],
+ "my84-mon-bs-reset-index": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "mysql_mutex_lock(&LOCK_index);",
+  8
+ ],
+ "my84-mon-bs-commit-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "int MYSQL_BIN_LOG::ordered_commit(THD *thd, bool all, bool skip_commit) {"
+ ],
+ "my84-mon-bs-ordered": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "mysql_mutex_lock(&LOCK_log);",
+  11
+ ],
+ "my84-mon-pl-schema-entry": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "{\"PROCESSLIST\", processlist_fields_info, fill_schema_processlist,"
+ ],
+ "my84-mon-pl-dofill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "bool do_fill_information_schema_table(THD *thd, Table_ref *table_list,"
+ ],
+ "my84-mon-pl-fill-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "table_list->schema_table->fill_table(thd, table_list, condition);"
+ ],
+ "my84-mon-pl-fill-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "static int fill_schema_processlist(THD *thd, Table_ref *tables, Item *) {"
+ ],
+ "my84-mon-pl-fill-obj": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "Fill_process_list fill_process_list(thd, tables);"
+ ],
+ "my84-mon-pl-killed": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "if (!thd->killed) {",
+  2
+ ],
+ "my84-mon-pl-fill-run": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "Global_THD_manager::get_instance()->do_for_all_thd_copy(&fill_process_list);"
+ ],
+ "my84-mon-pl-dep": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "push_deprecated_warn(m_client_thd, \"INFORMATION_SCHEMA.PROCESSLIST\",",
+  2
+ ],
+ "my84-mon-pl-dep-count": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "deprecated_use_i_s_processlist_count++;",
+  2
+ ],
+ "my84-mon-pl-copy-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "void Global_THD_manager::do_for_all_thd_copy(Do_THD_Impl *func) {"
+ ],
+ "my84-mon-pl-copy-rm": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "MUTEX_LOCK(lock_remove, &LOCK_thd_remove[i]);"
+ ],
+ "my84-mon-pl-copy-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "mysql_mutex_lock(&LOCK_thd_list[i]);"
+ ],
+ "my84-mon-pl-copy-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "THD_array thd_list_copy(thd_list[i]);"
+ ],
+ "my84-mon-pl-copy-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "mysql_mutex_unlock(&LOCK_thd_list[i]);"
+ ],
+ "my84-mon-pl-copy-each": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "std::for_each(thd_list_copy.begin(), thd_list_copy.end(), doit);"
+ ],
+ "my84-mon-pl-op-conn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "if (!inspect_thd->is_connected(true) ||",
+  2
+ ],
+ "my84-mon-pl-op-access": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "m_client_thd->security_context()->check_access(PROCESS_ACL)"
+ ],
+ "my84-mon-pl-secctx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "MUTEX_LOCK(grd_secctx, &inspect_thd->LOCK_thd_security_ctx);",
+  2
+ ],
+ "my84-mon-pl-data-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "mysql_mutex_lock(&inspect_thd->LOCK_thd_data);",
+  2
+ ],
+ "my84-mon-pl-data-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "mysql_mutex_unlock(&inspect_thd->LOCK_thd_data);",
+  2
+ ],
+ "my84-mon-pl-query-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "mysql_mutex_lock(&inspect_thd->LOCK_thd_query);",
+  2
+ ],
+ "my84-mon-pl-query-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "mysql_mutex_unlock(&inspect_thd->LOCK_thd_query);",
+  2
+ ],
+ "my84-mon-pl-op-info": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "table->field[7]->store(query_str, width, inspect_thd->charset());"
+ ],
+ "my84-mon-pl-op-store": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "schema_table_store_record(m_client_thd, table);"
+ ],
+ "my84-mon-pl-remthd-rm": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.cc",
+  "MUTEX_LOCK(lock_remove, &LOCK_thd_remove[partition]);"
+ ],
+ "my84-mon-pl-setquery-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "void THD::set_query(LEX_CSTRING query_arg) {"
+ ],
+ "my84-mon-pl-setquery": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "mysql_mutex_lock(&LOCK_thd_query);",
+  3
+ ],
+ "my84-mon-tb-view-create": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/system_view_definition_impl.h",
+  "ss << \"CREATE OR REPLACE DEFINER=`mysql.infoschema`@`localhost` VIEW \""
+ ],
+ "my84-mon-tb-sch-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/schemata.cc",
+  "m_target_def.add_from(\"mysql.schemata sch\");"
+ ],
+ "my84-mon-tb-sch-where": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/schemata.cc",
+  "m_target_def.add_where(\"CAN_ACCESS_DATABASE(sch.name)\");"
+ ],
+ "my84-mon-tb-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "m_target_def.add_from(\"mysql.tables tbl\");"
+ ],
+ "my84-mon-tb-where": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "m_target_def.add_where(\"CAN_ACCESS_TABLE(sch.name, tbl.name)\");"
+ ],
+ "my84-mon-tb-fld-engine": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "add_field(FIELD_ENGINE, \"ENGINE\","
+ ],
+ "my84-mon-tb-fld-version": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "FIELD_VERSION, \"VERSION\","
+ ],
+ "my84-mon-tb-fld-rowfmt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"ROW_FORMAT\", \"tbl.row_format\""
+ ],
+ "my84-mon-tb-fld-createopt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "FIELD_CREATE_OPTIONS, \"CREATE_OPTIONS\","
+ ],
+ "my84-mon-tb-rows": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"INTERNAL_TABLE_ROWS(sch.name, tbl.name,\""
+ ],
+ "my84-mon-tb-datalen": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"INTERNAL_DATA_LENGTH(sch.name, tbl.name,\""
+ ],
+ "my84-mon-tb-idxlen": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"INTERNAL_INDEX_LENGTH(sch.name, tbl.name,\""
+ ],
+ "my84-mon-tb-free": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"INTERNAL_DATA_FREE(sch.name, tbl.name,\""
+ ],
+ "my84-mon-tb-autoinc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"INTERNAL_AUTO_INCREMENT(sch.name, tbl.name,\""
+ ],
+ "my84-mon-tb-stat-join": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"LEFT JOIN mysql.table_stats stat ON \""
+ ],
+ "my84-mon-tb-if-read": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "const ulonglong result = thd->lex->m_IS_table_stats.read_stat("
+ ],
+ "my84-mon-tb-if-rows": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "longlong Item_func_internal_table_rows::val_int() {"
+ ],
+ "my84-mon-tb-if-auto": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "longlong Item_func_internal_auto_increment::val_int() {"
+ ],
+ "my84-mon-tb-rs-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "ulonglong Table_statistics::read_stat("
+ ],
+ "my84-mon-tb-rs-expired": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "if (!is_persistent_statistics_expired(thd, cached_timestamp)) {"
+ ],
+ "my84-mon-tb-rs-ret": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "return table_stat_data;"
+ ],
+ "my84-mon-tb-rs-partcomment": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "The engine name for partitioned table is empty string, because the"
+ ],
+ "my84-mon-tb-rs-hton": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "const bool hton_implements_get_statistics ="
+ ],
+ "my84-mon-tb-rs-branch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "if (!partition_name && hton_implements_get_statistics)"
+ ],
+ "my84-mon-tb-rs-se": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "result = read_stat_from_SE("
+ ],
+ "my84-mon-tb-rs-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "result = read_stat_by_open_table("
+ ],
+ "my84-mon-tb-exp-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "inline bool is_persistent_statistics_expired("
+ ],
+ "my84-mon-tb-exp-zero": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "if (!cached_timestamp || !thd->variables.information_schema_stats_expiry)"
+ ],
+ "my84-mon-tb-exp-cmp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "return (time_diff > thd->variables.information_schema_stats_expiry);"
+ ],
+ "my84-mon-tb-exp-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"information_schema_stats_expiry\","
+ ],
+ "my84-mon-tb-exp-sess": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "SESSION_VAR(information_schema_stats_expiry), CMD_LINE(REQUIRED_ARG),"
+ ],
+ "my84-mon-tb-exp-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(0, LONG_TIMEOUT), DEFAULT(24 * 60 * 60), BLOCK_SIZE(1));"
+ ],
+ "my84-mon-tb-se-mdl-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "table_name_ptr.ptr(), MDL_SHARED_HIGH_PRIO, MDL_EXPLICIT);"
+ ],
+ "my84-mon-tb-se-mdl-acq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "if (thd->mdl_context.acquire_lock(&mdl_request,"
+ ],
+ "my84-mon-tb-se-get": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "} else if (!hton->get_table_statistics("
+ ],
+ "my84-mon-tb-se-mdl-rel": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "thd->mdl_context.release_lock(mdl_request.ticket);"
+ ],
+ "my84-mon-tb-se-cache": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "cache_stats_in_mem(schema_name_ptr, table_name_ptr, ha_stat);"
+ ],
+ "my84-mon-tb-se-persist": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "persist_i_s_table_stats(thd, m_stats, schema_name_ptr, table_name_ptr,"
+ ],
+ "my84-mon-tb-canpersist-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "inline bool can_persist_I_S_dynamic_statistics(THD *thd,"
+ ],
+ "my84-mon-tb-canpersist-body": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "return (thd->variables.information_schema_stats_expiry &&"
+ ],
+ "my84-mon-tb-attach": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "m_thd->begin_attachable_rw_transaction();"
+ ],
+ "my84-mon-tb-mdl-sh-row": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mdl.cc",
+  "SH        | +   +   +   +    +    +   +    +    +    -  |"
+ ],
+ "my84-mon-tb-mdl-x-row": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mdl.cc",
+  "X         | -   -   -   -    -    -   -    -    -    -  |"
+ ],
+ "my84-mon-tb-inn-reg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innobase_hton->get_table_statistics = innobase_get_table_statistics;"
+ ],
+ "my84-mon-tb-inn-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static bool innobase_get_table_statistics(",
+  2
+ ],
+ "my84-mon-tb-inn-inmem": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ib_table = dd_table_open_on_name_in_mem(norm_name, false);"
+ ],
+ "my84-mon-tb-inn-uncached": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (innodb_get_table_statistics_for_uncached("
+ ],
+ "my84-mon-tb-inn-autoinc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "stats->auto_increment_value = innobase_peek_autoinc(ib_table, false);"
+ ],
+ "my84-mon-tb-inn-free": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "calculate_delete_length_stat(ib_table, stats, current_thd);"
+ ],
+ "my84-mon-tb-inn-statinit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "dict_stats_init(ib_table);",
+  2
+ ],
+ "my84-mon-tb-inn-idxsize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "calculate_index_size_stats(ib_table, ib_table->stat_n_rows,"
+ ],
+ "my84-mon-tb-inn-close": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "dd_table_close(ib_table, thd, &mdl, false);"
+ ],
+ "my84-mon-tb-inn-peek-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "dict_table_autoinc_lock(innodb_table);"
+ ],
+ "my84-mon-tb-dict-mutex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/dict0dd.ic",
+  "dict_sys_mutex_enter();",
+  2
+ ],
+ "my84-mon-tb-dict-inmem-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/dict0dd.ic",
+  "inline dict_table_t *dd_table_open_on_name_in_mem(const char *name,"
+ ],
+ "my84-mon-tb-sh-pars": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/pars/pars0pars.cc",
+  "sym_node->table = dd_table_open_on_name_in_mem(sym_node->name, false);"
+ ],
+ "my84-mon-tb-sh-fts": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fts/fts0sql.cc",
+  "aux_table = dd_table_open_on_name_in_mem(table_name, false);"
+ ],
+ "my84-mon-tb-bytable-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "ulonglong Table_statistics::read_stat_by_open_table("
+ ],
+ "my84-mon-tb-bytable-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "open_result = open_tables_for_query("
+ ],
+ "my84-mon-tb-unc-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static bool innodb_get_table_statistics_for_uncached("
+ ],
+ "my84-mon-tb-unc-rowsearch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (!row_search_table_stats(db_name, tbl_name, stat_info)) {"
+ ],
+ "my84-mon-tb-unc-ai-mutex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "mutex_enter(&dict_persist->mutex);"
+ ],
+ "my84-mon-tb-col-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "m_target_def.add_from(\"mysql.columns col\");"
+ ],
+ "my84-mon-tb-col-extra": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "\"INTERNAL_GET_DD_COLUMN_EXTRA(ISNULL(col.generation_expression_utf8),\""
+ ],
+ "my84-mon-tb-col-where1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "\"INTERNAL_GET_VIEW_WARNING_OR_ERROR(sch.name,\""
+ ],
+ "my84-mon-tb-col-where2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "\"AND CAN_ACCESS_COLUMN(sch.name, tbl.name, \""
+ ],
+ "my84-mon-tb-persist-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "static bool persist_i_s_table_stats(THD *thd, const ha_statistics &stats,"
+ ],
+ "my84-mon-tb-persist-store": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "return store_statistics_record(thd, ts_obj.get());"
+ ],
+ "my84-mon-tb-ts-join": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "\"LEFT JOIN mysql.tablespaces ts ON \""
+ ],
+ "my84-mon-tb-inn-opendisk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ib_table = dd_table_open_on_name(thd, &mdl, norm_name, false,"
+ ],
+ "my84-mon-tb-se-flags": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "HA_STATUS_VARIABLE | HA_STATUS_TIME |",
+  3
+ ],
+ "my84-mon-ai-fld-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "FIELD_COLUMN_NAME, \"COLUMN_NAME\","
+ ],
+ "my84-mon-ai-fld-datatype": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "FIELD_DATA_TYPE, \"DATA_TYPE\","
+ ],
+ "my84-mon-ai-fld-coltype": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "FIELD_COLUMN_TYPE, \"COLUMN_TYPE\","
+ ],
+ "my84-mon-ai-fld-extra": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/columns.cc",
+  "FIELD_EXTRA, \"EXTRA\","
+ ],
+ "my84-mon-ai-fld-autoinc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "add_field(FIELD_AUTO_INCREMENT, \"AUTO_INCREMENT\","
+ ],
+ "my84-mon-mu-sel-case": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "case SQLCOM_SELECT:"
+ ],
+ "my84-mon-mu-dml-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "bool Sql_cmd_dml::execute(THD *thd) {"
+ ],
+ "my84-mon-mu-dml-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (open_tables_for_query(thd, lex->query_tables, 0)) goto err;"
+ ],
+ "my84-mon-mu-dml-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (lock_tables(thd, lex->query_tables, lex->table_count, 0)) goto err;"
+ ],
+ "my84-mon-mu-fld-host": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/auth_common.h",
+  "MYSQL_USER_FIELD_HOST = 0,"
+ ],
+ "my84-mon-mu-fld-user": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/auth_common.h",
+  "MYSQL_USER_FIELD_USER,"
+ ],
+ "my84-mon-mu-fld-select": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/auth_common.h",
+  "MYSQL_USER_FIELD_SELECT_PRIV,"
+ ],
+ "my84-mon-mu-fld-tablespace": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/auth_common.h",
+  "MYSQL_USER_FIELD_CREATE_TABLESPACE_PRIV,"
+ ],
+ "my84-mon-mu-fld-maxq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/auth_common.h",
+  "MYSQL_USER_FIELD_MAX_QUESTIONS,"
+ ],
+ "my84-mon-mu-fld-maxuc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/auth/auth_common.h",
+  "MYSQL_USER_FIELD_MAX_USER_CONNECTIONS,"
+ ],
+ "my84-mon-mu-mdl-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "if (open_table_get_mdl_lock(thd, ot_ctx, table_list, flags, &mdl_ticket) ||"
+ ],
+ "my84-mon-mu-mdl-acq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "thd->mdl_context.acquire_lock(mdl_request, ot_ctx->get_timeout());"
+ ],
+ "my84-mon-mu-tc-get": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "Table_cache *tc = table_cache_manager.get_cache(thd);",
+  2
+ ],
+ "my84-mon-mu-tc-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "tc->lock();",
+  2
+ ],
+ "my84-mon-mu-tc-gettable": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "table = tc->get_table(thd, key, key_length, &share);"
+ ],
+ "my84-mon-mu-tc-lock-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "void lock() { mysql_mutex_lock(&m_lock); }"
+ ],
+ "my84-mon-ab-isname-find": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "schema_table = find_schema_table(thd, ptr->table_name);"
+ ],
+ "my84-mon-ab-isname-err": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "my_error(ER_UNKNOWN_TABLE, MYF(0), ptr->table_name,"
+ ],
+ "my84-mon-ab-find-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "ST_SCHEMA_TABLE *find_schema_table(THD *thd, const char *table_name) {"
+ ],
+ "my84-mon-ab-find-plugin": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "if (plugin_foreach(thd, find_schema_table_in_plugin,"
+ ],
+ "my84-mon-ab-arr-start": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "ST_SCHEMA_TABLE schema_tables[] = {"
+ ],
+ "my84-mon-ab-arr-end": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "{nullptr, nullptr, nullptr, nullptr, nullptr, false}};"
+ ],
+ "my84-mon-ab-eng-make": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_nodes.cc",
+  "Sql_cmd *PT_show_engine_status::make_cmd(THD *thd) {"
+ ],
+ "my84-mon-ab-eng-resolve": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_nodes.cc",
+  "if (!m_all && resolve_engine(thd, to_lex_cstring(m_engine), false, true,",
+  3
+ ],
+ "my84-mon-ab-eng-err": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_helpers.cc",
+  "my_error(ER_UNKNOWN_STORAGE_ENGINE, MYF(0), name.str);"
+ ],
+ "my84-mon-ab-qr-itemize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_items.cc",
+  "*res = get_system_variable(pc, m_scope, m_opt_prefix, m_name, true);"
+ ],
+ "my84-mon-ab-qr-make-tracker": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "System_variable_tracker::make_tracker(to_string_view(prefix),"
+ ],
+ "my84-mon-ab-qr-access": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "if (var_tracker.access_system_variable<bool>(thd, f).value_or(true)) {"
+ ],
+ "my84-mon-ab-qr-null-return": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/item_func.cc",
+  "    return nullptr;",
+  22
+ ],
+ "my84-mon-ab-qr-tracker-plugin": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "return System_variable_tracker{Plugin{}, suffix};"
+ ],
+ "my84-mon-ab-qr-visit-plugin": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "bool System_variable_tracker::visit_plugin_variable("
+ ],
+ "my84-mon-ab-qr-find-dyn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "find_dynamic_system_variable(std::string{m_plugin.m_plugin_var_name});"
+ ],
+ "my84-mon-ab-qr-err": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "my_error(ER_UNKNOWN_SYSTEM_VARIABLE, MYF(0), get_var_name());"
+ ],
+ "my84-mon-ab-qr-rdlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "mysql_rwlock_rdlock(&LOCK_system_variables_hash);",
+  2
+ ],
+ "my84-mon-ab-qr-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "mysql_rwlock_unlock(&LOCK_system_variables_hash);",
+  2
+ ],
+ "my84-mon-gs-visit-global-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "visitor->visit_global();"
+ ],
+ "my84-mon-gs-visit-global-add": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "add_to_status(m_status_vars, &global_status_var);"
+ ],
+ "my84-mon-gs-adapter-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "m_visitor->visit_THD(thd)"
+ ],
+ "my84-mon-gs-export-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_export_innodb_status();"
+ ],
+ "my84-mon-ss-exec-unlock-mta": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_unlock(&rli->data_lock);",
+  6
+ ],
+ "my84-mon-ss-exec-relock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_lock(&rli->data_lock);",
+  5
+ ],
+ "my84-mon-ss-apply-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "exec_res = apply_event_and_update_pos(ptr_ev, thd, rli);"
+ ],
+ "my84-mon-ss-apply-delay-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "if (sql_delay_event(ev, thd, rli))"
+ ],
+ "my84-mon-ss-delay-unlock-sleep": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_unlock(&rli->data_lock);",
+  3
+ ],
+ "my84-mon-ss-delay-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_unlock(&rli->data_lock);",
+  4
+ ],
+ "my84-mon-ss-apply-unlock-skip": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "mysql_mutex_unlock(&rli->data_lock);",
+  5
+ ],
+ "my84-mon-tb-mdl-alter-upg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_table.cc",
+  "if (thd->mdl_context.upgrade_shared_lock(table->mdl_ticket, MDL_EXCLUSIVE,"
+ ],
+ "my84-mon-tb-se-stat-cached": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "is_stat_cached_in_mem(schema_name_ptr, table_name_ptr, partition_name))"
+ ],
+ "my84-mon-tb-se-stat-cached-ret": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/info_schema/table_stats.cc",
+  "return get_stat(stype);"
+ ],
+ "my84-mon-tb-inn-uncached-ret": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "return (false);",
+  17
+ ],
+ "my84-mon-tb-inn-uncached-ai": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "stats->auto_increment_value = innodb_get_auto_increment_for_uncached("
+ ],
+ "my84-mon-tb-inn-uncached-ai-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static uint64_t innodb_get_auto_increment_for_uncached("
+ ],
+ "my84-mon-mu-tc-instance": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "return &m_table_cache[thd->thread_id() % table_cache_instances];"
+ ],
+ "my84-mon-ab-isname-sysview": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "ptr->is_system_view = dd::get_dictionary()->is_system_view_name("
+ ],
+ "my84-mon-ab-isname-sysview-if": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "if (ptr->is_system_view) {"
+ ],
+ "my84-mon-aw-chloop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "m_pos.has_more_channels(channel_map.get_max_channels());"
+ ],
+ "my84-mon-aw-dl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "MUTEX_LOCK(lock, &mi->rli->data_lock);"
+ ],
+ "my84-mon-aw-dl-comment": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "// prevent worker deletion"
+ ],
+ "my84-mon-aw-guard": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "const Rdlock_guard<Multisource_info> channel_map_guard{channel_map};"
+ ],
+ "my84-mon-aw-jobs": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "MUTEX_LOCK(lock, &w->jobs_lock);"
+ ],
+ "my84-mon-aw-lockmacro": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "include/mutex_lock.h",
+  "#define MUTEX_LOCK(NAME, X) const Mutex_lock NAME(X, __FILE__, __LINE__)"
+ ],
+ "my84-mon-aw-maxch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_msr.h",
+  "static const unsigned int MAX_CHANNELS = 256;"
+ ],
+ "my84-mon-aw-mkw": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "int table_replication_applier_status_by_worker::make_row(Slave_worker *w) {"
+ ],
+ "my84-mon-aw-nohost": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "if (!mi->host[0]) {"
+ ],
+ "my84-mon-aw-nomi": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "if (mi == nullptr) {"
+ ],
+ "my84-mon-aw-norli": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "if (mi->rli == nullptr) {"
+ ],
+ "my84-mon-aw-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "true, /* perpetual */"
+ ],
+ "my84-mon-aw-ret-single": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "return 0;"
+ ],
+ "my84-mon-aw-ret-worker": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "return 0;",
+  2
+ ],
+ "my84-mon-aw-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "int table_replication_applier_status_by_worker::rnd_next() {"
+ ],
+ "my84-mon-aw-show-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_replica.cc",
+  "static bool show_slave_status_send_data("
+ ],
+ "my84-mon-aw-single": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "/* Single Thread Slave */"
+ ],
+ "my84-mon-aw-wc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "wc = mi->rli->get_worker_count();"
+ ],
+ "my84-mon-aw-wloop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "for (; m_pos.m_index_2 < wc; m_pos.next_worker()) {"
+ ],
+ "my84-mon-cm-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  4
+ ],
+ "my84-mon-cm-alloc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buddy.cc",
+  "mutex_enter(&buf_pool->zip_free_mutex);"
+ ],
+ "my84-mon-cm-alloc-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buddy.cc",
+  "static buf_buddy_free_t *buf_buddy_alloc_zip(buf_pool_t *buf_pool, ulint i) {"
+ ],
+ "my84-mon-cm-bpi-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_ULONG(buffer_pool_instances, srv_buf_pool_instances,"
+ ],
+ "my84-mon-cm-buddy-sizes": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0types.h",
+  "#define BUF_BUDDY_SIZES (UNIV_PAGE_SIZE_SHIFT - BUF_BUDDY_LOW_SHIFT)"
+ ],
+ "my84-mon-cm-fill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "return (i_s_cmpmem_fill_low(thd, tables, false));"
+ ],
+ "my84-mon-cm-iloop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (ulint i = 0; i < srv_buf_pool_instances; i++) {"
+ ],
+ "my84-mon-cm-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_cmpmem_fill;"
+ ],
+ "my84-mon-cm-instcol": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "table->field[1]->store(i, true);"
+ ],
+ "my84-mon-cm-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "mutex_enter(&buf_pool->zip_free_mutex);"
+ ],
+ "my84-mon-cm-low": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "static int i_s_cmpmem_fill_low(THD *thd, Table_ref *tables, bool reset) {"
+ ],
+ "my84-mon-cm-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "STRUCT_FLD(name, \"INNODB_CMPMEM\"),"
+ ],
+ "my84-mon-cm-page-shift": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/univ.i",
+  "#define UNIV_PAGE_SIZE_SHIFT srv_page_size_shift"
+ ],
+ "my84-mon-cm-pgsize-ro": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "PLUGIN_VAR_OPCMDARG | PLUGIN_VAR_READONLY |"
+ ],
+ "my84-mon-cm-pgsize-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_ULONG(page_size, srv_page_size,"
+ ],
+ "my84-mon-cm-shift-set": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_page_size_shift = page_size_validate(srv_page_size);"
+ ],
+ "my84-mon-cm-store": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (schema_table_store_record(thd, table)) {",
+  2
+ ],
+ "my84-mon-cm-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "mutex_exit(&buf_pool->zip_free_mutex);"
+ ],
+ "my84-mon-cm-x1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (uint x = 0; x <= BUF_BUDDY_SIZES; x++) {"
+ ],
+ "my84-mon-cm-x2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (uint x = 0; x <= BUF_BUDDY_SIZES; x++) {",
+  2
+ ],
+ "my84-mon-cmp-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  2
+ ],
+ "my84-mon-cmp-body": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "table->field[1]->store(zip_stat->compressed, true);"
+ ],
+ "my84-mon-cmp-fill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "return (i_s_cmp_fill_low(thd, tables, cond, false));"
+ ],
+ "my84-mon-cmp-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_cmp_fill;"
+ ],
+ "my84-mon-cmp-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (uint i = 0; i < PAGE_ZIP_SSIZE_MAX; i++) {"
+ ],
+ "my84-mon-cmp-low": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "static int i_s_cmp_fill_low(THD *thd,          /*!< in: thread */"
+ ],
+ "my84-mon-cmp-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "STRUCT_FLD(name, \"INNODB_CMP\"),"
+ ],
+ "my84-mon-cmp-nomutex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "The cumulated counts are not protected by any"
+ ],
+ "my84-mon-cmp-shift-max": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/univ.i",
+  "constexpr uint32_t UNIV_ZIP_SIZE_SHIFT_MAX = 14;"
+ ],
+ "my84-mon-cmp-shift-min": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/univ.i",
+  "constexpr uint32_t UNIV_ZIP_SIZE_SHIFT_MIN = 10;"
+ ],
+ "my84-mon-cmp-ssize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/page0types.h",
+  "UNIV_ZIP_SIZE_SHIFT_MAX - UNIV_ZIP_SIZE_SHIFT_MIN + 1;"
+ ],
+ "my84-mon-cmp-stat": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "page_zip_stat_t *zip_stat = &page_zip_stat[i];"
+ ],
+ "my84-mon-cmp-store": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (schema_table_store_record(thd, table)) {"
+ ],
+ "my84-mon-ew-all": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "PFS_object_iterator::visit_all_tables(&visitor);"
+ ],
+ "my84-mon-ew-all-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "PFS_object_iterator::visit_all_tables(&visitor);",
+  2
+ ],
+ "my84-mon-ew-fm": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "PFS_instance_iterator::visit_file_instances(klass, &visitor);"
+ ],
+ "my84-mon-ew-mm": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "PFS_instance_iterator::visit_mutex_instances(klass, &visitor);"
+ ],
+ "my84-mon-ew-mutex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "mutex_class = find_mutex_class(m_pos.m_index_2);"
+ ],
+ "my84-mon-ew-mx-cls": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"performance_schema_max_mutex_classes\","
+ ],
+ "my84-mon-ew-mx-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_MAX_MUTEX_CLASS)"
+ ],
+ "my84-mon-ew-mx-n": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_MAX_MUTEX_CLASS 350"
+ ],
+ "my84-mon-ew-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "false, /* perpetual */"
+ ],
+ "my84-mon-ew-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "return wait_class_max;"
+ ],
+ "my84-mon-ew-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "int table_ews_global_by_event_name::rnd_next() {"
+ ],
+ "my84-mon-ew-tbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "return make_table_io_row(&global_table_io_class);"
+ ],
+ "my84-mon-ew-tbl-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "return make_table_lock_row(&global_table_lock_class);"
+ ],
+ "my84-mon-ew-v-fi": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_file_iterator it = global_file_container.iterate();",
+  2
+ ],
+ "my84-mon-ew-v-fi-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "void PFS_instance_iterator::visit_file_instances("
+ ],
+ "my84-mon-ew-v-hd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "global_table_container.apply(proc_handles);"
+ ],
+ "my84-mon-ew-v-mcls": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (pfs->m_class == klass) {"
+ ],
+ "my84-mon-ew-v-mcont": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_mutex_iterator it = global_mutex_container.iterate();",
+  2
+ ],
+ "my84-mon-ew-v-mi": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "void PFS_instance_iterator::visit_mutex_instances("
+ ],
+ "my84-mon-ew-v-sh": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "global_table_share_container.apply(proc_shares);"
+ ],
+ "my84-mon-ew-v-single": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (klass->is_singleton()) {"
+ ],
+ "my84-mon-fe-cont-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_file, 4 * 1024, 4 * 1024>"
+ ],
+ "my84-mon-fe-cont-max": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "m_max = PFS_PAGE_COUNT * PFS_PAGE_SIZE;"
+ ],
+ "my84-mon-fe-cont-on": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "#define USE_SCALABLE"
+ ],
+ "my84-mon-fe-cont-unbounded": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "/* max_size = -1 means unbounded allocation */"
+ ],
+ "my84-mon-fe-fc-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_MAX_FILE_CLASS)"
+ ],
+ "my84-mon-fe-fc-n": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_MAX_FILE_CLASS 80"
+ ],
+ "my84-mon-fe-fi-autoscale": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_AUTOSCALE_VALUE (-1)"
+ ],
+ "my84-mon-fe-fi-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(-1, 1024 * 1024), DEFAULT(PFS_AUTOSCALE_VALUE), BLOCK_SIZE(1),",
+  3
+ ],
+ "my84-mon-fe-fi-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_instr.cc",
+  "if (global_file_container.init(param->m_file_sizing)) {"
+ ],
+ "my84-mon-fe-fi-param": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "READ_ONLY GLOBAL_VAR(pfs_param.m_file_sizing), CMD_LINE(REQUIRED_ARG),"
+ ],
+ "my84-mon-fe-fi-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"performance_schema_max_file_instances\","
+ ],
+ "my84-mon-fe-find": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "file_class = find_file_class(m_pos.m_index);"
+ ],
+ "my84-mon-fe-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "false, /* perpetual */"
+ ],
+ "my84-mon-fe-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "return file_class_max;"
+ ],
+ "my84-mon-fe-vis": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "PFS_instance_iterator::visit_file_instances(file_class, &visitor);"
+ ],
+ "my84-mon-fi-close": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs.cc",
+  "release_file(file);"
+ ],
+ "my84-mon-fi-dec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_instr.cc",
+  "pfs->m_file_stat.m_open_count--;"
+ ],
+ "my84-mon-fi-delete": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs.cc",
+  "destroy_file(thread, file, !file->m_temporary);"
+ ],
+ "my84-mon-fi-destroy": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_instr.cc",
+  "global_file_container.deallocate(pfs);",
+  2
+ ],
+ "my84-mon-fi-endopt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "end_optimistic_lock(&lock)"
+ ],
+ "my84-mon-fi-it": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "PFS_file_iterator it = global_file_container.iterate(m_pos.m_index);"
+ ],
+ "my84-mon-fi-key": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "KEY (FILE_NAME) USING HASH"
+ ],
+ "my84-mon-fi-opt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "pfs->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-mon-fi-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "false, /* perpetual */"
+ ],
+ "my84-mon-fi-release-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_instr.cc",
+  "void release_file(PFS_file *pfs) {"
+ ],
+ "my84-mon-fi-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "int table_file_summary_by_instance::rnd_next() {"
+ ],
+ "my84-mon-gr-g-chk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "if (!is_group_replication_plugin_loaded()) {"
+ ],
+ "my84-mon-gr-g-eof": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "return HA_ERR_END_OF_FILE;"
+ ],
+ "my84-mon-gr-g-info": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "if (get_group_replication_group_members_info(index, callbacks)) {"
+ ],
+ "my84-mon-gr-g-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "for (m_pos.set_at(&m_next_pos); m_pos.m_index < get_row_count();"
+ ],
+ "my84-mon-gr-g-mk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "int table_replication_group_members::make_row(uint index) {"
+ ],
+ "my84-mon-gr-g-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "true, /* perpetual */"
+ ],
+ "my84-mon-gr-g-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "return get_group_replication_members_number_info();"
+ ],
+ "my84-mon-gr-g-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_members.cc",
+  "int table_replication_group_members::rnd_next() {"
+ ],
+ "my84-mon-gr-loaded": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "bool is_group_replication_plugin_loaded() {"
+ ],
+ "my84-mon-gr-lock1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "my_plugin_lock_by_name(nullptr, group_replication_plugin_name_str,"
+ ],
+ "my84-mon-gr-lock1-unlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "plugin_unlock(nullptr, plugin);"
+ ],
+ "my84-mon-gr-macro": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.h",
+  "#define my_plugin_lock_by_name(A, B, C)"
+ ],
+ "my84-mon-gr-mem-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "bool get_group_replication_group_members_info("
+ ],
+ "my84-mon-gr-mem-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "my_plugin_lock_by_name(nullptr, group_replication_plugin_name_str,",
+  8
+ ],
+ "my84-mon-gr-num": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "unsigned int get_group_replication_members_number_info() {"
+ ],
+ "my84-mon-gr-num-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "result = plugin_handle->get_members_number_info();"
+ ],
+ "my84-mon-gr-plk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "plugin_ref plugin_lock_by_name(THD *thd, const LEX_CSTRING &name, int type) {"
+ ],
+ "my84-mon-gr-plk-m": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "mysql_mutex_lock(&LOCK_plugin);",
+  3
+ ],
+ "my84-mon-gr-plk-u": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_plugin.cc",
+  "mysql_mutex_unlock(&LOCK_plugin);",
+  14
+ ],
+ "my84-mon-gr-s-chk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "if (!is_group_replication_plugin_loaded()) {"
+ ],
+ "my84-mon-gr-s-eof": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "return HA_ERR_END_OF_FILE;"
+ ],
+ "my84-mon-gr-s-info": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "if (get_group_replication_group_member_stats_info(index, callbacks)) {"
+ ],
+ "my84-mon-gr-s-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "m_pos.m_index < get_row_count();"
+ ],
+ "my84-mon-gr-s-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "true, /* perpetual */"
+ ],
+ "my84-mon-gr-s-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "return get_group_replication_members_number_info();"
+ ],
+ "my84-mon-gr-s-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_replication_group_member_stats.cc",
+  "int table_replication_group_member_stats::rnd_next() {"
+ ],
+ "my84-mon-gr-stat-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "bool get_group_replication_group_member_stats_info("
+ ],
+ "my84-mon-gr-stat-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_group_replication.cc",
+  "my_plugin_lock_by_name(nullptr, group_replication_plugin_name_str,",
+  9
+ ],
+ "my84-mon-im-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  5
+ ],
+ "my84-mon-im-approx-case": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "case MONITOR_OVLD_BUF_OLDEST_LSN_APPROX:"
+ ],
+ "my84-mon-im-approx-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "{\"log_lsn_buf_pool_oldest_approx\", \"log\","
+ ],
+ "my84-mon-im-approx-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "lsn_t buf_pool_get_oldest_modification_approx(void) {"
+ ],
+ "my84-mon-im-callfill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "i_s_metrics_fill(thd, tables->table);"
+ ],
+ "my84-mon-im-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "Item *)            /*!< in: condition (not used) */",
+  2
+ ],
+ "my84-mon-im-default-on-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_mon_default_on();"
+ ],
+ "my84-mon-im-default-on-flag": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "monitor_type & MONITOR_DEFAULT_ON"
+ ],
+ "my84-mon-im-default-on-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "void srv_mon_default_on(void) {"
+ ],
+ "my84-mon-im-dofill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/iterators/composite_iterators.cc",
+  "if (do_fill_information_schema_table(thd(), m_table_list, m_condition)) {"
+ ],
+ "my84-mon-im-exist": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (monitor_info->monitor_type & MONITOR_EXISTING && MONITOR_IS_ON(count)) {"
+ ],
+ "my84-mon-im-fillfn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "static int i_s_metrics_fill_table("
+ ],
+ "my84-mon-im-fl-enter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_flush_list_mutex_enter(buf_pool);"
+ ],
+ "my84-mon-im-fl-exit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_flush_list_mutex_exit(buf_pool);"
+ ],
+ "my84-mon-im-fl-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "for (ulint i = 0; i < srv_buf_pool_instances; i++) {"
+ ],
+ "my84-mon-im-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_metrics_fill_table;"
+ ],
+ "my84-mon-im-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (count = 0; count < NUM_MONITOR; count++) {"
+ ],
+ "my84-mon-im-lwm-case": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "value = (mon_type_t)buf_pool_get_oldest_modification_lwm();"
+ ],
+ "my84-mon-im-lwm-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0mon.cc",
+  "{\"log_lsn_buf_pool_oldest_lwm\", \"log\","
+ ],
+ "my84-mon-im-lwm-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "const lsn_t lsn = buf_pool_get_oldest_modification_approx();"
+ ],
+ "my84-mon-im-mat-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/iterators/composite_iterators.cc",
+  "bool MaterializeInformationSchemaTableIterator::Init() {"
+ ],
+ "my84-mon-im-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "STRUCT_FLD(name, \"INNODB_METRICS\"),"
+ ],
+ "my84-mon-im-numon": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/srv0mon.h",
+  "NUM_MONITOR"
+ ],
+ "my84-mon-im-recalc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "srv_mon_process_existing_counter((monitor_id_t)count, MONITOR_GET_VALUE);"
+ ],
+ "my84-mon-im-skip": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if ((monitor_info->monitor_type & MONITOR_MODULE) ||"
+ ],
+ "my84-mon-im-status-fld": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "{STRUCT_FLD(field_name, \"STATUS\"), STRUCT_FLD(field_length, NAME_LEN + 1),"
+ ],
+ "my84-mon-im-status-on": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "OK(field_store_string(fields[METRIC_STATUS], \"enabled\"));"
+ ],
+ "my84-mon-im-store": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "OK(schema_table_store_record(thd, table_to_fill));"
+ ],
+ "my84-mon-me-builtin": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "pfs_builtin = find_builtin_memory_class(m_pos.m_index_2);"
+ ],
+ "my84-mon-me-glob": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "if (klass->is_global()) {"
+ ],
+ "my84-mon-me-m-find": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "pfs = find_memory_class(m_pos.m_index_2);"
+ ],
+ "my84-mon-me-mc-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_MAX_MEMORY_CLASS)"
+ ],
+ "my84-mon-me-mc-n": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_MAX_MEMORY_CLASS 470"
+ ],
+ "my84-mon-me-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "false, /* perpetual */"
+ ],
+ "my84-mon-me-pk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "PRIMARY KEY (EVENT_NAME)"
+ ],
+ "my84-mon-me-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "return memory_class_max;"
+ ],
+ "my84-mon-me-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "int table_mems_global_by_event_name::rnd_next() {"
+ ],
+ "my84-mon-me-v-acct": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_account_iterator it = global_account_container.iterate();"
+ ],
+ "my84-mon-me-v-host": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_host_iterator it = global_host_container.iterate();"
+ ],
+ "my84-mon-me-v-thr": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_thread_iterator it = global_thread_container.iterate();"
+ ],
+ "my84-mon-me-vg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "PFS_connection_iterator::visit_global(true,  /* hosts */"
+ ],
+ "my84-mon-me-vg-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "void PFS_connection_iterator::visit_global(bool with_hosts, bool with_users,"
+ ],
+ "my84-mon-pf-default": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "CMD_LINE(OPT_ARG), DEFAULT(true),"
+ ],
+ "my84-mon-pf-enabled": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/ha_perfschema.cc",
+  "(pfs_initialized && (pfs_enabled || m_table_share->m_perpetual))"
+ ],
+ "my84-mon-pf-rndnext-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/ha_perfschema.cc",
+  "int result = m_table->rnd_next();"
+ ],
+ "my84-mon-pf-rndnext-en": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/ha_perfschema.cc",
+  "if (!PFS_ENABLED()) {",
+  4
+ ],
+ "my84-mon-pf-rndnext-read": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/ha_perfschema.cc",
+  "result = m_table->read_row(table, buf, table->field);"
+ ],
+ "my84-mon-pf-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "Sys_var_bool Sys_pfs_enabled(\"performance_schema\","
+ ],
+ "my84-mon-sd-asize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_AUTOSIZE_VALUE (-1)"
+ ],
+ "my84-mon-sd-b1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "for (index = 0; index < NUMBER_OF_BUCKETS; index++) {"
+ ],
+ "my84-mon-sd-b2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "for (index = 0; index < NUMBER_OF_BUCKETS; index++) {",
+  2
+ ],
+ "my84-mon-sd-count0": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (count_star == 0) {"
+ ],
+ "my84-mon-sd-ddef": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(-1, 1024 * 1024), DEFAULT(PFS_AUTOSIZE_VALUE), BLOCK_SIZE(1),"
+ ],
+ "my84-mon-sd-dmax": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_digest.cc",
+  "digest_max = param->m_digest_sizing;"
+ ],
+ "my84-mon-sd-dtext": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_helper.cc",
+  "compute_digest_text(&pfs->m_digest_storage, &m_digest_text);"
+ ],
+ "my84-mon-sd-dvar": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"performance_schema_digests_size\","
+ ],
+ "my84-mon-sd-est": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "return &small_data;"
+ ],
+ "my84-mon-sd-first": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (digest_stat->m_first_seen != 0) {"
+ ],
+ "my84-mon-sd-large": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "    10000,"
+ ],
+ "my84-mon-sd-large-ret": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "return &large_data;"
+ ],
+ "my84-mon-sd-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "for (m_pos.set_at(&m_next_pos); m_pos.m_index < digest_max; m_pos.next()) {"
+ ],
+ "my84-mon-sd-medium": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "PFS_sizing_data medium_data = {"
+ ],
+ "my84-mon-sd-medium-ret": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "return &medium_data;"
+ ],
+ "my84-mon-sd-mk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "int table_esms_by_digest::make_row(PFS_statements_digest_stat *digest_stat) {"
+ ],
+ "my84-mon-sd-nb": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_histogram.h",
+  "#define NUMBER_OF_BUCKETS 450"
+ ],
+ "my84-mon-sd-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "false, /* perpetual */"
+ ],
+ "my84-mon-sd-pop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (digest_stat->m_lock.is_populated()) {"
+ ],
+ "my84-mon-sd-rdall": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (read_all || bitmap_is_set(table->read_set, f->field_index())) {"
+ ],
+ "my84-mon-sd-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "int table_esms_by_digest::rnd_next() {"
+ ],
+ "my84-mon-sd-sample": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "format_sqltext(digest_stat->m_query_sample,"
+ ],
+ "my84-mon-sd-schema-col": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "SCHEMA_NAME VARCHAR(64),"
+ ],
+ "my84-mon-sd-small": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "PFS_sizing_data small_data = {"
+ ],
+ "my84-mon-st-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return check_global_access(thd, PROCESS_ACL);",
+  2
+ ],
+ "my84-mon-st-ahi-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0sea.cc",
+  "static void btr_search_update_hash_ref(buf_block_t *block,"
+ ],
+ "my84-mon-st-ahi-latch-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.ic",
+  "static inline rw_lock_t *btr_get_search_latch(const dict_index_t *index) {"
+ ],
+ "my84-mon-st-ahi-latch-ret": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.ic",
+  "return &btr_get_search_part(index).latch;"
+ ],
+ "my84-mon-st-ahi-part": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.ic",
+  "return btr_search_sys->parts[index_slot];"
+ ],
+ "my84-mon-st-ahi-x": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0sea.cc",
+  "if (!btr_search_x_lock_nowait(cursor->index, UT_LOCATION_HERE)) {"
+ ],
+ "my84-mon-st-ahidef": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, 8, 1, 512, 0);"
+ ],
+ "my84-mon-st-ahilock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "rw_lock_s_lock(&part.latch, UT_LOCATION_HERE);"
+ ],
+ "my84-mon-st-ahiloop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "for (ulint i = 0; i < btr_ahi_parts; ++i) {"
+ ],
+ "my84-mon-st-ahiparts": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "adaptive_hash_index_parts, btr_ahi_parts,"
+ ],
+ "my84-mon-st-aio": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "os_aio_print(file);"
+ ],
+ "my84-mon-st-aiomtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "mutex_enter(&m_mutex);",
+  2
+ ],
+ "my84-mon-st-all": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "void lock_print_info_all_transactions(FILE *file) {"
+ ],
+ "my84-mon-st-bufio": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "buf_print_io(file);"
+ ],
+ "my84-mon-st-bufloop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "for (i = 0; i < srv_buf_pool_instances; i++) {",
+  7
+ ],
+ "my84-mon-st-bufpool": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_stats_get_pool_info(buf_pool, i, pool_info);"
+ ],
+ "my84-mon-st-case": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "return (innodb_show_status(hton, thd, stat_print) != 0);"
+ ],
+ "my84-mon-st-dl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0wait.cc",
+  "locksys::Global_exclusive_latch_guard gurad{UT_LOCATION_HERE};"
+ ],
+ "my84-mon-st-dl-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0wait.cc",
+  "static bool lock_wait_check_candidate_cycle("
+ ],
+ "my84-mon-st-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "return ha_show_status(thd, lex->create_info->db_type, HA_ENGINE_STATUS);"
+ ],
+ "my84-mon-st-fk": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0ins.cc",
+  "locksys::Global_exclusive_latch_guard guard{UT_LOCATION_HERE};"
+ ],
+ "my84-mon-st-fk-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0ins.cc",
+  "static void row_ins_foreign_trx_print(trx_t *trx)"
+ ],
+ "my84-mon-st-fmtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "mutex_enter(&srv_monitor_file_mutex);"
+ ],
+ "my84-mon-st-fp-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "char *fil_space_get_first_path(space_id_t space_id) {"
+ ],
+ "my84-mon-st-fp-mtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "shard->mutex_acquire();",
+  9
+ ],
+ "my84-mon-st-fread": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "flen = fread(str, 1, flen, srv_monitor_file);"
+ ],
+ "my84-mon-st-gx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0guards.cc",
+  "lock_sys->latches.global_latch.x_lock(location);"
+ ],
+ "my84-mon-st-hass": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "db_type->show_status(db_type, thd, stat_print, stat)"
+ ],
+ "my84-mon-st-hton": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innobase_hton->show_status = innobase_show_status;"
+ ],
+ "my84-mon-st-iter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "m_trx_list = &trx_sys->rw_trx_list;"
+ ],
+ "my84-mon-st-lock-table": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "locksys::Shard_latch_guard table_latch_guard{UT_LOCATION_HERE, *table};"
+ ],
+ "my84-mon-st-lockmon-if": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "if (monitor) {"
+ ],
+ "my84-mon-st-locks-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "srv_printf_locks_and_transactions(file, trx_start_pos);",
+  2
+ ],
+ "my84-mon-st-locksdef": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "nullptr, nullptr, false);",
+  15
+ ],
+ "my84-mon-st-locksvar": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_BOOL(status_output_locks, srv_print_innodb_lock_monitor,"
+ ],
+ "my84-mon-st-logf": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0log.cc",
+  "log_files_mutex_enter(log);"
+ ],
+ "my84-mon-st-logfx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0log.cc",
+  "log_files_mutex_exit(log);"
+ ],
+ "my84-mon-st-logl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0log.cc",
+  "log_limits_mutex_enter(log);"
+ ],
+ "my84-mon-st-logprint": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "log_print(*log_sys, file);"
+ ],
+ "my84-mon-st-logprint-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0log.cc",
+  "void log_print(const log_t &log, FILE *file) {"
+ ],
+ "my84-mon-st-logw": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "log_files_mutex_enter(*log_sys);"
+ ],
+ "my84-mon-st-logw-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "static void log_writer_wait_on_consumers("
+ ],
+ "my84-mon-st-max": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "const long MAX_STATUS_SIZE = 1048576;"
+ ],
+ "my84-mon-st-mexit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "mutex_exit(&srv_innodb_monitor_mutex);",
+  2
+ ],
+ "my84-mon-st-monitor": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "bool monitor = srv_print_innodb_lock_monitor;"
+ ],
+ "my84-mon-st-notstarted": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "ut_list_map(trx_sys->mysql_trx_list, print_not_started);"
+ ],
+ "my84-mon-st-nowait": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "locksys::Global_exclusive_try_latch guard{UT_LOCATION_HERE};"
+ ],
+ "my84-mon-st-print": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_printf_innodb_monitor(srv_monitor_file, false, &trx_list_start,"
+ ],
+ "my84-mon-st-printlatched": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "trx_print_latched(file, trx, 3000);"
+ ],
+ "my84-mon-st-printthd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "innobase_mysql_print_thd(f, trx->mysql_thd,"
+ ],
+ "my84-mon-st-pt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/parse_tree_nodes.h",
+  ": PT_show_engine_base(pos, SQLCOM_SHOW_ENGINE_STATUS, opt_engine) {}"
+ ],
+ "my84-mon-st-queries-line": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "queries inside InnoDB"
+ ],
+ "my84-mon-st-rec-ins": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "locksys::Shard_latch_guard guard{UT_LOCATION_HERE, block->get_page_id()};",
+  7
+ ],
+ "my84-mon-st-resv": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "n_reserved = fil_space_get_n_reserved_extents(0);"
+ ],
+ "my84-mon-st-resv-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "ulint fil_space_get_n_reserved_extents(space_id_t space_id) {"
+ ],
+ "my84-mon-st-resv-mtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "shard->mutex_acquire();",
+  26
+ ],
+ "my84-mon-st-rowops": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "\"ROW OPERATIONS\\n\""
+ ],
+ "my84-mon-st-secctx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "fputs(thd_security_context(thd, buffer.data(), buffer.size(), max_query_len),"
+ ],
+ "my84-mon-st-secq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_thd_api.cc",
+  "mysql_mutex_lock(&thd->LOCK_thd_query);"
+ ],
+ "my84-mon-st-sg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/lock0guards.h",
+  "class Shard_latch_guard {"
+ ],
+ "my84-mon-st-sg-s": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0guards.cc",
+  "lock_sys->latches.global_latch.s_lock(location);"
+ ],
+ "my84-mon-st-sysexit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "mutex_exit(&trx_sys->mutex);",
+  4
+ ],
+ "my84-mon-st-sysmtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "mutex_enter(&trx_sys->mutex);",
+  4
+ ],
+ "my84-mon-st-trxprint-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "void trx_print(FILE *f, const trx_t *trx, ulint max_query_len) {"
+ ],
+ "my84-mon-st-trxprint-mtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "mutex_enter(&trx_sys->mutex);"
+ ],
+ "my84-mon-st-try": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0guards.cc",
+  "global_latch.try_x_lock(location)"
+ ],
+ "my84-mon-st-views-line": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "read views open inside InnoDB"
+ ],
+ "my84-mon-st-waitmvcc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_trx_print_wait_and_mvcc_state(file, trx);"
+ ],
+ "my84-mon-st-xguard": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0srv.cc",
+  "locksys::Global_exclusive_latch_guard guard{UT_LOCATION_HERE};"
+ ],
+ "my84-mon-sus-a-visit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_accounts.cc",
+  "PFS_connection_iterator::visit_account(pfs, true, /* threads */"
+ ],
+ "my84-mon-sus-acct-cont": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_account, 128, 128, PFS_account_array,"
+ ],
+ "my84-mon-sus-alg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "my84-mon-sus-cm": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/CMakeLists.txt",
+  "views/p_s/x_user_summary.sql"
+ ],
+ "my84-mon-sus-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "SQL SECURITY INVOKER"
+ ],
+ "my84-mon-sus-f-alg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_file_io.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "my84-mon-sus-f-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_file_io.sql",
+  "FROM performance_schema.events_waits_summary_by_user_by_event_name"
+ ],
+ "my84-mon-sus-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "FROM performance_schema.accounts"
+ ],
+ "my84-mon-sus-grp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "GROUP BY IF(accounts.user IS NULL, 'background', accounts.user)"
+ ],
+ "my84-mon-sus-j1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "LEFT JOIN sys.x$user_summary_by_statement_latency AS stmt ON"
+ ],
+ "my84-mon-sus-j2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "LEFT JOIN sys.x$user_summary_by_file_io AS io ON"
+ ],
+ "my84-mon-sus-j3": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "LEFT JOIN sys.x$memory_by_user_by_current_bytes mem ON"
+ ],
+ "my84-mon-sus-m-alg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_memory_by_user_by_current_bytes.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "my84-mon-sus-m-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_memory_by_user_by_current_bytes.sql",
+  "FROM performance_schema.memory_summary_by_user_by_event_name"
+ ],
+ "my84-mon-sus-mem-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_by_user_by_event_name.cc",
+  "return global_user_container.get_row_count() * memory_class_max;"
+ ],
+ "my84-mon-sus-opt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_by_user_by_event_name.cc",
+  "user->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-mon-sus-opt-acct": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_accounts.cc",
+  "pfs->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-mon-sus-opt-esms": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_user_by_event_name.cc",
+  "user->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-mon-sus-opt-mems": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_mems_by_user_by_event_name.cc",
+  "user->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-mon-sus-ord": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary.sql",
+  "ORDER BY SUM(stmt.total_latency) DESC;"
+ ],
+ "my84-mon-sus-populated": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "if (pfs->m_lock.is_populated()) {",
+  9
+ ],
+ "my84-mon-sus-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_by_user_by_event_name.cc",
+  "return global_user_container.get_row_count() * wait_class_max;"
+ ],
+ "my84-mon-sus-s-alg": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_statement_latency.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "my84-mon-sus-s-from": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_statement_latency.sql",
+  "FROM performance_schema.events_statements_summary_by_user_by_event_name"
+ ],
+ "my84-mon-sus-st-rc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_esms_by_user_by_event_name.cc",
+  "return global_user_container.get_row_count() * statement_class_max;"
+ ],
+ "my84-mon-sus-thr-cont": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_thread, 256, 256, PFS_thread_array,"
+ ],
+ "my84-mon-sus-v-acct": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_account_iterator it = global_account_container.iterate();",
+  3
+ ],
+ "my84-mon-sus-v-thr": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_thread_iterator it = global_thread_container.iterate();",
+  3
+ ],
+ "my84-mon-sus-v-user": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "void PFS_connection_iterator::visit_user(PFS_user *user, bool with_accounts,"
+ ],
+ "my84-mon-sus-visit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_ews_by_user_by_event_name.cc",
+  "PFS_connection_iterator::visit_user(user, true, /* accounts */"
+ ],
+ "my84-mon-trx-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {"
+ ],
+ "my84-mon-trx-alloc-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "UT_LIST_ADD_FIRST(trx_sys->mysql_trx_list, trx);"
+ ],
+ "my84-mon-trx-alloc-mtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "trx_sys_mutex_enter();"
+ ],
+ "my84-mon-trx-canupd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (!can_cache_be_updated(cache)) {"
+ ],
+ "my84-mon-trx-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "Item *)            /*!< in: condition (not used) */"
+ ],
+ "my84-mon-trx-disc-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "UT_LIST_REMOVE(trx_sys->mysql_trx_list, trx);"
+ ],
+ "my84-mon-trx-disc-mtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "trx_sys_mutex_enter();",
+  2
+ ],
+ "my84-mon-trx-fetch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "trx_i_s_possibly_fetch_data_into_cache(cache);"
+ ],
+ "my84-mon-trx-fetch-mysql": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "fetch_data_into_cache_low(cache, &trx_sys->mysql_trx_list);"
+ ],
+ "my84-mon-trx-fetch-rw": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "fetch_data_into_cache_low(cache, &trx_sys->rw_trx_list);"
+ ],
+ "my84-mon-trx-fill-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (!fill_trx_row("
+ ],
+ "my84-mon-trx-fillfn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "static int trx_i_s_common_fill_table("
+ ],
+ "my84-mon-trx-fillrow": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "static bool fill_trx_row(i_s_trx_row_t *row, const trx_t *trx,"
+ ],
+ "my84-mon-trx-gl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "locksys::Global_exclusive_latch_guard guard{UT_LOCATION_HERE};"
+ ],
+ "my84-mon-trx-idle": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "constexpr std::chrono::milliseconds cache_min_idle_time{100};"
+ ],
+ "my84-mon-trx-idle-cmp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "return std::chrono::steady_clock::now() - cache->last_read.load() >"
+ ],
+ "my84-mon-trx-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = trx_i_s_common_fill_table;"
+ ],
+ "my84-mon-trx-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "for (auto trx : *trx_list) {"
+ ],
+ "my84-mon-trx-mtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "trx_mutex_enter(trx);"
+ ],
+ "my84-mon-trx-mtx-exit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "trx_mutex_exit(trx);"
+ ],
+ "my84-mon-trx-query": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "stmt_len = innobase_get_stmt_safe(trx->mysql_thd, query, sizeof(query));"
+ ],
+ "my84-mon-trx-rd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "trx_i_s_cache_start_read(cache);"
+ ],
+ "my84-mon-trx-rowloop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (i = 0; i < rows_num; i++) {"
+ ],
+ "my84-mon-trx-rows": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "rows_num = trx_i_s_cache_get_rows_used(cache, I_S_INNODB_TRX);"
+ ],
+ "my84-mon-trx-shard-glob": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/lock0guards.h",
+  ": m_global_shared_latch_guard{location},"
+ ],
+ "my84-mon-trx-skip": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (!trx_was_started(trx) ||"
+ ],
+ "my84-mon-trx-stmt-safe": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "return (thd_query_safe(thd, buf, buflen));"
+ ],
+ "my84-mon-trx-store": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "schema_table_store_record",
+  2
+ ],
+ "my84-mon-trx-sysmtx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "trx_sys_mutex_enter();"
+ ],
+ "my84-mon-trx-sysmtx-exit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "trx_sys_mutex_exit();"
+ ],
+ "my84-mon-trx-thdq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_thd_internal_api.cc",
+  "mysql_mutex_lock(&thd->LOCK_thd_query);"
+ ],
+ "my84-mon-trx-thdq-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_thd_internal_api.cc",
+  "size_t thd_query_safe(THD *thd, char *buf, size_t buflen) {"
+ ],
+ "my84-mon-trx-thdq-member": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.h",
+  "mysql_mutex_t LOCK_thd_query;"
+ ],
+ "my84-mon-trx-waitlock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (const lock_t *wait_lock = trx->lock.wait_lock; wait_lock != nullptr) {"
+ ],
+ "my84-mon-trx-wr": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "trx_i_s_cache_start_write(cache);"
+ ],
+ "my84-mon-trx-wrend": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "trx_i_s_cache_end_write(cache);"
+ ],
+ "my84-mon-ts-acl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  19
+ ],
+ "my84-mon-ts-callfill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "i_s_dict_fill_innodb_tablespaces(",
+  2
+ ],
+ "my84-mon-ts-close": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dd_table_close(dd_spaces, thd, &mdl, true);"
+ ],
+ "my84-mon-ts-dd-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/dict0dd.h",
+  "static const dd::String_type dd_tablespaces_name(\"mysql/tablespaces\");"
+ ],
+ "my84-mon-ts-dd-open-enter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "dict_sys_mutex_enter();",
+  9
+ ],
+ "my84-mon-ts-engine": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "if (strncmp((const char *)field, \"InnoDB\", 6) != 0) {",
+  5
+ ],
+ "my84-mon-ts-f-alloc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "{STRUCT_FLD(field_name, \"ALLOCATED_SIZE\"),"
+ ],
+ "my84-mon-ts-f-file-size": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "{STRUCT_FLD(field_name, \"FILE_SIZE\"),"
+ ],
+ "my84-mon-ts-f-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "{STRUCT_FLD(field_name, \"NAME\"),",
+  7
+ ],
+ "my84-mon-ts-f-rowfmt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "#define INNODB_TABLESPACES_ROW_FORMAT 3"
+ ],
+ "my84-mon-ts-f-space": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "{STRUCT_FLD(field_name, \"SPACE\"),",
+  6
+ ],
+ "my84-mon-ts-f-stype": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "#define INNODB_TABLESPACES_SPACE_TYPE 6"
+ ],
+ "my84-mon-ts-fill-enter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dict_sys_mutex_enter();",
+  18
+ ],
+ "my84-mon-ts-fill-exit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dict_sys_mutex_exit();",
+  18
+ ],
+ "my84-mon-ts-fillfn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "static int i_s_innodb_tablespaces_fill_table(THD *thd, Table_ref *tables,"
+ ],
+ "my84-mon-ts-firstpath": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "char *filepath = fil_space_get_first_path(space_id);"
+ ],
+ "my84-mon-ts-fp-load": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil_space_t *space = shard->space_load(space_id);"
+ ],
+ "my84-mon-ts-fp-rel": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "shard->mutex_release();",
+  9
+ ],
+ "my84-mon-ts-getsize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "file = os_file_get_size(filepath);"
+ ],
+ "my84-mon-ts-getstatus": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dberr_t err = os_file_get_status(filepath, &stat, false, false);"
+ ],
+ "my84-mon-ts-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_innodb_tablespaces_fill_table;"
+ ],
+ "my84-mon-ts-load-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil_space_t *Fil_shard::space_load(space_id_t space_id) {"
+ ],
+ "my84-mon-ts-load-prep": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "if (!prepare_file_for_io(file)) {"
+ ],
+ "my84-mon-ts-load-size": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "if (space == nullptr || space->size != 0) {"
+ ],
+ "my84-mon-ts-mdl-acq": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "bool got_mdl = dd_mdl_acquire(thd, mdl, db_name.c_str(), tbl_name.c_str());"
+ ],
+ "my84-mon-ts-mdl-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/dict0dd.ic",
+  "/** Acquire a shared metadata lock."
+ ],
+ "my84-mon-ts-mdl-exit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "dict_sys_mutex_exit();",
+  8
+ ],
+ "my84-mon-ts-mdl-release": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "dd_mdl_release(thd, mdl);",
+  9
+ ],
+ "my84-mon-ts-mdl-shared": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/dict0dd.ic",
+  "ret = dd::acquire_shared_table_mdl(thd, db_p, table_p, false, mdl);"
+ ],
+ "my84-mon-ts-mutex-enter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dict_sys_mutex_enter();",
+  19
+ ],
+ "my84-mon-ts-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "STRUCT_FLD(name, \"INNODB_TABLESPACES\"),"
+ ],
+ "my84-mon-ts-next": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "rec = dd_getnext_system_rec(&pcur, &mtr)) {"
+ ],
+ "my84-mon-ts-os-size": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "int ret = stat(filename, &s);"
+ ],
+ "my84-mon-ts-os-status": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "int ret = stat(path, statinfo);"
+ ],
+ "my84-mon-ts-pcur-next": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "pcur->move_to_next_user_rec(mtr);"
+ ],
+ "my84-mon-ts-pcur-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "pcur->open_at_side(true, clust_index, BTR_SEARCH_LEAF, true, 0, mtr);"
+ ],
+ "my84-mon-ts-proc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "ret = dd_process_dd_tablespaces_rec("
+ ],
+ "my84-mon-ts-relock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dict_sys_mutex_enter();",
+  20
+ ],
+ "my84-mon-ts-scan": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "for (rec = dd_startscan_system(thd, &mdl, &pcur, &mtr,"
+ ],
+ "my84-mon-ts-shared-dict-fn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "dict_table_t *dd_table_open_on_name(THD *thd, MDL_ticket **mdl,"
+ ],
+ "my84-mon-ts-skip0": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (ret && space != 0) {"
+ ],
+ "my84-mon-ts-startscan-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/dict/dict0dd.cc",
+  "*table = dd_table_open_on_name(thd, mdl, system_table_name, true, false);"
+ ],
+ "my84-mon-ts-status-ok": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "case DB_SUCCESS:"
+ ],
+ "my84-mon-ts-store-alloc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "OK(fields[INNODB_TABLESPACES_ALLOC_SIZE]->store(file.m_alloc_size, true));"
+ ],
+ "my84-mon-ts-store-fs": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "OK(fields[INNODB_TABLESPACES_FS_BLOCK_SIZE]->store(stat.block_size, true));"
+ ],
+ "my84-mon-ts-store-fsize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "OK(fields[INNODB_TABLESPACES_FILE_SIZE]->store(file.m_total_size, true));"
+ ],
+ "my84-mon-ts-store-rec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "OK(schema_table_store_record(thd, table_to_fill));",
+  7
+ ],
+ "my84-mon-ts-unlock-before-fill": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "dict_sys_mutex_exit();",
+  19
+ ],
+ "my84-mon-ts-zero": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/i_s.cc",
+  "if (file.m_total_size == static_cast<os_offset_t>(~0)) {"
+ ],
+ "my84-mon-tw-perp": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "false, /* perpetual */"
+ ],
+ "my84-mon-tw-t1-endopt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "if (!share->m_lock.end_optimistic_lock(&lock)) {"
+ ],
+ "my84-mon-tw-t1-it": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "global_table_share_container.iterate(m_pos.m_index);"
+ ],
+ "my84-mon-tw-t1-opt": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "share->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-mon-tw-t1-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "int table_tiws_by_table::rnd_next() {"
+ ],
+ "my84-mon-tw-t1-scan": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "pfs = it.scan_next(&m_pos.m_index);"
+ ],
+ "my84-mon-tw-t1-visit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "PFS_object_iterator::visit_tables(share, &visitor);"
+ ],
+ "my84-mon-tw-t2-get": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "global_table_share_container.get(m_pos.m_index_1, &has_more_table);"
+ ],
+ "my84-mon-tw-t2-key": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "if (m_pos.m_index_2 < safe_key_count) {"
+ ],
+ "my84-mon-tw-t2-max": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "m_pos.m_index_2 = MAX_INDEXES;"
+ ],
+ "my84-mon-tw-t2-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "int table_tiws_by_index_usage::rnd_next() {"
+ ],
+ "my84-mon-tw-t2-visit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "PFS_object_iterator::visit_table_indexes(pfs_share, index, &visitor);"
+ ],
+ "my84-mon-tw-t3-iter": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "global_table_share_container.iterate(m_pos.m_index);"
+ ],
+ "my84-mon-tw-t3-scan": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "pfs = it.scan_next(&m_pos.m_index);"
+ ],
+ "my84-mon-tw-t3-visit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "PFS_object_iterator::visit_tables(share, &visitor);"
+ ],
+ "my84-mon-tw-v-apply": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "global_table_container.apply(proc);"
+ ],
+ "my84-mon-tw-v-idx-apply": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "global_table_container.apply(proc);",
+  2
+ ],
+ "my84-mon-tw-v-match": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (pfs->m_share == m_share) {"
+ ],
+ "my84-mon-tw-v-tables": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_visitor.cc",
+  "void PFS_object_iterator::visit_tables(PFS_table_share *share,"
+ ],
+ "my84-map-net-create-thd-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/conn_handler/channel_info.cc",
+  "thd->get_protocol_classic()->init_net(vio_tmp);"
+ ],
+ "my84-map-net-init-net": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/protocol_classic.cc",
+  "return my_net_init(&m_thd->net, vio);"
+ ],
+ "my84-map-net-local-init-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_client.cc",
+  "Function called by my_net_init() to set some check variables"
+ ],
+ "my84-map-net-max-packet": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_client.cc",
+  "net->max_packet = (uint)global_system_variables.net_buffer_length;"
+ ],
+ "my84-map-net-max-size-nbl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_client.cc",
+  "max<size_t>(global_system_variables.net_buffer_length,"
+ ],
+ "my84-map-net-max-size-map": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_client.cc",
+  "global_system_variables.max_allowed_packet);"
+ ],
+ "my84-map-net-out-alloc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_connect.cc",
+  "thd->get_protocol_classic()->get_output_packet()->alloc("
+ ],
+ "my84-map-net-out-alloc-size": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_connect.cc",
+  "thd->variables.net_buffer_length)) {"
+ ],
+ "my84-map-net-shrink-before": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "thd->variables.net_buffer_length);"
+ ],
+ "my84-map-net-shrink-after": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "thd->variables.net_buffer_length);",
+  2
+ ],
+ "my84-map-sql-thread-loop": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/conn_handler/connection_handler_per_thread.cc",
+  "if (do_command(thd)) break;"
+ ],
+ "my84-map-sql-do-dispatch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "return_value = dispatch_command(thd, &com_data, command);"
+ ],
+ "my84-map-sql-dispatch-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "bool dispatch_command(THD *thd, const COM_DATA *com_data,"
+ ],
+ "my84-map-sql-com-query": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "case COM_QUERY: {"
+ ],
+ "my84-map-sql-dispatch-sql-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "dispatch_sql_command(thd, &parser_state);"
+ ],
+ "my84-map-sql-parse-sql-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "err = parse_sql(thd, parser_state, nullptr);"
+ ],
+ "my84-map-sql-exec-cmd-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "error = mysql_execute_command(thd, true);"
+ ],
+ "my84-map-sql-select-exec": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "res = lex->m_sql_cmd->execute(thd);",
+  4
+ ],
+ "my84-map-sql-dml-prepare": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (prepare(thd)) goto err;"
+ ],
+ "my84-map-sql-dml-inner": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (execute_inner(thd)) goto err;"
+ ],
+ "my84-map-sql-inner-optimize": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (unit->optimize(thd, /*materialize_destination=*/nullptr,"
+ ],
+ "my84-map-sql-inner-execute": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (unit->execute(thd)) return true;"
+ ],
+ "my84-map-sql-all-status": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "Status_var_array all_status_vars(0);"
+ ],
+ "my84-map-sql-add-status-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_show.cc",
+  "MUTEX_LOCK(lock, status_vars_inited ? &LOCK_status : nullptr);"
+ ],
+ "my84-map-sql-status-lock-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "mysql_mutex_t LOCK_status, LOCK_uuid_generator, LOCK_crypt,"
+ ],
+ "my84-map-sql-pfs-status-note": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "NOTE: Must be done inside of LOCK_status to guard against plugin load/unload."
+ ],
+ "my84-map-sql-sysvar-static": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "static collation_unordered_map<string, sys_var *> *static_system_variable_hash;"
+ ],
+ "my84-map-sql-sysvar-dynamic": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/set_var.cc",
+  "static collation_unordered_map<string, sys_var *> *dynamic_system_variable_hash;"
+ ],
+ "my84-map-sql-gsv-lock-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "LOCK_global_system_variables, LOCK_user_conn, LOCK_error_messages;"
+ ],
+ "my84-map-sql-pfs-gsv-note": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "/* Block system variable additions or deletions. */"
+ ],
+ "my84-map-sql-pfs-pd-note": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_variable.cc",
+  "/* Block plugins from unloading. */",
+  2
+ ],
+ "my84-map-tcache-mgr-array": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "Table_cache m_table_cache[MAX_TABLE_CACHES];"
+ ],
+ "my84-map-tcache-max-caches": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "static const int MAX_TABLE_CACHES = 64;"
+ ],
+ "my84-map-tcache-default-caches": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "static const int DEFAULT_MAX_TABLE_CACHES = 16;"
+ ],
+ "my84-map-tcache-instances-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "READ_ONLY GLOBAL_VAR(table_cache_instances)"
+ ],
+ "my84-map-tcache-mgr-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.cc",
+  "Table_cache_manager table_cache_manager;"
+ ],
+ "my84-map-tcache-m-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "mysql_mutex_t m_lock;"
+ ],
+ "my84-map-tcache-note-lock-only": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "its designated table cache should only need to lock this mutex"
+ ],
+ "my84-map-tcache-note-open-create": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "instance and there should be no need to lock LOCK_open. LOCK_open is"
+ ],
+ "my84-map-tcache-note-open-create2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "still required however to create and release TABLE objects."
+ ],
+ "my84-map-tcache-per-instance": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "table_cache_size_per_instance = table_cache_size / table_cache_instances;"
+ ],
+ "my84-map-tcache-free-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "if (m_table_count > table_cache_size_per_instance && m_unused_tables) {"
+ ],
+ "my84-map-tcache-free-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "mysql_mutex_lock(&LOCK_open);"
+ ],
+ "my84-map-tcache-free-first": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "TABLE *table_to_free = m_unused_tables;"
+ ],
+ "my84-map-tcache-lru-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table_cache.h",
+  "the list contains which have been least recently used."
+ ],
+ "my84-map-tcache-lock-open-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "mysql_mutex_t LOCK_open;"
+ ],
+ "my84-map-tcache-def-doc-hash": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "1) The table_def_cache"
+ ],
+ "my84-map-tcache-def-typedef": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "malloc_unordered_map<std::string,"
+ ],
+ "my84-map-tcache-def-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "Table_definition_cache *table_def_cache;"
+ ],
+ "my84-map-tcache-def-evict": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "while (table_def_cache->size() > table_def_size && oldest_unused_share->next)"
+ ],
+ "my84-map-tcache-def-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"table_definition_cache\", \"The number of cached table definitions\""
+ ],
+ "my84-map-tcache-def-var-bind": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(table_def_size)"
+ ],
+ "my84-map-dd-engine-innodb": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/types/object_table_impl.cc",
+  "\"ENGINE=INNODB\");"
+ ],
+ "my84-map-dd-reg-tables": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_registry.cc",
+  "register_table<Tables>(core);"
+ ],
+ "my84-map-dd-reg-table-stats": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_registry.cc",
+  "register_table<Table_stats>(second);"
+ ],
+ "my84-map-dd-reg-index-stats": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_registry.cc",
+  "register_table<Index_stats>(second);"
+ ],
+ "my84-map-dd-def-tables": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/tables/tables.cc",
+  "m_target_def.set_table_name(\"tables\");"
+ ],
+ "my84-map-dd-def-table-stats": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/tables/table_stats.cc",
+  "m_target_def.set_table_name(\"table_stats\");"
+ ],
+ "my84-map-dd-def-index-stats": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/tables/index_stats.cc",
+  "m_target_def.set_table_name(\"index_stats\");"
+ ],
+ "my84-map-dd-client-doc-member": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/cache/dictionary_client.h",
+  "objects. The client is a member of the THD, and is typically used in"
+ ],
+ "my84-map-dd-client-ctor": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.cc",
+  "m_dd_client(new dd::cache::Dictionary_client(this)),"
+ ],
+ "my84-map-dd-client-registry": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/cache/dictionary_client.h",
+  "Object_registry m_registry_committed;"
+ ],
+ "my84-map-dd-client-doc-first": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/cache/dictionary_client.h",
+  "from the shared cache for the first time, it is added to a client local"
+ ],
+ "my84-map-dd-client-doc-registry": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/cache/dictionary_client.h",
+  "object registry. Further acquisition of the same object from the client"
+ ],
+ "my84-map-dd-client-doc-get": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/cache/dictionary_client.h",
+  "will get the object from the client's registry. Thus, the usage tracking"
+ ],
+ "my84-map-dd-shared-instance": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.cc",
+  "static Shared_dictionary_cache s_cache;"
+ ],
+ "my84-map-dd-shared-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_multi_map.h",
+  "Single mutex to lock the map."
+ ],
+ "my84-map-dd-shared-get-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_multi_map.cc",
+  "Autolocker lock(this);",
+  3
+ ],
+ "my84-map-dd-shared-abstract": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.cc",
+  "instance()->m_map<Abstract_table>()->set_capacity(max_connections);"
+ ],
+ "my84-map-dd-shared-schema": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.cc",
+  "instance()->m_map<Schema>()->set_capacity(schema_def_size);"
+ ],
+ "my84-map-dd-shared-tablespace": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.cc",
+  "instance()->m_map<Tablespace>()->set_capacity(tablespace_def_size);"
+ ],
+ "my84-map-dd-shared-routine": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.cc",
+  "instance()->m_map<Routine>()->set_capacity(stored_program_def_size);"
+ ],
+ "my84-map-dd-view-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.h",
+  "s_view_name(\"TABLES\")"
+ ],
+ "my84-map-dd-view-schemata": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/system_views/tables.cc",
+  "m_target_def.add_from(\"JOIN mysql.schemata sch ON tbl.schema_id=sch.id\");"
+ ],
+ "my84-map-dd-schema-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(schema_def_size)"
+ ],
+ "my84-map-dd-tablespace-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(tablespace_def_size)"
+ ],
+ "my84-map-dd-sp-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(stored_program_def_size)"
+ ],
+ "my84-map-binlog-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "class MYSQL_BIN_LOG : public TC_LOG {"
+ ],
+ "my84-map-binlog-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "extern MYSQL_PLUGIN_IMPORT MYSQL_BIN_LOG mysql_bin_log;"
+ ],
+ "my84-map-binlog-binlog-file": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "Binlog_ofile *m_binlog_file;"
+ ],
+ "my84-map-binlog-index-file": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "IO_CACHE index_file;"
+ ],
+ "my84-map-binlog-lock-log": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "mysql_mutex_t LOCK_log;"
+ ],
+ "my84-map-binlog-lock-index": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "mysql_mutex_t LOCK_index;"
+ ],
+ "my84-map-binlog-lock-sync": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "mysql_mutex_t LOCK_sync;"
+ ],
+ "my84-map-binlog-lock-commit": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.h",
+  "mysql_mutex_t LOCK_commit;"
+ ],
+ "my84-map-binlog-flush-stage": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "&LOCK_log)) {"
+ ],
+ "my84-map-binlog-sync-stage": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "&LOCK_sync)) {"
+ ],
+ "my84-map-binlog-commit-stage": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "&LOCK_commit)) {"
+ ],
+ "my84-map-binlog-reg-case": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "case COM_REGISTER_SLAVE: {"
+ ],
+ "my84-map-binlog-reg-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_parse.cc",
+  "if (!register_replica(thd, thd->get_protocol_classic()->get_raw_packet(),"
+ ],
+ "my84-map-binlog-lock-replica-list-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "mysql_mutex_t LOCK_replica_list;"
+ ],
+ "my84-map-binlog-logbin-readonly": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "READ_ONLY NON_PERSIST GLOBAL_VAR(opt_bin_log)"
+ ],
+ "my84-map-handler-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.h",
+  "class handler {"
+ ],
+ "my84-map-handler-table-file": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table.h",
+  "handler *file{nullptr};"
+ ],
+ "my84-map-handler-table-inuse": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/table.h",
+  "THD *in_use{nullptr};"
+ ],
+ "my84-map-handler-iter-scan": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/iterators/basic_row_iterators.cc",
+  "while ((tmp = table()->file->ha_rnd_next(m_record))) {"
+ ],
+ "my84-map-handler-rnd-next-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "int handler::ha_rnd_next(uchar *buf) {"
+ ],
+ "my84-map-handler-io-wait": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "MYSQL_TABLE_IO_WAIT(PSI_TABLE_FETCH_ROW, MAX_KEY, result,"
+ ],
+ "my84-map-handler-rnd-next-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "{ result = rnd_next(buf); })"
+ ],
+ "my84-map-handler-write-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "int handler::ha_write_row(uchar *buf) {"
+ ],
+ "my84-map-handler-write-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "{ error = write_row(buf); })"
+ ],
+ "my84-map-handler-stat-inc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/handler.cc",
+  "if (table && table->in_use) (table->in_use->status_var.*offset)++;"
+ ],
+ "my84-map-handler-innodb-rnd-inc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ha_statistic_increment(&System_status_var::ha_read_rnd_next_count);"
+ ],
+ "my84-map-handler-innodb-write-inc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ha_statistic_increment(&System_status_var::ha_write_count);"
+ ],
+ "my84-map-handler-pfs-rnd-inc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/ha_perfschema.cc",
+  "ha_statistic_increment(&System_status_var::ha_read_rnd_next_count);"
+ ],
+ "my84-map-handler-status-rnd": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "{\"Handler_read_rnd_next\","
+ ],
+ "my84-map-handler-status-rnd-off": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "(char *)offsetof(System_status_var, ha_read_rnd_next_count),"
+ ],
+ "my84-map-handler-status-write": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "{\"Handler_write\", (char *)offsetof(System_status_var, ha_write_count),"
+ ],
+ "my84-map-pfs-enabled-ro": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "READ_ONLY GLOBAL_VAR(pfs_param.m_enabled),"
+ ],
+ "my84-map-pfs-digest-sizing": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "READ_ONLY GLOBAL_VAR(pfs_param.m_digest_sizing), CMD_LINE(REQUIRED_ARG),"
+ ],
+ "my84-map-pfs-digest-alloc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_digest.cc",
+  "statements_digest_stat_array = PFS_MALLOC_ARRAY("
+ ],
+ "my84-map-pfs-digest-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_digest.cc",
+  "PFS_statements_digest_stat *statements_digest_stat_array = nullptr;"
+ ],
+ "my84-map-pfs-ts-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"performance_schema_max_table_instances\","
+ ],
+ "my84-map-pfs-ts-default": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_AUTOSCALE_VALUE), BLOCK_SIZE(1), PFS_TRAILING_PROPERTIES);",
+  2
+ ],
+ "my84-map-pfs-ts-container-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_instr_class.cc",
+  "if (global_table_share_container.init(table_share_sizing)) {"
+ ],
+ "my84-map-pfs-ts-type": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_table_share, 4 * 1024, 4 * 1024>"
+ ],
+ "my84-map-pfs-th-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "\"performance_schema_max_table_handles\","
+ ],
+ "my84-map-pfs-th-default": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(-1, 1024 * 1024), DEFAULT(PFS_AUTOSCALE_VALUE)",
+  5
+ ],
+ "my84-map-pfs-th-init": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_instr.cc",
+  "if (global_table_container.init(param->m_table_sizing)) {"
+ ],
+ "my84-map-pfs-th-type": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_table, 1024, 1024>"
+ ],
+ "my84-map-pfs-cont-none": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "/* No allocation. */"
+ ],
+ "my84-map-pfs-cont-bounded": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "/* Bounded allocation. */"
+ ],
+ "my84-map-pfs-hint-conn-set": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "pfs_param.m_hints.m_max_connections = max_connections;"
+ ],
+ "my84-map-pfs-hint-tdc-set": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "pfs_param.m_hints.m_table_definition_cache = table_def_size;"
+ ],
+ "my84-map-pfs-hint-toc-set": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld.cc",
+  "pfs_param.m_hints.m_table_open_cache = table_cache_size;"
+ ],
+ "my84-map-pfs-hints": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "if ((param->m_hints.m_max_connections <= MAX_CONNECTIONS_DEFAULT) &&"
+ ],
+ "my84-map-pfs-hint-tdc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "(param->m_hints.m_table_definition_cache <= TABLE_DEF_CACHE_DEFAULT)"
+ ],
+ "my84-map-pfs-hint-toc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "(param->m_hints.m_table_open_cache <= TABLE_OPEN_CACHE_DEFAULT)"
+ ],
+ "my84-map-pfs-hint-medium-conn": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "if ((param->m_hints.m_max_connections <= MAX_CONNECTIONS_DEFAULT * 2) &&"
+ ],
+ "my84-map-pfs-hint-apply": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "if (p->m_digest_sizing < 0) {"
+ ],
+ "my84-map-pfs-hint-apply-set": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_autosize.cc",
+  "p->m_digest_sizing = h->m_digest_sizing;"
+ ],
+ "my84-map-pfs-file-opt-begin": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_instances.cc",
+  "pfs->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "my84-map-pfs-file-opt-end": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_instances.cc",
+  "if (!pfs->m_lock.end_optimistic_lock(&lock)) {"
+ ],
+ "my84-map-pfs-file-deleted": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/table_file_instances.cc",
+  "return HA_ERR_RECORD_DELETED;",
+  3
+ ],
+ "my84-map-pfs-opt-begin-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_lock.h",
+  "void begin_optimistic_lock(pfs_optimistic_state *copy) {"
+ ],
+ "my84-map-pfs-opt-end-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_lock.h",
+  "bool end_optimistic_lock(const pfs_optimistic_state *copy) {"
+ ],
+ "my84-map-rowsearch-rnd-next": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "int ha_innobase::rnd_next(uchar *buf) /*!< in/out: returns the row in this"
+ ],
+ "my84-map-rowsearch-first-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "error = index_first(buf);"
+ ],
+ "my84-map-rowsearch-index-first-read": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "int error = index_read(buf, nullptr, 0, HA_READ_AFTER_KEY);"
+ ],
+ "my84-map-rowsearch-general-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "error = general_fetch(buf, ROW_SEL_NEXT, 0);"
+ ],
+ "my84-map-rowsearch-index-read-mvcc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ret = row_search_mvcc(buf, mode, m_prebuilt, match_mode, 0);"
+ ],
+ "my84-map-rowsearch-general-mvcc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ret = row_search_mvcc(buf, PAGE_CUR_UNSUPP, m_prebuilt, match_mode,"
+ ],
+ "my84-map-rowsearch-mvcc-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0sel.cc",
+  "dberr_t row_search_mvcc(byte *buf, page_cur_mode_t mode,"
+ ],
+ "my84-map-rowsearch-stat-start": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0sel.cc",
+  "/* Do some start-of-statement preparations */"
+ ],
+ "my84-map-rowsearch-consistent-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0sel.cc",
+  "} else if (prebuilt->select_lock_type == LOCK_NONE) {"
+ ],
+ "my84-map-rowsearch-consistent": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0sel.cc",
+  "/* This is a consistent read */"
+ ],
+ "my84-map-rowsearch-assign-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/row/row0sel.cc",
+  "trx_assign_read_view(trx);"
+ ],
+ "my84-map-rowsearch-assign-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "ReadView *trx_assign_read_view(trx_t *trx) /*!< in/out: active transaction */"
+ ],
+ "my84-map-rowsearch-view-open": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "trx_sys->mvcc->view_open(trx->read_view, trx);"
+ ],
+ "my84-map-rowsearch-view-not-active": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "} else if (!MVCC::is_view_active(trx->read_view)) {"
+ ],
+ "my84-map-rowsearch-trx-view": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/trx0trx.h",
+  "ReadView *read_view; /*!< consistent read view used in the"
+ ],
+ "my84-map-rowsearch-thd-to-trx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "[[nodiscard]] trx_t *&thd_to_trx(THD *thd) {"
+ ],
+ "my84-map-rowsearch-session-trx": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "return (innodb_session->m_trx);"
+ ],
+ "my84-map-bp-init-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "dberr_t buf_pool_init(ulint total_size, ulint n_instances) {"
+ ],
+ "my84-map-bp-init-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0start.cc",
+  "err = buf_pool_init(srv_buf_pool_size, srv_buf_pool_instances);"
+ ],
+ "my84-map-bp-init-alloc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "UT_NEW_THIS_FILE_PSI_KEY, n_instances * sizeof *buf_pool_ptr);"
+ ],
+ "my84-map-bp-mtx-lru": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0buf.h",
+  "BufListMutex LRU_list_mutex;"
+ ],
+ "my84-map-bp-doc-lru": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_pool->LRU_list_mutex protects the LRU_list;"
+ ],
+ "my84-map-bp-mtx-free": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0buf.h",
+  "BufListMutex free_list_mutex;"
+ ],
+ "my84-map-bp-doc-free": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_pool->free_list_mutex protects the free_list and withdraw list;"
+ ],
+ "my84-map-bp-mtx-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0buf.h",
+  "BufListMutex flush_list_mutex;"
+ ],
+ "my84-map-bp-doc-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0buf.h",
+  "/** Mutex protecting the flush list access. This mutex protects flush_list,"
+ ],
+ "my84-map-bp-mtx-zipfree": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0buf.h",
+  "BufListMutex zip_free_mutex;"
+ ],
+ "my84-map-bp-mtx-zipfree-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/buf0buf.h",
+  "/** buddy allocator mutex */"
+ ],
+ "my84-map-bp-inst-lt1g": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (srv_buf_pool_size < BUF_POOL_SIZE_THRESHOLD) {"
+ ],
+ "my84-map-bp-inst-unset": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "} else if (!innodb_buffer_pool_instances_is_set()) {"
+ ],
+ "my84-map-bp-inst-small": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_buf_pool_instances = 1;"
+ ],
+ "my84-map-bp-inst-threshold": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/srv0start.h",
+  "constexpr uint32_t BUF_POOL_SIZE_THRESHOLD = 1024 * 1024 * 1024;"
+ ],
+ "my84-map-bp-inst-bphint": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "const auto bp_hint_ull = srv_buf_pool_size / (srv_buf_pool_chunk_unit * 2);"
+ ],
+ "my84-map-bp-inst-cpuhint": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "ulong cpu_hint = ulong{std::thread::hardware_concurrency() / 4};"
+ ],
+ "my84-map-bp-inst-auto": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_buf_pool_instances = std::clamp(std::min(bp_hint, cpu_hint), 1UL, 64UL);"
+ ],
+ "my84-map-bp-getfree-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "buf_block_t *buf_LRU_get_free_block(buf_pool_t *buf_pool) {"
+ ],
+ "my84-map-bp-getfree-only": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "block = buf_LRU_get_free_only(buf_pool);"
+ ],
+ "my84-map-bp-getfree-scan": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "freed = buf_LRU_scan_and_free_block(buf_pool, n_iterations > 0);"
+ ],
+ "my84-map-bp-getfree-event": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "os_event_set(buf_flush_event);"
+ ],
+ "my84-map-bp-getfree-sleep-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "if (n_iterations > 1) {"
+ ],
+ "my84-map-bp-getfree-sleep": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "std::this_thread::sleep_for(std::chrono::milliseconds(10));"
+ ],
+ "my84-map-bp-getfree-single": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "if (!buf_flush_single_page_from_LRU(buf_pool)) {"
+ ],
+ "my84-map-bp-free-only-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "mutex_enter(&buf_pool->free_list_mutex);"
+ ],
+ "my84-map-bp-size-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_LONGLONG(buffer_pool_size, srv_buf_pool_curr_size,"
+ ],
+ "my84-map-bp-chunk-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "buffer_pool_chunk_size, srv_buf_pool_chunk_unit,"
+ ],
+ "my84-map-ahi-sys-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.h",
+  "class btr_search_sys_t {"
+ ],
+ "my84-map-ahi-latch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.h",
+  "alignas(ut::INNODB_CACHE_LINE_SIZE) rw_lock_t latch;"
+ ],
+ "my84-map-ahi-hash-doc-map": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.h",
+  "/** The adaptive hash table, mapping dtuple_hash values to rec_t pointers"
+ ],
+ "my84-map-ahi-hash-doc-latch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.h",
+  "by the part's latch. It is in a separate cache line to not collide with the"
+ ],
+ "my84-map-ahi-hash-table": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.h",
+  "alignas(ut::INNODB_CACHE_LINE_SIZE) hash_table_t *hash_table;"
+ ],
+ "my84-map-ahi-parts-array": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.h",
+  "ut::unique_ptr_aligned<search_part_t[]> parts;"
+ ],
+ "my84-map-ahi-parts-make": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0sea.cc",
+  "ut::make_psi_memory_key(mem_key_ahi), alignof(part_type), btr_ahi_parts);"
+ ],
+ "my84-map-ahi-latch-create": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0sea.cc",
+  "rw_lock_create(btr_search_latch_key, &latch, LATCH_ID_BTR_SEARCH);"
+ ],
+ "my84-map-ahi-part-hash": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.ic",
+  "return ut::hash_uint64_pair(index->space, index->id);"
+ ],
+ "my84-map-ahi-part-slot": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/btr0sea.ic",
+  "btr_search_hash_index_id(index) % btr_ahi_parts_fast_modulo;"
+ ],
+ "my84-map-ahi-parts-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "Each partition is protected by its own latch and so we have parts number"
+ ],
+ "my84-map-ahi-size-create": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0buf.cc",
+  "btr_search_sys_create(buf_pool_get_curr_size() / sizeof(void *) / 64);"
+ ],
+ "my84-map-ahi-size-part": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0sea.cc",
+  "hash_table = ib_create((hash_size / btr_ahi_parts), LATCH_ID_HASH_TABLE_MUTEX,"
+ ],
+ "my84-map-ahi-enabled-copy": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0sea.cc",
+  "btr_search_enabled = srv_btr_search_enabled;"
+ ],
+ "my84-map-ahi-enabled-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "adaptive_hash_index, srv_btr_search_enabled, PLUGIN_VAR_OPCMDARG,"
+ ],
+ "my84-map-ahi-enabled-check": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0cur.cc",
+  "&& UNIV_LIKELY(btr_search_enabled) && !modify_external &&"
+ ],
+ "my84-map-ahi-guess": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/btr/btr0cur.cc",
+  "btr_search_guess_on_hash(tuple, mode, latch_mode, cursor,"
+ ],
+ "my84-map-files-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "static Fil_system *fil_system = nullptr;"
+ ],
+ "my84-map-files-system-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "class Fil_system {"
+ ],
+ "my84-map-files-shard-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "class Fil_shard {"
+ ],
+ "my84-map-files-shards-const": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "static const size_t MAX_SHARDS = 68;"
+ ],
+ "my84-map-files-undo-shards": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "static const size_t UNDO_SHARDS = 4;"
+ ],
+ "my84-map-files-undo-start": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "static const size_t UNDO_SHARDS_START = MAX_SHARDS - UNDO_SHARDS;"
+ ],
+ "my84-map-files-shard-by-id": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "return m_shards[space_id % UNDO_SHARDS_START];"
+ ],
+ "my84-map-files-undo-shard-by-id": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "return m_shards[UNDO_SHARDS_START + limit];"
+ ],
+ "my84-map-files-shard-mutex": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "mutable ib_mutex_t m_mutex;"
+ ],
+ "my84-map-files-shard-mutex-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "/** Mutex protecting this shard. */"
+ ],
+ "my84-map-files-system-new": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil_system = ut::new_withkey<Fil_system>(UT_NEW_THIS_FILE_PSI_KEY, MAX_SHARDS,"
+ ],
+ "my84-map-files-ctor": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "Fil_system::Fil_system(size_t n_shards, size_t max_open)"
+ ],
+ "my84-map-files-limit-member": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "fil::detail::Open_files_limit m_open_files_limit;"
+ ],
+ "my84-map-files-init-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/srv/srv0start.cc",
+  "fil_init(innobase_get_open_files_limit());"
+ ],
+ "my84-map-files-open-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "open_files, innobase_open_files, PLUGIN_VAR_RQCMDARG | PLUGIN_VAR_READONLY,"
+ ],
+ "my84-map-files-open-lt10": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (innobase_open_files < 10) {"
+ ],
+ "my84-map-files-open-300": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innobase_open_files = 300;"
+ ],
+ "my84-map-files-open-fpt-tcache": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (srv_file_per_table && table_cache_size > 300) {"
+ ],
+ "my84-map-files-open-tcache": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innobase_open_files = table_cache_size;"
+ ],
+ "my84-map-files-fpt-var": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "file_per_table, srv_file_per_table, PLUGIN_VAR_NOCMDARG,"
+ ],
+ "my84-map-disk-fil-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "void fil_flush(space_id_t space_id) {"
+ ],
+ "my84-map-disk-shard-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "shard->mutex_acquire();",
+  28
+ ],
+ "my84-map-disk-space-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "void Fil_shard::space_flush(space_id_t space_id) {"
+ ],
+ "my84-map-disk-release-before-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "mutex_release();",
+  92
+ ],
+ "my84-map-disk-space-os-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "os_file_flush(file.handle);"
+ ],
+ "my84-map-disk-os-flush-func": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "bool os_file_flush_func(os_file_t file) {"
+ ],
+ "my84-map-disk-flush-func": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "ret = os_file_fsync_posix(file);"
+ ],
+ "my84-map-disk-posix-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "static int os_file_fsync_posix(os_file_t file) {"
+ ],
+ "my84-map-disk-posix-count": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "++os_n_fsyncs;"
+ ],
+ "my84-map-disk-posix-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/os/os0file.cc",
+  "const auto ret = srv_use_fdatasync ? fdatasync(file) : fsync(file);"
+ ],
+ "my84-map-disk-fdatasync-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_BOOL(use_fdatasync, srv_use_fdatasync, PLUGIN_VAR_NOCMDARG,"
+ ],
+ "my84-map-disk-log-flush-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "static void log_flush_low(log_t &log) {"
+ ],
+ "my84-map-disk-log-do-flush": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "bool do_flush = srv_unix_file_flush_method != SRV_UNIX_O_DSYNC;"
+ ],
+ "my84-map-disk-log-fsync": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "log.m_current_file_handle.fsync();"
+ ],
+ "my84-map-disk-logfile-fsync": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0files_io.cc",
+  "const bool success = os_file_flush(m_raw_handle);"
+ ],
+ "my84-map-disk-trx-nosync": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "bool flush = srv_unix_file_flush_method != SRV_UNIX_NOSYNC;"
+ ],
+ "my84-map-disk-trx-switch": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "switch (srv_flush_log_at_trx_commit) {"
+ ],
+ "my84-map-disk-trx-flush-2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "/* Write the log but do not flush it to disk */"
+ ],
+ "my84-map-disk-trx-flush-1": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "wait_stats = log_write_up_to(*log_sys, lsn, flush);"
+ ],
+ "my84-map-disk-trx-case-2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "case 2:"
+ ],
+ "my84-map-disk-trx-case-0": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/trx/trx0trx.cc",
+  "case 0:"
+ ],
+ "my84-map-disk-flusher-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "if (srv_flush_log_at_trx_commit != 1) {",
+  2
+ ],
+ "my84-map-disk-flusher-timeout": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "const auto flush_every = get_srv_flush_log_at_timeout();"
+ ],
+ "my84-map-disk-flusher-wait": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "if (time_elapsed < flush_every) {"
+ ],
+ "my84-map-disk-flusher-wait-call": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/log/log0write.cc",
+  "os_event_wait_time_low(log.flusher_event, flush_every - time_elapsed,"
+ ],
+ "my84-map-disk-fltc-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_ULONG(flush_log_at_trx_commit, srv_flush_log_at_trx_commit,"
+ ],
+ "my84-map-disk-fm-names": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "\"fsync\", \"O_DSYNC\", \"littlesync\", \"nosync\", \"O_DIRECT\", \"O_DIRECT_NO_FSYNC\","
+ ],
+ "my84-map-disk-flt-name": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_UINT(flush_log_at_timeout, srv_flush_log_at_timeout,"
+ ],
+ "my84-map-sql-select-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.h",
+  "class Sql_cmd_select : public Sql_cmd_dml {"
+ ],
+ "my84-map-sql-dml-exec-decl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_cmd_dml.h",
+  "bool execute(THD *thd) override;"
+ ],
+ "my84-map-sql-dml-not-prepared": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (!is_prepared()) {"
+ ],
+ "my84-map-sql-inner-explain": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_select.cc",
+  "if (explain_query(thd, thd, unit)) return true;"
+ ],
+ "my84-map-tcache-def-get-assert": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "mysql_mutex_assert_owner(&LOCK_open);",
+  3
+ ],
+ "my84-map-tcache-def-found-assert": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_base.cc",
+  "mysql_mutex_assert_owner(&LOCK_open);",
+  2
+ ],
+ "my84-map-dd-shared-abstract-member": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.h",
+  "Shared_multi_map<Abstract_table> m_abstract_table_map;"
+ ],
+ "my84-map-dd-shared-schema-member": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/dd/impl/cache/shared_dictionary_cache.h",
+  "Shared_multi_map<Schema> m_schema_map;"
+ ],
+ "my84-map-binlog-open-def": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "bool null_created_arg, bool need_lock_index, bool need_tsid_lock,"
+ ],
+ "my84-map-binlog-open-assert-log": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "mysql_mutex_assert_owner(get_log_lock());"
+ ],
+ "my84-map-binlog-commit-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/binlog.cc",
+  "if ((opt_binlog_order_commits || Clone_handler::need_commit_order()) &&"
+ ],
+ "my84-map-binlog-order-commits-default": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(opt_binlog_order_commits), CMD_LINE(OPT_ARG), DEFAULT(true));"
+ ],
+ "my84-map-pfs-cont-max-pages": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "m_max_page_count = PFS_PAGE_COUNT;"
+ ],
+ "my84-map-pfs-cont-assert-pages": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/perfschema/pfs_buffer_container.h",
+  "assert(m_max_page_count <= PFS_PAGE_COUNT);"
+ ],
+ "my84-map-files-spaces-member": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "Spaces m_spaces;"
+ ],
+ "my84-map-disk-skip-flush-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/fil/fil0fil.cc",
+  "if (!skip_flush) {"
+ ],
+ "my84-map-bp-getfree-scan-cond": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "if (buf_pool->try_LRU_scan || n_iterations > 0) {"
+ ],
+ "my84-map-bp-lru-scan-all": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/buf/buf0lru.cc",
+  "(scan_all || scanned < srv_LRU_scan_depth)"
+ ],
+ "my84-map-rowlock-global-latch-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/lock0latches.h",
+  "which is a read-write latch."
+ ],
+ "my84-map-rowlock-global-latch-shared": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/lock0latches.h",
+  "sufficient to s-latch the global_latch and then latch shard's mutex."
+ ],
+ "my84-map-rowlock-global-latch-excl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/lock0latches.h",
+  "For the \"stop the world\" operations, we x-latch the global_latch, which prevents"
+ ],
+ "my84-map-rowlock-global-latch-decl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/lock0latches.h",
+  "Unique_sharded_rw_lock global_latch;"
+ ],
+ "my84-map-rowlock-trxsys-section": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/trx0sys.h",
+  "/* Members protected by the trx_sys_t::mutex. */"
+ ],
+ "my84-map-rowlock-trxsys-mutex-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/trx0sys.h",
+  "/** Mutex protecting most fields in this structure (the default one). */"
+ ],
+ "my84-map-rowlock-trxsys-rw-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/trx0sys.h",
+  "UT_LIST_BASE_NODE_T(trx_t, trx_list) rw_trx_list;"
+ ],
+ "my84-map-rowlock-trxsys-mysql-list": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/trx0sys.h",
+  "UT_LIST_BASE_NODE_T(trx_t, mysql_trx_list) mysql_trx_list;"
+ ],
+ "my84-map-conn-thd-list-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.h",
+  "// Mutexes that guard thd_list partitions"
+ ],
+ "my84-map-conn-thd-list-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.h",
+  "mysql_mutex_t LOCK_thd_list[NUM_PARTITIONS];"
+ ],
+ "my84-map-conn-thd-remove-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.h",
+  "// Mutexes used to guard removal of elements from thd_list partitions."
+ ],
+ "my84-map-conn-thd-remove-lock": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/mysqld_thd_manager.h",
+  "mysql_mutex_t LOCK_thd_remove[NUM_PARTITIONS];"
+ ],
+ "my84-map-conn-thd-query-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/sql_class.h",
+  "Protects THD::m_query_string. No other mutexes should be locked"
+ ],
+ "my84-map-redo-files-mutex-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0sys.h",
+  "/** Mutex protecting set of existing log files and their meta data. */"
+ ],
+ "my84-map-redo-files-mutex-decl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0sys.h",
+  "mutable ib_mutex_t m_files_mutex;"
+ ],
+ "my84-map-redo-files-mutex-macro": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0files_governor.h",
+  "#define log_files_mutex_enter(log) mutex_enter(&((log).m_files_mutex))"
+ ],
+ "my84-map-redo-limits-mutex-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0sys.h",
+  "/** Mutex which protects fields: available_for_checkpoint_lsn,"
+ ],
+ "my84-map-redo-limits-mutex-doc2": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0sys.h",
+  "free_check_limit_lsn, concurrency_margin, dict_persist_margin."
+ ],
+ "my84-map-redo-limits-mutex-decl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0sys.h",
+  "mutable ib_mutex_t limits_mutex;"
+ ],
+ "my84-map-redo-limits-mutex-macro": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "storage/innobase/include/log0log.h",
+  "#define log_limits_mutex_enter(log) mutex_enter(&((log).limits_mutex))"
+ ],
+ "my84-map-repl-channel-map-global": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_msr.h",
+  "extern Multisource_info channel_map;"
+ ],
+ "my84-map-repl-channel-map-lock-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_msr.h",
+  "This lock was designed to protect the channel_map from adding or removing"
+ ],
+ "my84-map-repl-channel-map-lock-decl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_msr.h",
+  "Checkable_rwlock *m_channel_map_lock;"
+ ],
+ "my84-map-repl-mi-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_mi.h",
+  "class Master_info : public Rpl_info {"
+ ],
+ "my84-map-repl-rli-class": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_rli.h",
+  "class Relay_log_info : public Rpl_info {"
+ ],
+ "my84-map-repl-data-lock-decl": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_info.h",
+  "mysql_mutex_t data_lock, run_lock, sleep_lock, info_thd_lock;"
+ ],
+ "my84-map-repl-data-cond-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_info.h",
+  "data_cond  - when data protected by data_lock changes"
+ ],
+ "my84-map-repl-rli-reset-doc": [
+  "mysql/mysql-server",
+  "mysql-8.4.7",
+  "sql/rpl_rli.h",
+  "Must get data_lock when resetting the logs."
+ ],
  "pt372-dg-stalk-lw1": [
   "percona/percona-toolkit",
   "v3.7.2",
@@ -17288,6 +23645,339 @@
   "collector/perf_schema_events_statements.go",
   "&noIndexUsed,",
   2
+ ],
+ "ex021-col-ss-suffixes": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "slaveStatusQuerySuffixes ="
+ ],
+ "ex021-col-ss-inner-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "for _, suffix := range slaveStatusQuerySuffixes {"
+ ],
+ "ex021-col-ss-inner-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "fmt.Sprint(query, suffix)"
+ ],
+ "ex021-col-ss-inner-break": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "if err == nil {"
+ ],
+ "ex021-col-ss-uuid-fallback": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "\"Source_UUID\""
+ ],
+ "ex021-col-ss-host-fallback": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "\"Source_Host\""
+ ],
+ "ex021-col-ss-channel-name": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "\"Channel_Name\""
+ ],
+ "ex021-col-ss-gtid-empty": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "if value == \"\" {"
+ ],
+ "ex021-col-sh-replicas-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "db.QueryContext(ctx, showReplicasQuery)"
+ ],
+ "ex021-col-sh-replicas-err": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "return err",
+  2
+ ],
+ "ex021-col-tb-q-rows": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "ifnull(TABLE_ROWS, '0')"
+ ],
+ "ex021-col-tb-q-datalen": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "ifnull(DATA_LENGTH, '0')"
+ ],
+ "ex021-col-tb-q-idxlen": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "ifnull(INDEX_LENGTH, '0')"
+ ],
+ "ex021-col-tb-q-datafree": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "ifnull(DATA_FREE, '0')"
+ ],
+ "ex021-col-tb-q-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "WHERE TABLE_SCHEMA = ?"
+ ],
+ "ex021-col-gs-pages-total": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "case \"total\":"
+ ],
+ "ex021-col-gs-pages-total-skip": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "continue",
+  2
+ ],
+ "ex021-col-gs-textitems": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "var textItems = map[string]string{"
+ ],
+ "ex021-col-gs-textitems-set": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "} else if _, ok := textItems[key]; ok {"
+ ],
+ "ex021-col-gs-pages-dirty": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "case \"dirty\":"
+ ],
+ "ex021-col-ss-gtid-three": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "if len(parts) != 3 {"
+ ],
+ "ex021-col-ss-gtid-seq": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "sequence_num, err := strconv.ParseUint(parts[2], 10, 64)"
+ ],
+ "ex021-col-mu-priv-parse": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "if value, ok := parsePrivilege("
+ ],
+ "ex021-col-mu-priv-y": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/collector.go",
+  "bytes.Equal(data, []byte(\"Y\"))"
+ ],
+ "ex021-col-mu-priv-n": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/collector.go",
+  "bytes.Equal(data, []byte(\"N\"))"
+ ],
+ "ex021-col-mu-priv-flag": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "mysqld_exporter.go",
+  "\"collect.mysql.user.privileges\","
+ ],
+ "ex021-col-aw-lbl-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "string{\"channel_name\", \"member_id\"}"
+ ],
+ "ex021-col-aw-lbl-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "string{\"channel_name\", \"member_id\"}",
+  7
+ ],
+ "ex021-col-fi-prefix": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultPerfSchemaFileInstancesRemovePrefix ="
+ ],
+ "ex021-col-fi-trim": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_instances.go",
+  "strings.TrimPrefix(fileName"
+ ],
+ "ex021-col-flavor": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/instance.go",
+  "strings.Contains(strings.ToLower(versionString), \"mariadb\")"
+ ],
+ "ex021-col-im-dirty-case": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "case \"dirty\":"
+ ],
+ "ex021-col-im-dirty-name": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"innodb_metrics_buffer_pool",
+  2
+ ],
+ "ex021-col-im-dirty-nolabel": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "nil, nil,"
+ ],
+ "ex021-col-im-dirty-send": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "infoSchemaBufferPoolPagesDirtyDesc, prometheus.GaugeValue, value,"
+ ],
+ "ex021-col-me-lbl-alloc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "[]string{\"event_name\"}, nil,"
+ ],
+ "ex021-col-me-lbl-free": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "[]string{\"event_name\"}, nil,",
+  2
+ ],
+ "ex021-col-me-lbl-used": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "[]string{\"event_name\"}, nil,",
+  3
+ ],
+ "ex021-col-me-prefix": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultPerfSchemaMemoryEventsRemovePrefix  = \"memory/\""
+ ],
+ "ex021-col-me-send-alloc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "performanceSchemaMemoryBytesAllocDesc, prometheus.CounterValue, float64(bytesAll"
+ ],
+ "ex021-col-me-send-free": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "performanceSchemaMemoryBytesFreeDesc, prometheus.CounterValue, float64(bytesFree"
+ ],
+ "ex021-col-me-send-used": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "perforanceSchemaMemoryUsedBytesDesc, prometheus.GaugeValue, float64(currentBytes"
+ ],
+ "ex021-col-me-trim": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "eventName := strings.TrimPrefix(eventName, s.RemovePrefix)"
+ ],
+ "ex021-col-sd-mysql-limit": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "LIMIT %d",
+  2
+ ],
+ "ex021-col-sd-mysql-order": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "ORDER BY SUM_TIMER_WAIT DESC",
+  2
+ ],
+ "ex021-col-sd-mysql-scan": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "&digestText, &count, &queryTime, &lockTime, &cpuTime"
+ ],
+ "ex021-col-sd-mysql-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "WHERE SCHEMA_NAME NOT IN (%s)",
+  2
+ ],
+ "ex021-col-sd-mysqlq": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "const perfEventsStatementsQueryMySQL"
+ ],
+ "ex021-col-st-queue-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "\"queries_in_queue\""
+ ],
+ "ex021-col-ts-desc-alloc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "infoSchemaInnodbTablesspaceAllocatedSizeDesc = prometheus.NewDesc("
+ ],
+ "ex021-col-ts-desc-info": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "infoSchemaInnodbTablesspaceInfoDesc = prometheus.NewDesc("
+ ],
+ "ex021-col-ts-desc-size": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "infoSchemaInnodbTablesspaceFileSizeDesc = prometheus.NewDesc("
+ ],
+ "ex021-col-ts-mysql-assign": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "query = fmt.Sprintf(innodbTablespacesQueryMySQL"
+ ],
+ "ex021-col-ts-mysqlq": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "ifnull(SPACE_TYPE, 'NONE') as SPACE_TYPE"
  ],
  "mdb114-mon-ix-row-nodata": [
   "MariaDB/server",
