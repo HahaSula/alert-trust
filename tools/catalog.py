@@ -206,6 +206,7 @@ def check_five_sections(card: dict, all_refs: dict) -> tuple[list[str], int]:
             errors.append(f"{where}#{s.get('id')}: section 要是 {'、'.join(SECTIONS)} 之一")
     errors += check_bad_queries(card, all_refs)
     errors += check_not_covered_queries(card, all_refs)
+    errors += check_monitor_queries(card, all_refs)
     for i, sf in enumerate(card.get("silent_failures") or []):
         if isinstance(sf, dict):
             _check_also(sf, f"{where}: silent_failures[{i}]", all_refs, errors)
@@ -530,6 +531,8 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
 #                                                         must have component-map and component-map-parts
 #     queries_page: "architecture/<x>.md"                 optional: the page of component-map-queries (default page);
 #                                                         with bad_queries steps that page must have the marker
+#     monitor_page: "architecture/<x>.md"                 optional: the page of component-map-monitor (default page);
+#                                                         with monitor_queries that page must have the marker
 #     parts: [{id, name, anchor?, title?, text?, scope?, when?, params?, counters?, signals?, evidence?, refs?,
 #              cites?, also?, versions?}]
 #         name is the short label in the box, title the full name when name is not enough. anchor: a `{#anchor}` on
@@ -567,7 +570,8 @@ def check_mechanisms(card: dict, all_refs: dict) -> list[str]:
 #       monitoring-side signals) are allowed.
 #   silent_failures[].part, blind_spots[].part: the part the item belongs to. Evidence follows EVIDENCE; only
 #   inferred may go without refs.
-MAP_KEYS = {"basis", "views", "rows", "parts", "flows", "other_versions", "counters", "cases", "page", "queries_page"}
+MAP_KEYS = {"basis", "views", "rows", "parts", "flows", "other_versions", "counters", "cases", "page", "queries_page",
+            "monitor_page"}
 MAP_VIEW_KEYS = {"id", "title"}
 MAP_ROW_KEYS = {"id", "title", "parts"}
 MAP_PART_KEYS = {"id", "name", "anchor", "title", "text", "scope", "when", "params", "counters", "signals", "evidence",
@@ -965,6 +969,7 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
         for st in (q.get("steps") if isinstance(q, dict) else None) or []:
             if isinstance(st, dict) and isinstance(st.get("counters"), list):
                 ctx["used_counters"].update(x for x in st["counters"] if isinstance(x, str))
+    ctx["used_counters"].update(monitor_step_counters(card))
     for name, d in (counters or {}).items():
         cat = f"{at}.counters[{name}]"
         if not isinstance(d, dict):
@@ -979,7 +984,7 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
             errors.append(f"{cat} 沒有任何元件或 bad_queries 的步驟用到")
     # map.page / map.queries_page: existing pages that carry the markers
     marker_pages = {}
-    for k in ("page", "queries_page"):
+    for k in ("page", "queries_page", "monitor_page"):
         if k not in m:
             continue
         pg = m[k]
@@ -1003,6 +1008,11 @@ def check_component_map(card: dict, all_refs: dict, root: str = ROOT) -> list[st
         qp = marker_pages.get(qkey) if qkey else arch   # an invalid page is reported above
         if qp and not has_marker(qp, "component-map-queries"):
             errors.append(f"{at}: bad_queries 有 steps，{qp} 要有 <!-- component-map-queries: {card.get('id')} -->")
+    if card.get("monitor_queries"):
+        mkey = "monitor_page" if "monitor_page" in m else "page" if "page" in m else None
+        mp = marker_pages.get(mkey) if mkey else arch
+        if mp and not has_marker(mp, "component-map-monitor"):
+            errors.append(f"{at}: 有 monitor_queries，{mp} 要有 <!-- component-map-monitor: {card.get('id')} -->")
     # where signals belong: signals[].part or map.parts[].signals, one form per card
     on_parts = any("signals" in p for p in plist)
     sig_tagged = [x for f, _, x in tagged if f == "signals"]
@@ -1209,6 +1219,46 @@ TOP_COUNTER_KEYS = {"ref", "member", "note"}
 NOT_COVERED_KEYS = {"id", "title", "text", "evidence", "refs"}
 
 
+def _check_path_entries(q: dict, k: str, keys: set, at: str, ctx: dict, all_refs: dict, errors: list[str]) -> set[str]:
+    """One list of a path through the parts: bad_queries[].steps / variants / spreads, monitor_queries[].steps.
+    ctx: parts (map.parts ids, or None on a card without map: part is free text), counters (the defined names),
+    sig_ids, citable, steps_need_tested_by (monitor_queries: a tested step needs tested_by, which a bad_queries step
+    cannot carry). Returns the counter names the steps use."""
+    used: set[str] = set()
+    if not isinstance(q[k], list) or not q[k] or not all(isinstance(x, dict) for x in q[k]):
+        errors.append(f"{at} {k} 要是非空清單")
+        return used
+    part_ids = ctx["parts"]
+    for n, x in enumerate(q[k], 1):
+        xat = f"{at}.{k}[{n}]"
+        errors += _unknown(x, keys, xat)
+        _text(x, "text", xat, errors)
+        ends = {"steps": ("part",), "variants": ("name",), "spreads": ("via",)}[k]
+        for e in ends:
+            if k == "variants":
+                _text(x, e, xat, errors)
+                continue
+            if part_ids is not None:
+                if x.get(e) not in part_ids:
+                    errors.append(f"{xat} {e} {x.get(e)!r} 不是 map.parts 的 id")
+            else:
+                _text(x, e, xat, errors)
+        if k == "spreads":
+            _text(x, "to", xat, errors)
+        elif k == "steps":
+            used.update(_check_counters(x, xat, ctx["counters"], errors))
+            _check_signal_ids(x, xat, ctx["sig_ids"], errors)
+            errors += [f"{xat} {e}" for e in check_versions_field(x, all_refs)]
+            if _str_list(x, "metrics", xat, errors) and not any(
+                    isinstance(a, dict) and a.get("evidence") == "tested" for a in x.get("also") or []):
+                errors.append(f"{xat} metrics 只用在有 evidence: tested 的 also 的步驟（名稱要在實驗看到）")
+        if (k != "steps" or ctx.get("steps_need_tested_by")) and x.get("evidence") == "tested" and "tested_by" not in x:
+            errors.append(f"{xat} evidence: tested 要有 tested_by（實驗 ref#假設 id）")
+        _claim(x, xat, all_refs, ctx["citable"], errors)
+        _check_also(x, xat, all_refs, errors)
+    return used
+
+
 def check_bad_queries(card: dict, all_refs: dict) -> list[str]:
     """Shape of bad_queries (see the notes above)."""
     where = card.get("_path", card.get("id", "?"))
@@ -1268,38 +1318,10 @@ def check_bad_queries(card: dict, all_refs: dict) -> list[str]:
             elif c not in ids:
                 errors.append(f"{at} continues 的 {c!r} 不是這張卡 bad_queries 的 id")
         for k, keys in (("steps", BQ_STEP_KEYS), ("variants", BQ_VARIANT_KEYS), ("spreads", BQ_SPREAD_KEYS)):
-            if k not in q:
-                continue
-            if not isinstance(q[k], list) or not q[k] or not all(isinstance(x, dict) for x in q[k]):
-                errors.append(f"{at} {k} 要是非空清單")
-                continue
-            for n, x in enumerate(q[k], 1):
-                xat = f"{at}.{k}[{n}]"
-                errors += _unknown(x, keys, xat)
-                _text(x, "text", xat, errors)
-                ends = {"steps": ("part",), "variants": ("name",), "spreads": ("via",)}[k]
-                for e in ends:
-                    if k == "variants":
-                        _text(x, e, xat, errors)
-                        continue
-                    if part_ids is not None:
-                        if x.get(e) not in part_ids:
-                            errors.append(f"{xat} {e} {x.get(e)!r} 不是 map.parts 的 id")
-                    else:
-                        _text(x, e, xat, errors)
-                if k == "spreads":
-                    _text(x, "to", xat, errors)
-                elif k == "steps":
-                    used.update(_check_counters(x, xat, defined, errors))
-                    _check_signal_ids(x, xat, sig_ids, errors)
-                    errors += [f"{xat} {e}" for e in check_versions_field(x, all_refs)]
-                    if _str_list(x, "metrics", xat, errors) and not any(
-                            isinstance(a, dict) and a.get("evidence") == "tested" for a in x.get("also") or []):
-                        errors.append(f"{xat} metrics 只用在有 evidence: tested 的 also 的步驟（名稱要在實驗看到）")
-                if k != "steps" and x.get("evidence") == "tested" and "tested_by" not in x:
-                    errors.append(f"{xat} evidence: tested 要有 tested_by（實驗 ref#假設 id）")
-                _claim(x, xat, all_refs, citable, errors)
-                _check_also(x, xat, all_refs, errors)
+            if k in q:
+                used.update(_check_path_entries(q, k, keys, at, {"parts": part_ids, "counters": defined,
+                                                                 "sig_ids": sig_ids, "citable": citable}, all_refs, errors))
+    used.update(monitor_step_counters(card))
     if m is None and isinstance(top, dict):
         for name, d in top.items():
             cat = f"{where}: counters[{name}]"
@@ -1331,6 +1353,136 @@ def check_not_covered_queries(card: dict, all_refs: dict) -> list[str]:
         _text(x, "title", at, errors)
         _text(x, "text", at, errors)
         _evidence_refs(x, at, all_refs, errors)
+    return errors
+
+
+# Optional top-level card field monitor_queries (docs/contributing.md#monitor-queries, drawn by tools/component_map.py
+# at the component-map-monitor marker): what the exporter's queries read inside the database. One entry per collector,
+# or per group of collectors that send the same kind of SQL and read the same place.
+#   id: kebab-case, unique in the card (page anchor #mq-<id>)
+#   collectors: [name, ...]   mysqld_exporter collector names (the collect[] names); a name is in one entry only
+#   default: true / false     whether the collector runs without a flag
+#   sends: {text, evidence, refs, missing?, tested_by?}   what one scrape sends (the SQL, how many, one per what)
+#   work: {by, text, evidence, refs, missing?, tested_by?, also?}   what the database's work to answer grows with
+#   series: {by, text, ...same as work}                             what the number of series grows with
+#       by: non-empty list of MONITOR_BY keys, no duplicates; `fixed` never with another value
+#   holds: [{part, text, evidence, refs, missing?, tested_by?}]   locks taken on the way that other work also takes;
+#       [] when there are none. part: a map.parts id (card with map; it must also be a step), free text otherwise
+#   steps: [{part, text, counters?, metrics?, signals?, evidence | cites, refs?, missing?, tested_by?, also?,
+#            versions?}]   the parts read, in order; the bad_queries step rules (shared check), and a tested step needs
+#       tested_by. Required unless on_basis.state is fails or absent.
+#   order_note: optional text, how sure the order of the steps is (as on bad_queries)
+#   on_basis: {state, text, evidence, refs, missing?, tested_by?, also?}   the result on the card's map.basis version;
+#       state one of MONITOR_STATES (empty: text says which setting turns the rows on)
+#   placement / placement_why: optional, one of MONITOR_PLACEMENTS and the sentence why; one needs the other
+# Every claim follows _claim (inferred needs missing, only inferred may go without refs) and tested needs tested_by.
+MONITOR_BY = {"connections": "連線數", "tables": "表的數量", "transactions": "交易數", "accounts": "帳號數",
+              "buffers": "performance_schema 緩衝的大小", "files": "檔案數", "channels": "複寫通道或 worker 數",
+              "statements": "不同語句的種類數", "schemas": "schema 數", "fixed": "固定"}
+MONITOR_STATES = {"ok": "有資料", "empty": "成功但沒有列", "fails": "語句失敗", "absent": "預設安裝沒有"}
+MONITOR_PLACEMENTS = {"main": "留在主要的 job", "slow": "移到間隔較長的 job", "on-demand": "平常不開，要查時才開"}
+MQ_KEYS = {"id", "collectors", "default", "sends", "work", "series", "holds", "steps", "order_note", "on_basis",
+           "placement", "placement_why"}
+MQ_REQUIRED = ("id", "collectors", "default", "sends", "work", "series", "holds", "on_basis")
+MQ_CLAIM_KEYS = {"text", "evidence", "refs", "missing", "tested_by"}
+MQ_SCALE_KEYS = MQ_CLAIM_KEYS | {"by", "also"}
+MQ_HOLD_KEYS = MQ_CLAIM_KEYS | {"part"}
+MQ_BASIS_KEYS = MQ_CLAIM_KEYS | {"state", "also"}
+MQ_STEP_KEYS = BQ_STEP_KEYS | {"tested_by"}
+
+
+def monitor_items(card: dict) -> list[dict]:
+    return [q for q in card.get("monitor_queries") or [] if isinstance(q, dict)]
+
+
+def monitor_step_counters(card: dict) -> set[str]:
+    """Counter names the monitor_queries steps use (they count as used in map.counters / the top-level counters)."""
+    return {c for q in monitor_items(card) for st in q.get("steps") or [] if isinstance(st, dict)
+            for c in (st.get("counters") if isinstance(st.get("counters"), list) else []) if isinstance(c, str)}
+
+
+def _check_mq_claim(x, keys: set, at: str, all_refs: dict, errors: list[str]) -> bool:
+    if not isinstance(x, dict):
+        errors.append(f"{at} 要是對應表（text、evidence、refs）")
+        return False
+    errors += _unknown(x, keys, at)
+    _claim_entry(x, at, all_refs, set(), errors)
+    if "also" in keys:
+        _check_also(x, at, all_refs, errors)
+    return True
+
+
+def check_monitor_queries(card: dict, all_refs: dict) -> list[str]:
+    """Shape of monitor_queries (see the notes above)."""
+    if "monitor_queries" not in card:
+        return []
+    where = card.get("_path", card.get("id", "?"))
+    items = card["monitor_queries"]
+    if not isinstance(items, list) or not items or not all(isinstance(x, dict) for x in items):
+        return [f"{where}: monitor_queries 要是非空清單，每筆是對應表"]
+    errors: list[str] = []
+    _ids(items, f"{where}: monitor_queries", errors)
+    m = card.get("map") if isinstance(card.get("map"), dict) else None
+    part_ids = {p.get("id") for p in m.get("parts") or [] if isinstance(p, dict)} if m else None
+    top = card.get("counters")
+    defined = (m.get("counters") or {}) if m else (top if isinstance(top, dict) else {})
+    ctx = {"parts": part_ids, "counters": defined, "citable": citable_ids(card), "steps_need_tested_by": True,
+           "sig_ids": {s.get("id") for s in card.get("signals") or [] if isinstance(s, dict)}}
+    owner: dict[str, str] = {}
+    for i, q in enumerate(items):
+        at = f"{where}: monitor_queries[{q.get('id', i)}]"
+        errors += _unknown(q, MQ_KEYS, at)
+        errors += [f"{at} 缺少 {k}" for k in MQ_REQUIRED if k not in q]
+        for c in _str_list(q, "collectors", at, errors):
+            if c in owner and owner[c] != q.get("id"):
+                errors.append(f"{at} collector {c!r} 已經在 {owner[c]}（一個名稱只能在一個項目）")
+            owner.setdefault(c, q.get("id"))
+        if "default" in q and not isinstance(q["default"], bool):
+            errors.append(f"{at} default 要是 true 或 false")
+        if "sends" in q:
+            _check_mq_claim(q["sends"], MQ_CLAIM_KEYS, f"{at}.sends", all_refs, errors)
+        for k in ("work", "series"):
+            if k in q and _check_mq_claim(q[k], MQ_SCALE_KEYS, f"{at}.{k}", all_refs, errors):
+                by = q[k].get("by")
+                if not isinstance(by, list) or not by:
+                    errors.append(f"{at}.{k} by 要是非空清單（{'、'.join(MONITOR_BY)}）")
+                    continue
+                errors += [f"{at}.{k} by 的 {b!r} 不在允許的值（{'、'.join(MONITOR_BY)}）" for b in by if b not in MONITOR_BY]
+                errors += [f"{at}.{k} by 的 {b!r} 重複" for b in dict.fromkeys(by) if by.count(b) > 1]
+                if "fixed" in by and len(set(by)) > 1:
+                    errors.append(f"{at}.{k} by 有 fixed 就不能再有別的值")
+        basis = q.get("on_basis")
+        state = basis.get("state") if isinstance(basis, dict) else None
+        if "on_basis" in q and _check_mq_claim(basis, MQ_BASIS_KEYS, f"{at}.on_basis", all_refs, errors):
+            if state not in MONITOR_STATES:
+                errors.append(f"{at}.on_basis state 只能是 {'、'.join(MONITOR_STATES)}")
+        if "steps" in q:
+            _check_path_entries(q, "steps", MQ_STEP_KEYS, at, ctx, all_refs, errors)
+        elif state not in ("fails", "absent"):
+            errors.append(f"{at} 缺少 steps（只有 on_basis.state 是 fails 或 absent 時可以沒有）")
+        step_parts = {st.get("part") for st in q.get("steps") or [] if isinstance(st, dict)}
+        holds = q.get("holds")
+        if "holds" in q and not (isinstance(holds, list) and all(isinstance(h, dict) for h in holds)):
+            errors.append(f"{at} holds 要是清單（沒有就寫 []），每筆 {{part, text, evidence, refs}}")
+            holds = []
+        for n, h in enumerate(holds or [], 1):
+            hat = f"{at}.holds[{n}]"
+            _check_mq_claim(h, MQ_HOLD_KEYS, hat, all_refs, errors)
+            if part_ids is not None:
+                if h.get("part") not in part_ids:
+                    errors.append(f"{hat} part {h.get('part')!r} 不是 map.parts 的 id")
+                elif h.get("part") not in step_parts:
+                    errors.append(f"{hat} part {h.get('part')!r} 不在這個項目的 steps（拿那裡的鎖就要經過那裡）")
+            else:
+                _text(h, "part", hat, errors)
+        _opt_text(q, ("order_note", "placement_why"), at, errors)
+        if "placement" in q:
+            if q["placement"] not in MONITOR_PLACEMENTS:
+                errors.append(f"{at} placement 只能是 {'、'.join(MONITOR_PLACEMENTS)}")
+            if "placement_why" not in q:
+                errors.append(f"{at} 有 placement 就要有 placement_why")
+        elif "placement_why" in q:
+            errors.append(f"{at} placement_why 只用在有 placement 時")
     return errors
 
 

@@ -2,6 +2,7 @@
 # Skill 讀這份決定元件屬於哪個 plugin、每段有哪些項目；tools/validate.py 會檢查它是否過期。
 # 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。
 # cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。
+# cards.<id>.monitor_queries：每個 collector 的 SQL 在資料庫裡依序讀哪些元件（steps 是 part id），work_by／series_by 是工作量與 series 數跟什麼成正比。
 # systems.<id>：系統地圖（catalog/systems，幾張卡畫在同一張圖），parts 的 card 是成員卡、anchor 在那張卡的 architecture 頁；圖在 page 的 #part-<id>。
 sections:
 - id: architecture
@@ -1091,6 +1092,8 @@ cards:
     - timeout-offset
     - exporter-lock-wait-timeout
     - collectors-to-enable
+    - table-info-collectors-need-table-cache
+    - exporter-resources-scale-with-series
     - performance-schema-on
     - no-applier-by-worker
     - query-response-time-plugin
@@ -1311,6 +1314,10 @@ cards:
         parts:
         - repl
         - galera
+      - id: perfschema
+        title: Server 層｜performance_schema
+        parts:
+        - pfs
       parts:
       - id: conn
         name: 連線與 thread
@@ -1592,6 +1599,12 @@ cards:
         - galera-state
         - galera-quorum
         - galera-flow-control
+        silent_failures: 0
+        blind_spots: 0
+      - id: pfs
+        name: PFS 緩衝
+        scope: shared
+        signals: []
         silent_failures: 0
         blind_spots: 0
       flows:
@@ -2079,6 +2092,517 @@ cards:
           kind: handoff
           evidence: code
           versions: < 11.4
+    monitor_queries:
+    - id: global-status
+      collectors:
+      - global_status
+      default: true
+      work_by:
+      - connections
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - conn
+      - ahi
+      - bp
+      - rowlock
+      - logbuf
+      - tcache
+      - tmpt
+    - id: info-schema-tables
+      collectors:
+      - info_schema.tables
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: ok
+      placement: slow
+      steps:
+      - files
+      - sql
+      - files
+      - mdl
+      - tcache
+      - handler
+      - files
+      - tmpt
+    - id: innodb-trx
+      collectors:
+      - info_schema.innodb_trx
+      default: false
+      work_by:
+      - transactions
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - rowlock
+      - conn
+      - rowlock
+      - tmpt
+    - id: global-variables
+      collectors:
+      - global_variables
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - sql
+      - sql
+      - tmpt
+    - id: slave-status
+      collectors:
+      - slave_status
+      default: true
+      work_by:
+      - channels
+      series_by:
+      - channels
+      on_basis: empty
+      placement: main
+      steps:
+      - sql
+      - binlog
+      - repl
+      - repl
+      - net
+    - id: slave-hosts
+      collectors:
+      - slave_hosts
+      default: false
+      work_by:
+      - connections
+      series_by:
+      - connections
+      on_basis: ok
+      steps:
+      - sql
+      - conn
+      - net
+    - id: binlog-size
+      collectors:
+      - binlog_size
+      default: false
+      work_by:
+      - files
+      series_by:
+      - fixed
+      on_basis: empty
+      placement: main
+      steps:
+      - sql
+      - sql
+      - binlog
+      - binlog
+      - net
+    - id: processlist
+      collectors:
+      - info_schema.processlist
+      default: false
+      work_by:
+      - connections
+      series_by:
+      - connections
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - conn
+      - tmpt
+    - id: schema-size
+      collectors:
+      - info_schema.schema_size
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - schemas
+      on_basis: ok
+      placement: slow
+      steps:
+      - sql
+      - files
+      - files
+      - mdl
+      - tcache
+      - handler
+      - files
+      - tmpt
+    - id: auto-increment
+      collectors:
+      - auto_increment.columns
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: ok
+      placement: slow
+      steps:
+      - sql
+      - files
+      - mdl
+      - tcache
+      - sql
+      - handler
+      - files
+      - tmpt
+    - id: mysql-user
+      collectors:
+      - mysql.user
+      default: false
+      work_by:
+      - accounts
+      series_by:
+      - accounts
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - mdl
+      - tcache
+      - handler
+      - aria
+    - id: userstat-users
+      collectors:
+      - info_schema.userstats
+      default: false
+      work_by:
+      - accounts
+      series_by:
+      - accounts
+      on_basis: empty
+      placement: on-demand
+      steps:
+      - sql
+      - sql
+      - sql
+      - tmpt
+    - id: userstat-clients
+      collectors:
+      - info_schema.clientstats
+      default: false
+      work_by:
+      - connections
+      series_by:
+      - connections
+      on_basis: empty
+      placement: on-demand
+      steps:
+      - sql
+      - sql
+      - sql
+      - tmpt
+    - id: userstat-tables
+      collectors:
+      - info_schema.tablestats
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: empty
+      placement: on-demand
+      steps:
+      - sql
+      - sql
+      - sql
+      - tmpt
+    - id: userstat-schemas
+      collectors:
+      - info_schema.schemastats
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - schemas
+      on_basis: empty
+      placement: on-demand
+      steps:
+      - sql
+      - sql
+      - sql
+      - tmpt
+    - id: query-response-time
+      collectors:
+      - info_schema.query_response_time
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps:
+      - sql
+      - sql
+      - tmpt
+    - id: heartbeat
+      collectors:
+      - heartbeat
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      placement: main
+      steps: []
+    - id: replica-host
+      collectors:
+      - info_schema.replica_host
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps: []
+    - id: engine-tokudb-status
+      collectors:
+      - engine_tokudb_status
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: absent
+      steps: []
+    - id: rocksdb-perf-context
+      collectors:
+      - info_schema.rocksdb_perf_context
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: absent
+      steps: []
+    - id: replication-group-members
+      collectors:
+      - perf_schema.replication_group_members
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: fails
+      steps: []
+    - id: replication-group-member-stats
+      collectors:
+      - perf_schema.replication_group_member_stats
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: fails
+      steps: []
+    - id: innodb-metrics
+      collectors:
+      - info_schema.innodb_metrics
+      default: false
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - rowlock
+      - dblwr
+      - tmpt
+    - id: innodb-cmp
+      collectors:
+      - info_schema.innodb_cmp
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - tmpt
+    - id: innodb-cmpmem
+      collectors:
+      - info_schema.innodb_cmpmem
+      default: true
+      work_by:
+      - fixed
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - bp
+      - tmpt
+    - id: innodb-tablespaces
+      collectors:
+      - info_schema.innodb_tablespaces
+      default: false
+      work_by:
+      - files
+      - tables
+      series_by:
+      - files
+      on_basis: ok
+      placement: slow
+      steps:
+      - sql
+      - files
+      - files
+      - tmpt
+    - id: innodb-status
+      collectors:
+      - engine_innodb_status
+      default: false
+      work_by:
+      - transactions
+      series_by:
+      - fixed
+      on_basis: ok
+      placement: on-demand
+      steps:
+      - sql
+      - rowlock
+      - conn
+      - ahi
+      - logbuf
+      - bp
+    - id: pfs-statements-digest
+      collectors:
+      - perf_schema.eventsstatements
+      default: false
+      work_by:
+      - statements
+      series_by:
+      - statements
+      on_basis: empty
+      placement: main
+      steps:
+      - handler
+      - pfs
+      - tmpt
+    - id: pfs-statements-sum
+      collectors:
+      - perf_schema.eventsstatementssum
+      default: false
+      work_by:
+      - statements
+      series_by:
+      - fixed
+      on_basis: empty
+      placement: main
+      steps:
+      - handler
+      - pfs
+    - id: pfs-table-waits
+      collectors:
+      - perf_schema.tableiowaits
+      - perf_schema.indexiowaits
+      - perf_schema.tablelocks
+      default: false
+      work_by:
+      - tables
+      series_by:
+      - tables
+      on_basis: empty
+      placement: slow
+      steps:
+      - handler
+      - pfs
+    - id: pfs-event-waits
+      collectors:
+      - perf_schema.eventswaits
+      default: false
+      work_by:
+      - buffers
+      series_by:
+      - fixed
+      on_basis: empty
+      placement: main
+      steps:
+      - handler
+      - pfs
+    - id: pfs-file-events
+      collectors:
+      - perf_schema.file_events
+      default: false
+      work_by:
+      - files
+      series_by:
+      - fixed
+      on_basis: empty
+      placement: main
+      steps:
+      - handler
+      - pfs
+    - id: pfs-file-instances
+      collectors:
+      - perf_schema.file_instances
+      default: false
+      work_by:
+      - files
+      series_by:
+      - files
+      on_basis: empty
+      placement: slow
+      steps:
+      - handler
+      - pfs
+    - id: pfs-memory-events
+      collectors:
+      - perf_schema.memory_events
+      default: false
+      work_by:
+      - buffers
+      series_by:
+      - fixed
+      on_basis: empty
+      placement: main
+      steps:
+      - handler
+      - pfs
+    - id: pfs-applier-worker
+      collectors:
+      - perf_schema.replication_applier_status_by_worker
+      default: false
+      work_by:
+      - channels
+      series_by:
+      - channels
+      on_basis: fails
+      steps: []
+    - id: sys-user-summary
+      collectors:
+      - sys.user_summary
+      default: false
+      work_by:
+      - accounts
+      series_by:
+      - accounts
+      on_basis: ok
+      placement: main
+      steps:
+      - sql
+      - handler
+      - pfs
+      - tmpt
   mongodb_exporter:
     name: mongodb_exporter＋MongoDB
     kind: target

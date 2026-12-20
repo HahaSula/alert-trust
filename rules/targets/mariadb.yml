@@ -46,7 +46,7 @@ groups:
         for: 10m
         labels: { severity: warning, component: mariadb, tier: "1" }
         annotations:
-          summary: "Collector {{ $labels.collector }} 一直失敗，它的 metric 已消失，依賴它的規則回傳空（常見原因：權限不足、表不存在）"
+          summary: "Collector {{ $labels.collector }} 一直失敗，它的 metric 已消失，依賴它的規則回傳空（常見原因：權限不足、表不存在、帳號連線數上限）"
           runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#collector-success
           absence_covered_by: "MariaDBCollectorsMissing"
       - alert: MariaDBProbeExporterDown
@@ -82,7 +82,7 @@ groups:
         for: 10m
         labels: { severity: warning, component: mariadb, tier: "2" }
         annotations:
-          summary: "{{ $labels.collector }} 單次超過 5 秒；collector=connection 慢代表連線階段就卡住"
+          summary: "{{ $labels.collector }} 單次超過 5 秒；duration 含等連線的時間，它可能只是在等別的慢 collector；collector=connection 慢代表連線階段就卡住"
           runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#scrape-budget
       - alert: MariaDBUpFlapping
         expr: changes(mysql_up{job="mariadb"}[15m]) > 2
@@ -502,7 +502,7 @@ groups:
         for: 30m
         labels: { severity: info, component: mariadb, tier: "3" }
         annotations:
-          summary: "table_open_cache 不夠，表一直被關掉再打開"
+          summary: "table_open_cache 不夠，表一直被關掉再打開；表的數量超過 table_open_cache 時，監控自己讀表資訊的 collector 也會讓它成立"
           runbook_url: https://hahasula.github.io/alert-trust/components/mariadb/#table-open-cache
       - alert: MariaDBAbortedConnects
         expr: rate(mysql_global_status_aborted_connects{job="mariadb"}[5m]) > 1

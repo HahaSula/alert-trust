@@ -48,7 +48,7 @@ groups:
         for: 10m
         labels: { severity: warning, component: mysql, tier: "1" }
         annotations:
-          summary: "Collector {{ $labels.collector }} 一直失敗，它的 metric 已消失，依賴它的規則回傳空（常見原因：權限不足、表不存在）"
+          summary: "Collector {{ $labels.collector }} 一直失敗，它的 metric 已消失，依賴它的規則回傳空（常見原因：權限不足、表不存在、帳號連線數上限）"
           runbook_url: https://hahasula.github.io/alert-trust/components/mysql/#collector-success
           absence_covered_by: "MySQLCollectorsMissing"
       - alert: MySQLProbeExporterDown
@@ -84,7 +84,7 @@ groups:
         for: 10m
         labels: { severity: warning, component: mysql, tier: "2" }
         annotations:
-          summary: "{{ $labels.collector }} 單次超過 5 秒；collector=connection 慢代表連線階段就卡住"
+          summary: "{{ $labels.collector }} 單次超過 5 秒；duration 含等連線的時間，它可能只是在等別的慢 collector；collector=connection 慢代表連線階段就卡住"
           runbook_url: https://hahasula.github.io/alert-trust/components/mysql/#scrape-budget
       - alert: MySQLUpFlapping
         expr: changes(mysql_up{job="mysql"}[15m]) > 2

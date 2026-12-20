@@ -91,10 +91,17 @@ silent_failures:
     evidence: code
     source: mysqld-exporter-main
   - text: >-
-      每次 scrape 開新連線（預設最多 2 條）。兩台 HA Prometheus 同時抓，或多 target 併發時，
-      可能超過 README 建議的 MAX_USER_CONNECTIONS 3，mysql_up 間歇變 0，而且只在其中一台 Prometheus 上看得到。
-    evidence: inferred
-    source: mysqld-exporter-readme
+      帳號的 MAX_USER_CONNECTIONS 比同時需要的連線少時（lab：上限 3、連線池 2 條、同時兩個請求），部分 collector 的
+      collector_success 變 0，兩個回應仍是 HTTP 200、mysql_up 仍是 1，只有 exporter 的 log 有含 max_user_connections 的錯誤（Error 1226）；
+      同時三個請求時 5 次也都有 collector 失敗。從 metric 上只有 mysql_exporter_collector_success 看得出來（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機）。
+    evidence: tested
+    source: art-mysql
+    refs: [exp-mysql-collectors-2]
+    tested_by: [exp-mysql-collectors-2#h3-limit3-two-requests-fail, exp-mysql-collectors-2#h4-limit3-two-requests-still-200, exp-mysql-collectors-2#h5-limit3-log, exp-mysql-collectors-2#h6-limit3-three-requests-fail]
+    also:
+      - text: 兩台 HA Prometheus 同時抓時，只在其中一台上看得到。
+        evidence: inferred
+        missing: 實驗用兩個同時的請求，沒有用兩台 Prometheus；失敗的是兩個回應中的哪一個，每次不同，沒有量到固定在某一邊。
   - text: >-
       連線數打滿 max_connections 時，exporter 一般帳號也收到 Error 1040，mysql_up 變 0、threads_connected 消失，
       「連線數 / max_connections > 0.8」這類規則在最需要時回傳空；只有 mysql_up 規則與事後的
@@ -168,13 +175,50 @@ silent_failures:
         evidence: tested
         refs: [exp-mariadb-badsql]
         tested_by: [exp-mariadb-badsql#b0-status-presence, exp-mariadb-badsql#b7-exporter-default-metrics]
+  - text: >-
+      scrape 超過期限時（lab：標頭 3 秒、heartbeat 的查詢 SLEEP 8 秒），exporter 仍回 HTTP 200、mysql_up 仍是 1，
+      只有慢的 heartbeat 的 collector_success 是 0，其他五個 collector 都是 1、metric 都在；exporter 的 log 有 scraper=heartbeat、
+      context deadline exceeded。5 次的經過時間是 2.767／2.770／2.773 秒。up 與 mysql_up 都沒有變，
+      從 metric 上只有 collector_success 看得出來（MariaDBCollectorFailed 讀的就是它，要持續 10 分鐘才成立）（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、六個 collector）。
+    evidence: tested
+    source: art-mysql
+    refs: [exp-mysql-collectors-2]
+    tested_by: [exp-mysql-collectors-2#f1-deadline-response, exp-mysql-collectors-2#f2-deadline-others-present, exp-mysql-collectors-2#f3-deadline-log]
+  - text: >-
+      被 exporter 放棄的查詢在資料庫裡不一定停（lab：標頭 3 秒、exporter 約 2.77 秒就回應）。SLEEP 8 秒的查詢，回應後第一次讀
+      processlist 時 5 次都還在，在請求開始後 4.382 到 5.313 秒之間第一次讀不到（早於 8 秒）；純計算的查詢（BENCHMARK，直接跑的中位數 6.660 秒）
+      在請求開始後 7.552 到 8.623 秒還在 processlist 裡，跑到結束。期限保護的是 scrape，不是資料庫。
+      伺服器多久發現客戶端斷線的機制沒有驗證；processlist 每 0.3 秒讀一次（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機）。
+    evidence: tested
+    source: art-mysql
+    refs: [exp-mysql-collectors-2]
+    tested_by: [exp-mysql-collectors-2#f4-sleep-query-still-running, exp-mysql-collectors-2#f5-sleep-query-gone-before-8s, exp-mysql-collectors-2#f6-compute-query-runs-to-end]
+  - text: >-
+      collect[] 只能在已開的 collector 裡挑。38 個全開的 exporter 帶 collect[]=global_status 時只剩 global_status；帶不認得的名稱
+      （no_such_collector）時 38 個照跑，和不帶參數相同；帶認得但沒開的名稱（預設只開 6 個的 exporter 帶 info_schema.innodb_trx）時照跑預設的 6 個；
+      認得且有開的名稱和別的名稱一起寫時，只剩那些名稱。所以打錯字時 collector 不會變少，會是全部照跑。
+      只測了 /metrics，沒有測 /probe；不認得的名稱只試了一個（MariaDB 11.4.13、mysqld_exporter v0.21.0）。
+    evidence: tested
+    source: art-mysql
+    refs: [exp-mysql-collectors-2]
+    tested_by: [exp-mysql-collectors-2#g1-collect-narrows, exp-mysql-collectors-2#g2-unknown-name-runs-all, exp-mysql-collectors-2#g3-disabled-name-runs-default, exp-mysql-collectors-2#g4-mixed-keeps-enabled-only, exp-mysql-collectors-2#g5-known-plus-unknown]
+  - text: >-
+      mysql_exporter_collector_duration_seconds 含等連線的時間。連線池 1 條、heartbeat 慢 3 秒時，10 次裡 9 次其他五個 collector 至少有一個的 duration 不小於 2.5 秒
+      （heartbeat 不慢時其他五個最大 0.024 秒）；連線池 2 條、只有 heartbeat 慢時其他五個最大 0.032 秒（4 條時 0.020 秒）。
+      再加上 2000 張表的 auto_increment.columns 也慢時，連線池 2 條有 10 次裡 10 次其餘四個至少一個不小於 0.3 秒（最大 0.871 秒），連線池 4 條最大 0.056 秒。
+      collector="connection" 那一筆在 80 次抓取裡最大 0.005 秒。所以讀 duration 的規則（MariaDBCollectorSlow）點到的 collector 不一定是慢的那個
+      （MariaDB 11.4.13、mysqld_exporter v0.21.0、單機）。
+    evidence: tested
+    source: art-mysql
+    refs: [exp-mysql-collectors-2]
+    tested_by: [exp-mysql-collectors-2#e1-pool1-duration-includes-wait, exp-mysql-collectors-2#e2-pool2-one-slow-no-wait, exp-mysql-collectors-2#e3-pool2-two-slow-wait, exp-mysql-collectors-2#e4-pool4-two-slow-no-wait, exp-mysql-collectors-2#e5-connection-duration-small]
 
 # 五段框架 2：正確使用。只寫原始碼推理（code）、本機小實驗（tested）或標明的官方文件（doc）。
 usage:
   - id: exporter-account-grants
     kind: monitoring
     text: >-
-      exporter 帳號 GRANT PROCESS, BINLOG MONITOR, SLAVE MONITOR, SELECT ON *.*，WITH MAX_USER_CONNECTIONS 3。 REPLICATION CLIENT 在 MariaDB 只等於 BINLOG MONITOR
+      exporter 帳號 GRANT PROCESS, BINLOG MONITOR, SLAVE MONITOR, SELECT ON *.*，連線上限（`WITH MAX_USER_CONNECTIONS`）照 `exporter-connection-budget` 算。 REPLICATION CLIENT 在 MariaDB 只等於 BINLOG MONITOR
     if_not: 照 exporter README 給權限時 replica 上的 slave_status 失敗、所有 replication metric 消失
     evidence: tested
     refs: [exp-mysql, ver-mdb-repl-client-alias, ver-mdb-slave-monitor-kw, ver-ex-readme-grants]
@@ -190,12 +234,38 @@ usage:
     if_not: 一般監控帳號跑 SHOW SLAVE HOSTS 會失敗
     evidence: code
     refs: [ver-mdb114-slave-hosts-priv]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：照 `exporter-account-grants` 列的權限，`slave_hosts` 單獨抓 5 次的 `collector_success` 每次都是 0，錯誤是 1227 且訊息含 `REPLICATION MASTER ADMIN`；給 exporter 帳號 `REPLICATION MASTER ADMIN` 之後單獨抓 5 次每次都是 1，sample 數是 0（沒有 replica 接上，有 replica 時的輸出沒有測）。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#a4-slave-hosts-needs-grant]
   - id: exporter-connection-budget
     kind: monitoring
     text: exporter 每次 scrape 最多開 2 條連線；MAX_USER_CONNECTIONS 要大於等於 2 ×（同時抓的 Prometheus 數 + /probe 併發數）
-    if_not: 否則 mysql_up 間歇變 0
+    if_not: 否則部分 collector 的 collector_success 變 0；HTTP 仍是 200、mysql_up 仍是 1，exporter 的 log 有含 max_user_connections 的錯誤
     evidence: code
     refs: [my-pool-default, ver-ex-readme-grants]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；連線池 2 條、六個 collector、heartbeat 慢 5 秒）：同時兩個請求時，5 次量到的 exporter 帳號連線數最大值都是 4（每 0.5 秒讀一次，看不到持續不到 0.5 秒的高峰）。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#h1-two-requests-four-connections]
+      - text: '實驗（同上，帳號的 `MAX_USER_CONNECTIONS` 是 3）：連線池 2 條、一次只有一個請求時，5 次的六個 collector 都是 `collector_success` 1。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#h2-limit3-single-ok]
+      - text: '實驗（同上，`MAX_USER_CONNECTIONS` 3、連線池 2 條）：同時兩個請求時，5 次的每一次，兩個回應合起來都至少有一個 collector 的 `collector_success` 是 0；兩個回應都是 HTTP 200，`mysql_up` 都是 1；exporter 的 log 有含 `max_user_connections` 的錯誤（Error 1226）。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#h3-limit3-two-requests-fail, exp-mysql-collectors-2#h4-limit3-two-requests-still-200, exp-mysql-collectors-2#h5-limit3-log]
+      - text: '實驗（同上，`MAX_USER_CONNECTIONS` 3、連線池 2 條）：同時三個請求時，5 次的每一次都有 collector 的 `collector_success` 是 0。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#h6-limit3-three-requests-fail]
+      - text: '實驗（同上，`MAX_USER_CONNECTIONS` 3）：連線池改成 1 條、同時兩個請求時，5 次的兩個回應裡六個 collector 都是 `collector_success` 1。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#h7-limit3-pool1-two-ok]
   - id: timeout-offset
     kind: monitoring
     text: >-
@@ -203,6 +273,15 @@ usage:
     if_not: 否則不設期限，Prometheus 先逾時、所有 mysql_* 消失
     evidence: tested
     refs: [exp-mysql, my-offset, bl-my-offset-default]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；六個 collector，heartbeat 的查詢是 `SLEEP(8)`）：不帶 `X-Prometheus-Scrape-Timeout-Seconds` 標頭時，5 次的 heartbeat `collector_success` 都是 1，經過時間是 7.411／8.024／8.026 秒（最小／中位／最大；有一次 `SLEEP(8)` 本身提早結束），比 heartbeat 的 duration 只多 0.019 到 0.025 秒；exporter 等到查詢結束。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#f7-no-header-waits]
+      - text: '實驗（同上）：`--timeout-offset=3` 配標頭 3（offset 等於標頭）時，5 次的 heartbeat `collector_success` 都是 1，經過時間是 6.868／8.027／8.035 秒，exporter 的 log 有 `timeout offset (3.000000) should be lower than prometheus scrape timeout (3.000000)` 的錯誤行。offset 大於標頭的情況沒有測。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#f8-offset-ge-header-waits]
   - id: exporter-lock-wait-timeout
     kind: monitoring
     text: >-
@@ -210,6 +289,15 @@ usage:
       --exporter.query_timeout 限制單一 collector
     evidence: code
     refs: [my-lock-wait-timeout, my-trace-ex-lockwait, my-querytimeout]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；lab 的 `heartbeat.heartbeat` 是 view，另一條連線對它底下的 `heartbeat.ctl` 做 `LOCK TABLES … WRITE`；請求帶標頭 10）：`heartbeat` 單獨抓 5 次，`collector_success` 每次都是 0，duration 是 2.001 到 2.002 秒，exporter 的 log 錯誤是 Error 1205（Lock wait timeout exceeded）。這個實驗只描述了鎖法（`LOCK TABLES`），沒有判斷等的是哪一種鎖，所以不替上面「不會被 metadata lock 卡住」背書。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#f9-lock-wait-two-seconds]
+      - text: '實驗（同上）：打開 general_log 看 exporter 帳號的連線，讀 heartbeat 的查詢之前先送了 `SET lock_wait_timeout = 2`。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#f10-lock-wait-set-by-exporter]
   - id: collectors-to-enable
     kind: monitoring
     text: >-
@@ -217,6 +305,44 @@ usage:
       deadlock 與 history length 在 MariaDB 的 global status 就有，不必開 innodb_metrics
     evidence: tested
     refs: [my-default-collectors, exp-mysql-ha, ver-mdb114-history-len, mariadb-innodb-deadlocks]
+  - id: table-info-collectors-need-table-cache
+    kind: monitoring
+    text: >-
+      開 info_schema.tables、info_schema.schema_size、auto_increment.columns 之前，先確認 `table_open_cache` 與 `table_definition_cache` 放得下全部的表，放不下就調大
+      （實驗：2000 張空表、兩個 cache 是 2000 與 400 時，每抓一次就把全部的表重開一遍；500 張表時不會；兩個都調到 4000 並暖身後不會。MariaDB 11.4.13、mysqld_exporter v0.21.0、單機）
+    if_not: >-
+      每抓一次 `Table_open_cache_overflows` 就增加約等於表數的量（info_schema.schema_size 5 次都是 2001），MariaDBTableOpenCacheOverflows 會因為監控自己而成立
+    evidence: tested
+    refs: [exp-mysql-collectors-2]
+    tested_by: ["exp-mysql-collectors-2#b8-first-scrape-opens-tables", "exp-mysql-collectors-2#b9-overflows-every-scrape", "exp-mysql-collectors-2#b9t-tables-reopens-too", "exp-mysql-collectors-2#b10-bigger-cache-no-overflow"]
+  - id: exporter-resources-scale-with-series
+    kind: monitoring
+    text: 表多時 exporter 的回應、記憶體與 CPU 都跟著 series 數變大；exporter 的記憶體上限、Prometheus 的 `body_size_limit` 與 `sample_limit` 要照實際的 series 數留。
+    if_not: 這個實驗沒有試超過的情況：exporter 碰到記憶體上限、或回應超過 Prometheus 的限制時會怎樣，沒有量。
+    evidence: tested
+    refs: [exp-mysql-collectors-3]
+    tested_by: ["exp-mysql-collectors-3#z1-body-2000", "exp-mysql-collectors-3#z4-samples-2000", "exp-mysql-collectors-3#z5-rss-2000", "exp-mysql-collectors-3#z7-peak-under-limit"]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB，主鍵加一個次要索引）50、500、2000 張三級，38 個 collector 全開，容器記憶體上限 256 MiB）：2000 張表、38 個 collector 全開時，全部一起抓（不壓縮）5 次的 sample 數是 124464 到 124480，回應是 13269788 到 13275061 位元組；帶 `Accept-Encoding: gzip` 收到的是 541820 到 541986 位元組。'
+        evidence: tested
+        refs: [exp-mysql-collectors-3]
+        tested_by: [exp-mysql-collectors-3#z1-body-2000, exp-mysql-collectors-3#z2-gzip-2000, exp-mysql-collectors-3#z4-samples-2000]
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB，主鍵加一個次要索引）50、500、2000 張三級，38 個 collector 全開，容器記憶體上限 256 MiB）：全部一起抓、不壓縮時每個 sample 平均的位元組數，50 張表是 128.5～129.0，500 張表是 114.3～114.3，2000 張表是 106.6～106.6。'
+        evidence: tested
+        refs: [exp-mysql-collectors-3]
+        tested_by: [exp-mysql-collectors-3#z3-bytes-per-sample]
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB，主鍵加一個次要索引）50、500、2000 張三級，38 個 collector 全開，容器記憶體上限 256 MiB）：exporter 的 `process_resident_memory_bytes`，50 張表時 5 次是 16.1／20.5／22.2／22.0／22.7 MiB；2000 張表時第 2–5 次是 112.7／111.5／141.8／142.3 MiB。2000 張表那一級結束時容器的 `memory.peak` 是 136.4 MiB，實驗裡容器的上限是 256 MiB；那一級 51 次抓取的 HTTP 狀態每一次都是 200。'
+        evidence: tested
+        refs: [exp-mysql-collectors-3]
+        tested_by: [exp-mysql-collectors-3#z5-rss-2000, exp-mysql-collectors-3#z6-rss-50, exp-mysql-collectors-3#z7-peak-under-limit]
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB，主鍵加一個次要索引）50、500、2000 張三級，38 個 collector 全開，容器記憶體上限 256 MiB）：相鄰兩次回應的 `process_cpu_seconds_total` 差，2000 張表是 0.91／0.85／0.83／0.78 秒，50 張表是 0.08／0.07／0.07／0.08 秒；2000 張表時 `go_memstats_alloc_bytes_total` 的差是 116.1／117.2／116.7／115.9 MiB。這是 exporter 自己一次全部一起抓用掉的 CPU 秒數與配置的位元組數（差是在組回應時讀的值，主要是前一次全部一起抓的量）。'
+        evidence: tested
+        refs: [exp-mysql-collectors-3]
+        tested_by: [exp-mysql-collectors-3#z8-cpu-2000, exp-mysql-collectors-3#z9-cpu-50, exp-mysql-collectors-3#z10-alloc-2000]
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB，主鍵加一個次要索引）50、500、2000 張三級，38 個 collector 全開，容器記憶體上限 256 MiB）：2000 張表時，八個單獨抓裡回應位元組數中位數最大的是 `perf_schema.tablelocks`，4090812 位元組。`perf_schema` 的四個每表 collector（`tablelocks`、`indexiowaits`、`file_instances`、`tableiowaits`）單獨抓的位元組數中位數加起來是 10240734，全部一起抓是 13271718（77.2%）。'
+        evidence: tested
+        refs: [exp-mysql-collectors-3]
+        tested_by: [exp-mysql-collectors-3#z11-tablelocks-largest, exp-mysql-collectors-3#z12-four-pfs-share]
   - id: performance-schema-on
     kind: monitoring
     text: performance_schema 在 10.6–12.3 都預設 OFF，要在設定檔打開並重啟
@@ -230,12 +356,22 @@ usage:
     if_not: collector 一定失敗
     evidence: tested
     refs: [exp-mysql-ha, ver-mdb-pfs-worker-cols, ver-ex-applier-version, ver-ex-version-float]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica、`performance_schema` 是 ON）：`perf_schema.replication_applier_status_by_worker` 單獨抓 5 次，`collector_success` 每次都是 0，exporter 的 log 錯誤含 `Unknown column ''WORKER_ID''`。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#a2-applier-by-worker-fails]
   - id: query-response-time-plugin
     kind: monitoring
     text: query_response_time collector 預設開；要用它就裝 plugin，不用就關掉免得誤以為有在量
     if_not: 沒裝 plugin 時回報成功、沒有 series
     evidence: code
     refs: [ver-ex-qrt-nil, my-default-collectors]
+    also:
+      - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica；lab 的啟動參數沒有載入這個 plugin）：`info_schema.query_response_time` 單獨抓 5 次，`collector_success` 每次都是 1，sample 數是 0。'
+        evidence: tested
+        refs: [exp-mysql-collectors-2]
+        tested_by: [exp-mysql-collectors-2#a5-success-without-data]
   - id: galera-wsrep-on
     kind: monitoring
     text: Galera 規則一律用 wsrep_on == 1 過濾：官方映像沒開 Galera 時也輸出 wsrep_ready 0、wsrep_cluster_status 0
@@ -3534,10 +3670,2223 @@ blind_spots:
 # 元件地圖（docs/contributing.md#component-map）：MariaDB 行程內部的元件、元件之間的線與 status 計數。
 # 每一句依據 basis 那個版本的原始碼（refs）或 lab 假設（also 的 tested_by）；cites 指這張卡的機制或失效模式，
 # 表示這一句是那一項的重述。basis 沒有、其他版本才有的元件與線放在 other_versions。
+monitor_queries:
+  - id: global-status
+    collectors: [global_status]
+    default: true
+    sends:
+      text: 一次 scrape 送一條 `SHOW GLOBAL STATUS`，不帶 `LIKE`，也不帶 `WHERE`。
+      evidence: code
+      refs: [ex021-col-gs-query, ex021-col-gs-exec, ex021-dg-ex-gs-def]
+    work:
+      by: [connections]
+      text: 為了算全域值，`calc_sum_of_all_status` 用 `server_threads.iterate` 對清單上每個 THD 呼叫 `calc_sum_callback`，把還沒結算進全域的 THD 的 `status_var` 逐欄加進來；每個 THD 加的欄位數固定（`add_to_status` 加到 `last_system_status_var` 為止）。清單裡除了連線的 THD，背景工作用 `create_thd` 建的 THD 也在裡面。
+      evidence: code
+      refs: [mdb114-mon-gs-calc-iterate, mdb114-mon-thd-iterate-loop, mdb114-mon-gs-cb-skip, mdb114-mon-gs-cb-add, mdb114-mon-gs-addto-end, mdb114-mon-create-thd, mdb114-mon-create-thd-insert]
+      also:
+        - text: 外層的 `show_status_array` 對 `all_status_vars` 陣列逐項走一次，不論有幾條連線都是同一個陣列。
+          evidence: code
+          refs: [mdb114-mon-gs-show-array-call, mdb114-mon-gs-show-array-loop]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`global_status` 單獨抓的 duration 中位數差是 1.7ms（假設的門檻：多不到 10ms）。這一輪沒有改變連線數，所以這不代表它跟連線數無關。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表；約 200 條連線都是同一個帳號、都在執行 `SELECT SLEEP`）：`Threads_connected` 201 時，`global_status` 單獨抓的 duration 中位數是 5.3ms，開連線前是 4.9ms，多不到 5ms（假設的門檻）。原始碼讀到它走訪每條連線；這一組只量到約 200 條連線時看不出差別，連線更多或分散在很多帳號與狀態時沒有測。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#c1-global-status-flat-at-200]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：500 筆開著的交易加 50 條等鎖的連線（`Threads_connected` 551）時，`global_status` 單獨抓的 duration 中位數是 4.0ms，沒有額外連線時是 4.2ms，多不到 10ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t13-global-status-small]
+    series:
+      by: [fixed]
+      text: 每個值能解析成數字的 status 列送出一條 series，解析不了的略過；`Com_*`、`Handler_*` 這類前綴併成同一個 metric、用 label 區分，仍是一列一條。
+      evidence: code
+      refs: [ex021-col-gs-parse, ex021-dg-ex-gs, ex021-col-gs-com]
+      also:
+        - text: series 數跟 status 變數的個數成正比，個數由版本與載入的 plugin 決定，不隨連線數或資料量變。
+          evidence: inferred
+          missing: 沒有數過 11.4.13 有幾個 status 變數，也沒有逐一讀各 plugin 註冊的變數。
+    holds:
+      - part: conn
+        text: '`THD_list::lock` 是讀寫鎖：`iterate` 走訪前拿讀鎖、走完才放，整段加總期間一直持有。THD 加進清單（`insert`）與移出清單（`erase`，連線結束時由 `unlink_thd` 呼叫）拿寫鎖。'
+        evidence: code
+        refs: [mdb114-mon-thd-iterate-rdlock, mdb114-mon-thd-iterate-unlock, mdb114-mon-thd-insert-wrlock, mdb114-mon-thd-erase-wrlock, mdb114-mon-unlink-thd-erase]
+      - part: sql
+        text: '`LOCK_all_status_vars` 的讀鎖從呼叫 `show_status_array` 前拿到它返回後才放。`LOCK_status` 只在複製 `global_status_var` 時短暫持有；每個語句開頭累加 `Questions` 也拿這把。'
+        evidence: code
+        refs: [mdb114-mon-gs-all-vars-rdlock, mdb114-mon-gs-all-vars-unlock, mdb114-mon-gs-sum-if-lock, mdb114-mon-gs-sum-if-unlock, mdb114-mon-questions-lock-status]
+      - part: ahi
+        text: 每個 AHI 分區的 latch 各拿放一次讀鎖，共 `btr_ahi_parts` 次。
+        evidence: code
+        refs: [mdb114-mon-gs-ahi-loop, mdb114-mon-gs-ahi-rdlock]
+      - part: bp
+        text: '`buf_pool.mutex` 在 `srv_innodb_monitor_mutex` 之內拿，讀完 buffer pool 的統計就放。建立新頁的 `buf_page_create_low` 也拿這把。'
+        evidence: code
+        refs: [mdb114-mon-gs-monitor-mutex, mdb114-mon-gs-buf-pool-mutex, mdb114-mon-gs-buf-pool-unlock, mdb114-mon-buf-page-create-fn, mdb114-mon-buf-page-create-mutex]
+      - part: rowlock
+        text: '`lock_sys.wait_mutex` 在讀列鎖等待的累計值與目前等待數時拿放。交易等列鎖的 `lock_wait` 也拿這把。'
+        evidence: code
+        refs: [mdb114-mon-gs-wait-mutex, mdb114-mon-gs-wait-mutex-unlock, mdb114-mon-lock-wait-fn, mdb114-mon-lock-wait-mutex]
+      - part: logbuf
+        text: '`log_sys.latch` 拿的是寫鎖，讀完幾個 LSN 欄位就放。要寫 redo 的 mini-transaction 提交時（`mtr_t::do_write`），還沒持有獨占的話會拿它的讀鎖。'
+        evidence: code
+        refs: [mdb114-mon-gs-log-wrlock, mdb114-mon-gs-log-wrunlock, mdb114-mon-mtr-do-write, mdb114-mon-mtr-log-rdlock]
+      - part: tcache
+        text: '`tc_records` 對每個 table cache instance 拿放一次 `LOCK_table_cache`。每次從 table cache 取已開的表（`tc_acquire_table`）也拿同一個 instance 的這把鎖。'
+        evidence: code
+        refs: [mdb114-mon-tc-records-loop, mdb114-mon-tc-records-lock, mdb114-map-table-tc-acquire, mdb114-mon-tc-acquire-lock, mdb114-mon-tc-lock-contention]
+    steps:
+      - part: sql
+        text: '`SHOW GLOBAL STATUS` 由 `execute_show_status` 執行，填表函式是 `fill_status`；它拿 `LOCK_all_status_vars` 的讀鎖後呼叫 `show_status_array`，對 `all_status_vars` 逐項處理。'
+        evidence: code
+        refs: [mdb114-mon-gs-yacc, mdb114-mon-gs-exec-show-status, mdb114-mon-gs-fill-status, mdb114-mon-gs-all-vars-rdlock, mdb114-mon-gs-show-array-call, mdb114-mon-gs-show-array-loop]
+      - part: conn
+        text: 遇到要算全域值的計數器時呼叫 `calc_sum_of_all_status_if_needed`：在 `LOCK_status` 內複製 `global_status_var`，再由 `server_threads.iterate` 走訪清單上全部的 THD 加總。
+        evidence: code
+        refs: [mdb114-mon-gs-sum-if, mdb114-mon-gs-sum-if-lock, mdb114-mon-gs-sum-if-copy, mdb114-mon-gs-calc-iterate, mdb114-mon-thd-iterate-rdlock]
+        also:
+          - text: 同一個 `SHOW` 只加總一次：`fill_status` 先把 `local_memory_used` 設成 0 當作還沒算，`calc_sum_of_all_status_if_needed` 只在它是 0 時才算。
+            evidence: inferred
+            refs: [mdb114-mon-gs-tmp-zero, mdb114-mon-gs-sum-if-cond]
+            missing: 算完之後 `local_memory_used` 一定不是 0，只有 `DBUG_ASSERT` 檢查；沒有實測。
+      - part: ahi
+        text: '`Innodb` 這組變數是 `SHOW_FUNC`，`show_innodb_vars` 經 `innodb_export_status` 呼叫 `srv_export_innodb_status`；它先對每個 AHI 分區拿放一次讀鎖，算 AHI 用的記憶體。'
+        evidence: code
+        refs: [mdb114-mon-gs-innodb-show-func, mdb114-mon-gs-innodb-export-call, mdb114-mon-gs-innodb-export-srv, mdb114-mon-gs-ahi-loop, mdb114-mon-gs-ahi-rdlock]
+      - part: bp
+        text: 接著拿 `srv_innodb_monitor_mutex`，在它之內依序拿放 `buf_dblwr.lock()` 與 `buf_pool.mutex`，讀 doublewrite 與 buffer pool 的統計。
+        evidence: code
+        refs: [mdb114-mon-gs-monitor-mutex, mdb114-mon-gs-dblwr-lock, mdb114-mon-gs-buf-pool-mutex, mdb114-mon-gs-buf-pool-unlock]
+      - part: rowlock
+        text: 仍在 `srv_innodb_monitor_mutex` 之內，拿放 `lock_sys.wait_mutex` 讀列鎖等待的數字。
+        evidence: code
+        refs: [mdb114-mon-gs-wait-mutex, mdb114-mon-gs-wait-mutex-unlock, mdb114-mon-gs-monitor-mutex-unlock]
+      - part: logbuf
+        text: 放開 `srv_innodb_monitor_mutex` 之後拿 `log_sys.latch` 的寫鎖，讀目前的 LSN、已寫出的 LSN 與上次 checkpoint 的 LSN，再放開。
+        evidence: code
+        refs: [mdb114-mon-gs-monitor-mutex-unlock, mdb114-mon-gs-log-wrlock, mdb114-mon-gs-log-wrunlock]
+      - part: tcache
+        text: '`Open_tables` 的值由 `tc_records` 算：對每個 table cache instance 拿放一次 `LOCK_table_cache`，把 `records` 加起來。'
+        evidence: code
+        refs: [mdb114-mon-gs-open-tables-call, mdb114-mon-tc-records-loop, mdb114-mon-tc-records-lock]
+      - part: tmpt
+        text: 每個輸出的變數用 `schema_table_store_record` 寫一列進 information_schema 的暫存表（`ha_write_tmp_row`）。
+        evidence: code
+        refs: [mdb114-mon-gs-store-row, mdb114-mon-is-store-write]
+    order_note: 第 2 步與第 3–7 步的先後由 `all_status_vars` 裡變數的排列決定，這裡沒有讀排列；第 3–6 步在同一個函式裡，依這個順序。
+    on_basis:
+      state: ok
+      text: 11.4.13 的語法有 `SHOW GLOBAL STATUS`，不帶條件時每個 status 變數都輸出。
+      evidence: code
+      refs: [mdb114-mon-gs-yacc, mdb114-mon-gs-show-array-loop]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`global_status` 單獨抓的回應裡，`mysql_global_status_innodb_row_lock_current_waits` 在有 50 條等鎖的連線時 5 次都是 50；沒有等鎖的連線（500 筆交易）時 5 次都是 0。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t15-row-lock-waits-visible]
+    placement: main
+    placement_why: '預設就開。29 條規則讀它的 metric（例如 `MariaDBTooManyConnections`、`MariaDBConnectionsRefused`、`MariaDBRestarted`）。表從 50 張到 2000 張，duration 中位數差 1.7ms；約 200 條連線時是 5.3ms，開連線前是 4.9ms。原始碼讀到它走訪每條連線，連線更多時沒量過。'
+
+  - id: info-schema-tables
+    collectors: [info_schema.tables]
+    default: false
+    sends:
+      text: 預設（`--collect.info_schema.tables.databases` 是 `*`）先送一條查 `information_schema.schemata`，列出 mysql、performance_schema、information_schema、sys 以外的 database；再對每個 database 送一條 `SELECT … FROM information_schema.tables WHERE TABLE_SCHEMA = ?`。
+      evidence: code
+      refs: [ex021-col-tb-default, ex021-col-tb-dbs-default, ex021-col-tb-star, ex021-col-tb-dblist-query, ex021-col-tb-query, ex021-col-tb-loop]
+    work:
+      by: [tables]
+      text: 每個 database 那一條，`get_all_tables` 對該 database 目錄裡的每個表名各開一次表並呼叫一次 `info`；所有 database 加起來，跟表的總數成正比。
+      evidence: inferred
+      refs: [mdb114-mon-is-getall-dbloop, mdb114-mon-is-getall-tnloop, mdb114-mon-is-by-open, mdb114-mon-is-rec-info, mdb114-mon-is-lookup-eq, mdb114-mon-is-lookup-dbval, mdb114-mon-is-dblist-single, mdb114-mon-param-const]
+      missing: '`WHERE TABLE_SCHEMA = ?` 讓 `make_db_list` 只列那一個 database，要靠參數在執行時被當成常數；`get_lookup_value` 取值的時點沒有讀完，也沒有實測。'
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`info_schema.tables` 單獨抓的 duration 中位數，50 張表是 5.3ms，2000 張表是 183.8ms（34.7 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b1-info-schema-three-grow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表、`table_open_cache` 2000、`table_definition_cache` 400）：`info_schema.tables` 單獨抓 5 次的 `Opened_tables` 增加 5／2001／2001／2001／2001，`Table_open_cache_overflows` 的增加量相同；第 1 次為什麼只有 5 沒有查。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b9t-tables-reopens-too]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表）：`table_open_cache` 與 `table_definition_cache` 都調到 4000 並暖身之後，`info_schema.tables` 單獨抓 5 次的 `Table_open_cache_overflows` 與 `Opened_tables` 都沒有增加，duration 中位數從 183.8ms 降到 45.1ms。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b10-bigger-cache-no-overflow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`info_schema.tables` 單獨抓的 duration 中位數，全空 6.0ms、10 張有資料 6.9ms、再加 90 張有資料 7.3ms，比全空時多不到 5ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d1-rows-loaded, exp-mysql-collectors-3#d2-seven-flat]
+    series:
+      by: [tables]
+      text: 結果的每一列（該 database 的每張表）送五條 series：`table_version` 一條、`table_rows` 一條、`table_size` 三條（`data_length`、`index_length`、`data_free`）。
+      evidence: code
+      refs: [ex021-col-tb-rowloop, ex021-col-tb-version, ex021-col-tb-rows, ex021-col-tb-size]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`info_schema.tables` 單獨抓的 sample 數，50 張表是 260，2000 張表是 10010，多 9750（每多一張表多 5 條）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b6-samples-per-table]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB），先加 100 張一般的表（主鍵加一個次要索引），再加 100 張 6 個索引的表（主鍵加 5 個次要索引），再加 50 張 8 個分區的表（同一般的表，`PARTITION BY HASH` 分 8 個），每級每個量抓 5 次）：每多一張 6 個索引的表、每多一張 8 個分區的表，`info_schema.tables` 單獨抓的 sample 數都是多 5 條，和一般的表相同。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#s3-index-others-same, exp-mysql-collectors-3#s6-partition-others-same]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`info_schema.tables` 單獨抓的 sample 數，全空、10 張有資料、再加 90 張有資料三個狀態都是 1270。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d5-samples-same]
+    holds:
+      - part: mdl
+        text: 每張表開表時拿 `MDL_SHARED_HIGH_PRIO`（`MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`），處理完這張表就用 `rollback_to_savepoint` 放掉，不會累積。
+        evidence: code
+        refs: [mdb114-mon-is-by-open-ots, mdb114-mon-is-ots-hiprio, mdb114-mon-is-mdl-release]
+      - part: tcache
+        text: 開表時 `tdc_acquire_share` 先試著用 `tc_acquire_table` 從 table cache 取一個已開的 `TABLE`，取的時候拿那個 instance 的 `LOCK_table_cache`；一般查詢開表也走 `tdc_acquire_share`。
+        evidence: code
+        refs: [mdb114-map-tdc-acquire-share, mdb114-map-tc-acquire-table, mdb114-mon-tc-acquire-lock, mdb114-mon-tc-lock-contention]
+    steps:
+      - part: files
+        text: 第一條查 `schemata`：`make_db_list` 用 `find_files` 列出資料目錄底下的子目錄，每個項目帶 stat。
+        evidence: code
+        refs: [mdb114-mon-is-schemata-dblist, mdb114-mon-is-dblist-find, mdb114-mon-is-findfiles-mydir]
+      - part: sql
+        text: 每個 database 一條：`TABLES` 的填表函式是 `get_all_tables`。開表的方式由 `get_table_open_method` 對被讀到的欄位取 OR；exporter 選的 `ROW_FORMAT`、`TABLE_ROWS`、`DATA_LENGTH`、`INDEX_LENGTH`、`DATA_FREE`、`CREATE_OPTIONS` 都是 `OPEN_FULL_TABLE`。
+        evidence: code
+        refs: [mdb114-mon-is-tables-entry, mdb114-mon-is-open-method-readset, mdb114-mon-is-open-method-or, mdb114-mon-is-col-row-format, mdb114-mon-is-col-table-rows, mdb114-mon-is-col-data-length, mdb114-mon-is-col-index-length, mdb114-mon-is-col-data-free, mdb114-mon-is-col-create-options]
+        also:
+          - text: 所以每張表都不走只讀定義的 `fill_schema_table_from_frm`，而是走完整開表的 `fill_schema_table_by_open`。
+            evidence: inferred
+            refs: [mdb114-mon-is-frm-branch, mdb114-mon-is-by-open]
+            missing: 被選的欄位會出現在 `read_set` 裡，是依 SQL 寫法推的，沒有逐行追 `read_set` 怎麼設；沒有實測。
+      - part: files
+        text: '`make_table_name_list` 用 `find_files` 讀該 database 的目錄，經 `ha_discover_table_names` 取得表名；這一步不開表。'
+        evidence: code
+        refs: [mdb114-mon-is-getall-tnlist, mdb114-mon-is-tnlist-find, mdb114-mon-is-findfiles-mydir, mdb114-mon-is-findfiles-discover]
+      - part: mdl
+        text: 對每個表名，`fill_schema_table_by_open` 經 `open_tables_only_view_structure` 開表，開表時帶 `MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`。
+        evidence: code
+        refs: [mdb114-mon-is-getall-tnloop, mdb114-mon-is-by-open, mdb114-mon-is-by-open-ots, mdb114-mon-is-ots-hiprio]
+      - part: tcache
+        text: '`open_table` 經 `tdc_acquire_share` 取表定義，定義不在快取時由 `open_table_def` 讀；能從 table cache 取到已開的 `TABLE` 就直接用，取不到就用 `open_table_from_share` 新開，再用 `tc_add_table` 登記。'
+        evidence: code
+        refs: [mdb114-map-tdc-acquire-share, mdb114-mon-tdc-open-def, mdb114-map-tc-acquire-table, mdb114-mon-open-table-new, mdb114-map-tc-add-table]
+      - part: handler
+        text: '`open_table_from_share` 呼叫 `ha_open` 開引擎這一側的表；`get_schema_tables_record` 對有 handler 的表呼叫 `file->info(HA_STATUS_VARIABLE | HA_STATUS_TIME | HA_STATUS_VARIABLE_EXTRA | HA_STATUS_AUTO)`。'
+        evidence: code
+        refs: [mdb114-mon-table-ha-open, mdb114-mon-is-rec-file, mdb114-mon-is-rec-info]
+        also:
+          - text: InnoDB 表在 `innodb_stats_on_metadata` 關著時（預設）只呼叫 `statistics_init(ib_table, false)`；統計已初始化就不重算。
+            evidence: code
+            refs: [mdb114-mon-innodb-stats-meta, mdb114-mon-innodb-stats-fetch, mdb114-mon-innodb-stats-default, mdb114-mon-innodb-stats-init-skip]
+      - part: files
+        text: InnoDB 表要回 `DATA_FREE`（`HA_STATUS_VARIABLE_EXTRA`）時，對 tablespace 拿 `s_lock` 讀可用空間。
+        evidence: code
+        refs: [mdb114-mon-is-rec-info-extra, mdb114-mon-innodb-space-slock]
+      - part: tmpt
+        text: 每張表一列，用 `schema_table_store_record` 寫進 information_schema 的暫存表；處理完這張表，用 `rollback_to_savepoint` 放掉 MDL。
+        evidence: code
+        refs: [mdb114-mon-is-rec-store, mdb114-mon-is-store-write, mdb114-mon-is-mdl-release]
+    on_basis:
+      state: ok
+      text: 11.4.13 的 `information_schema.TABLES` 有 exporter 選的全部欄位。
+      evidence: code
+      refs: [mdb114-mon-is-col-row-format, mdb114-mon-is-col-table-rows, mdb114-mon-is-col-data-length, mdb114-mon-is-col-index-length, mdb114-mon-is-col-data-free, mdb114-mon-is-col-create-options]
+    placement: slow
+    placement_why: '50 張表時 duration 中位數 5.3ms，2000 張表時 183.8ms。`table_open_cache` 比表數小時每抓一次都重開全部的表；兩個 cache 調到 4000 後降到 45.1ms。1 條規則讀它：`MariaDBTableFragmented`，移到間隔較長的 job 時，規則的 `job` 條件要跟著改。'
+
+  - id: innodb-trx
+    collectors: [info_schema.innodb_trx]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：對 `information_schema.innodb_trx` 依 `trx_state` 分組，取每組的交易數與最久的交易秒數。
+      evidence: code
+      refs: [ex021-col-trx-default, ex021-dg-innodb-trx-collector, ex021-dg-ex-trx-q, ex021-col-trx-exec]
+    work:
+      by: [transactions]
+      text: 距上次讀取超過 0.1 秒時重抓：`fetch_data_into_cache` 走訪 `trx_list` 上全部的 `trx_t`，狀態是 `TRX_STATE_NOT_STARTED` 的也會走到、只是不放進快取；正在等鎖的交易還要沿鎖佇列往前，把擋住它的鎖加進快取。0.1 秒內再查只讀快取。
+      evidence: code
+      refs: [mdb114-mon-trx-can-fn, mdb114-mon-trx-idle, mdb114-mon-trx-for-each, mdb114-mon-trx-skip-not-started, mdb114-mon-trx-wait-lock, mdb114-mon-trx-queue-iter]
+      also:
+        - text: '`trx_list` 上的 `trx_t` 由 `trx_create` 加入、`trx_t::free` 移出，所以走訪的個數不只是正在跑的交易。'
+          evidence: code
+          refs: [mdb114-mon-trx-create-fn, mdb114-mon-trx-register, mdb114-mon-trx-free-fn, mdb114-mon-trx-deregister]
+        - text: exporter 兩次 scrape 的間隔遠大於 0.1 秒，所以每次 scrape 都會重抓。
+          evidence: inferred
+          refs: [mdb114-mon-trx-can-fn, mdb114-mon-trx-idle]
+          missing: 依 `CACHE_MIN_IDLE_TIME_NS` 與 `last_read` 的更新點推得；沒有實測。
+        - text: 沒開始的 `trx_t` 有多少，決定重抓比正在跑的交易數多走多少。
+          evidence: inferred
+          missing: 每條連線是不是一直掛著一個 `trx_t` 沒有讀到。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`info_schema.innodb_trx` 單獨抓的 duration 中位數差是 0.0ms（假設的門檻：多不到 10ms）。這一輪的 sample 數是 0，量到的是沒有資料時的時間。這一輪沒有改變交易數，所以這不代表它跟交易數無關。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`info_schema.innodb_trx` 單獨抓的 duration 中位數，四個級別依序是 0.4ms、0.6ms、0.8ms、0.8ms，都小於 10ms（假設的門檻）。500 筆加 50 條等鎖時是沒有額外連線時的 2.0 倍（假設的門檻：至少 2 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t3-trx-duration-small, exp-mysql-collectors-3#t4-trx-duration-grows]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；500 筆開著的交易加 50 條等鎖的連線；一條連線在更新迴圈裡做 79,119 次單列更新（各自 commit），同時一個執行緒連續單獨抓某個 collector（一個做完馬上下一個）；每種做法 5 回，看更新迴圈的經過時間中位數；平常的抓取間隔遠比這個長）：連續抓 `info_schema.innodb_trx` 的更新迴圈中位數是 2.466 秒，連續抓 `global_status` 的是 2.688 秒；前者沒有比後者多 5% 以上（實際少 8.3%）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#u4-trx-like-control-with-trx]
+    series:
+      by: [fixed]
+      text: 結果每一列（一種 `trx_state`）送兩條 series：`innodb_trx_transactions` 與 `innodb_trx_oldest_transaction_age_seconds`，label 只有 `state`。
+      evidence: code
+      refs: [ex021-col-trx-rowloop, ex021-col-trx-count, ex021-col-trx-age]
+      also:
+        - text: 列數最多是 `trx_state` 的種類數，不隨交易數增加；沒有交易時沒有列。
+          evidence: inferred
+          missing: 沒有列出 11.4.13 的 `trx_state` 共有幾種值。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`info_schema.innodb_trx` 單獨抓的 sample 數，沒有額外連線時是 0 條；100 筆與 500 筆開著的交易時都是 2 條（`state="RUNNING"` 的 `innodb_trx_transactions` 值分別是 100、500）；500 筆再加 50 條等鎖的連線時是 4 條（`state="LOCK WAIT"` 的值是 50）。5 次都一樣。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t1-trx-samples, exp-mysql-collectors-3#t2-trx-counts]
+    holds:
+      - part: rowlock
+        text: 重抓時 `fetch_data_into_cache` 用 `LockMutexGuard` 拿 `lock_sys` 的獨占鎖，走訪整個 `trx_list` 期間一直持有。對記錄加鎖的 `lock_rec_lock` 經 `LockGuard` 拿 `lock_sys` 的共享鎖。
+        evidence: code
+        refs: [mdb114-mon-trx-lock-sys, mdb114-mon-lock-mutex-guard, mdb114-mon-trx-for-each, mdb114-mon-lock-rec-lock-fn, mdb114-mon-lock-rec-lock-guard, mdb114-mon-lock-guard-rdlock]
+      - part: conn
+        text: '`trx_list` 的 mutex 在 `for_each` 走訪前拿、走完才放。`trx_create` 把 `trx_t` 加進清單、`trx_t::free` 移出清單都要拿它，purge 的 `clone_oldest_view` 也經 `for_each` 拿它。'
+        evidence: code
+        refs: [mdb114-mon-trx-list-lock, mdb114-mon-trx-list-loop, mdb114-mon-trx-register, mdb114-mon-trx-list-push, mdb114-mon-trx-deregister, mdb114-mon-trx-list-remove-lock, mdb114-mon-clone-oldest-view]
+    steps:
+      - part: sql
+        text: sql 層呼叫 `INNODB_TRX` 的填表函式 `fill_innodb_trx_from_cache`；它先檢查 `PROCESS` 權限，再呼叫 `trx_i_s_possibly_fetch_data_into_cache`。
+        evidence: code
+        refs: [mdb114-mon-sql-fill-call, mdb114-mon-trx-fill-fn, mdb114-mon-trx-common-fill, mdb114-mon-trx-acl, mdb114-mon-trx-possibly-fetch]
+      - part: rowlock
+        text: 先拿快取的寫鎖，`can_cache_be_updated` 判斷距上次讀取超過 0.1 秒才重抓；重抓時拿 `lock_sys` 的獨占鎖。
+        evidence: code
+        refs: [mdb114-mon-trx-cache-wrlock, mdb114-mon-trx-can-update, mdb114-mon-trx-can-fn, mdb114-mon-trx-idle, mdb114-mon-trx-lock-sys, mdb114-mon-lock-mutex-guard]
+      - part: conn
+        text: 拿 `trx_list` 的 mutex 走訪每個 `trx_t`；已開始的交易在 `trx.mutex` 下複製一列。`trx_query` 由 `thd_query_safe` 用 trylock 取 `LOCK_thd_data`，拿不到就留空、不等。
+        evidence: code
+        refs: [mdb114-mon-trx-for-each, mdb114-mon-trx-list-lock, mdb114-mon-trx-list-loop, mdb114-mon-trx-skip-not-started, mdb114-mon-trx-mutex, mdb114-mon-trx-query-copy, mdb114-mon-thd-query-trylock]
+      - part: rowlock
+        text: 正在等鎖的交易，把它等的鎖加進快取，再沿鎖佇列往前，把擋住它的鎖也加進去。
+        evidence: code
+        refs: [mdb114-mon-trx-relevant-locks, mdb114-mon-trx-wait-lock, mdb114-mon-trx-queue-iter]
+      - part: tmpt
+        text: 讀快取：取快取的讀鎖，逐列用 `schema_table_store_record` 存進 information_schema 的暫存表。
+        evidence: code
+        refs: [mdb114-mon-trx-reader-guard, mdb114-mon-trx-rows-loop, mdb114-mon-trx-row-store]
+        also:
+          - text: '`GROUP BY trx_state` 與 `COUNT`、`MAX` 在填表之後由 sql 層對這張暫存表做；填表函式不收條件，每列都存全部欄位。'
+            evidence: inferred
+            refs: [mdb114-mon-trx-fill-sig, mdb114-mon-sql-fill-call, mdb114-mon-trx-rows-loop]
+            missing: 沒有逐行讀 sql 層怎麼對 information_schema 的暫存表分組。
+    on_basis:
+      state: ok
+      text: 11.4.13 的 InnoDB 有 `INNODB_TRX` 這張表。帳號沒有 `PROCESS` 權限時，填表函式直接返回、表是空的。
+      evidence: code
+      refs: [mdb114-dg-is-innodb-trx, mdb114-mon-trx-fill-fn, mdb114-mon-trx-acl, mdb114-mon-trx-common-fill]
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBLongTransaction`。表從 50 張到 2000 張，duration 中位數差 0.0ms（這一輪沒有交易）。工作量跟交易數走，重抓時拿 `lock_sys` 的獨占鎖（原始碼）；500 筆開著的交易加 50 條等鎖的連線時，duration 中位數是 0.8ms（沒有額外連線時 0.4ms）。'
+  - id: global-variables
+    collectors: [global_variables]
+    default: true
+    sends:
+      text: 一次 scrape 送一條 `SHOW GLOBAL VARIABLES`，不帶 `LIKE`，也不帶 `WHERE`。
+      evidence: code
+      refs: [ex021-col-gv-default, ex021-col-gv-query, ex021-col-gv-exec]
+    work:
+      by: [fixed]
+      text: '`fill_variables` 呼叫 `enumerate_sys_vars`：依 `system_variable_hash.records` 配一個陣列，對 hash 裡每個元素走一次（`GLOBAL` 範圍時略過只有 session 範圍的變數），`SHOW VARIABLES` 再用 `my_qsort` 排序。接著 `show_status_array` 對陣列逐項走一次，每個通過名稱檢查的變數取值前後各拿放一次 `LOCK_global_system_variables`。'
+      evidence: code
+      refs: [mdb114-mon-gv-fill-fn, mdb114-mon-gv-enum-call, mdb114-mon-gv-enum-count, mdb114-mon-gv-enum-alloc, mdb114-mon-gv-enum-loop, mdb114-mon-gv-enum-scope, mdb114-mon-gv-enum-sort, mdb114-mon-gs-show-array-loop, mdb114-mon-gv-sys-lock, mdb114-mon-gv-sys-unlock]
+      also:
+        - text: 走訪的個數是 `system_variable_hash` 的元素數，由版本與載入的 plugin 決定，不隨連線數或資料量變。
+          evidence: inferred
+          refs: [mdb114-mon-gv-enum-count, mdb114-mon-gv-enum-loop]
+          missing: 沒有數過 11.4.13 有幾個系統變數，也沒有逐一讀各 plugin 註冊變數的路徑。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`global_variables` 單獨抓的 duration 中位數差是 0.4ms（假設的門檻：多不到 10ms）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+    series:
+      by: [fixed]
+      text: 值能解析成數字的變數（含 `ON`、`OFF`、`YES`、`NO` 這類字串）每個送一條 gauge；解析不了的略過。另外固定送一條 `mysql_version_info`；`wsrep_cluster_name`、`wsrep_provider_options`、`transaction_isolation`（或 `tx_isolation`）有非空的文字值時，各再送一條。
+      evidence: code
+      refs: [ex021-col-gv-parse-number, ex021-col-gv-parse-status, ex021-col-gv-gauge, ex021-col-gv-version-info, ex021-col-gv-galera-name, ex021-col-gv-gcache, ex021-col-gv-isolation]
+      also:
+        - text: series 數跟能解析成數字的系統變數個數成正比，不隨連線數或資料量變。
+          evidence: inferred
+          refs: [ex021-col-gv-parse-number, mdb114-mon-gv-enum-count]
+          missing: 沒有數過 11.4.13 有幾個變數的值能解析成數字。
+    holds:
+      - part: sql
+        text: '`LOCK_system_variables_hash` 是 `prlock`：`fill_variables` 在 `enumerate_sys_vars` 與 `show_status_array` 前拿讀鎖，兩者做完才放。`find_sys_var` 依名稱找系統變數時也拿它的讀鎖；plugin 初始化的 `plugin_initialize` 拿寫鎖。'
+        evidence: code
+        refs: [mdb114-mon-gv-hash-rdlock, mdb114-mon-gv-hash-unlock, mdb114-mon-gv-find-rdlock, mdb114-mon-gv-plugin-init-wrlock, mdb114-mon-gv-plugin-init-fn]
+      - part: sql
+        text: '`LOCK_global_system_variables` 是 mutex：每個輸出的變數拿放一次，不是整段持有。`sys_var::val_int` 以 `PLock_global_system_variables` 拿同一把，`Item_func_get_system_var::val_int` 在同一語句內沒有快取時就呼叫它；`THD::init` 也拿。'
+        evidence: code
+        refs: [mdb114-mon-gv-sys-lock, mdb114-mon-gv-sys-unlock, mdb114-mon-gv-val-int-lock, mdb114-mon-gv-plock-def, mdb114-mon-gv-item-val-int, mdb114-mon-gv-thd-init-lock, mdb114-mon-gv-thd-init-fn]
+    steps:
+      - part: sql
+        text: '`SHOW GLOBAL VARIABLES` 設成 `SQLCOM_SHOW_VARIABLES`，指到 `SESSION_VARIABLES` 這張 information_schema 表，填表函式是 `fill_variables`；`GLOBAL` 加 `SHOW` 時 scope 設成 `OPT_GLOBAL`，然後拿 `LOCK_system_variables_hash` 的讀鎖。'
+        evidence: code
+        refs: [mdb114-mon-gv-yacc-cmd, mdb114-mon-gv-yacc-schema, mdb114-mon-gv-sch-entry, mdb114-mon-gv-fill-fn, mdb114-mon-gv-fill-global-scope, mdb114-mon-gv-hash-rdlock]
+      - part: sql
+        text: '`enumerate_sys_vars` 走 `system_variable_hash` 的每個元素，建出 `SHOW_VAR` 陣列並排序；它是 `show_status_array` 的參數，所以在逐項處理之前做完。'
+        evidence: code
+        refs: [mdb114-mon-gv-enum-call, mdb114-mon-gv-enum-count, mdb114-mon-gv-enum-loop, mdb114-mon-gv-enum-scope, mdb114-mon-gv-enum-sort]
+      - part: sql
+        text: '`show_status_array` 對陣列逐項處理：每個輸出的變數拿放一次 `LOCK_global_system_variables`，在鎖內經 `value_ptr` 取值。'
+        evidence: code
+        refs: [mdb114-mon-gs-show-array-loop, mdb114-mon-gv-sys-lock, mdb114-mon-gv-getone-valueptr, mdb114-mon-gv-sys-unlock]
+      - part: tmpt
+        text: 每個變數用 `schema_table_store_record` 寫一列進 information_schema 的暫存表。
+        evidence: code
+        refs: [mdb114-mon-gs-store-row, mdb114-mon-is-store-write]
+    on_basis:
+      state: ok
+      text: 11.4.13 的語法有 `SHOW GLOBAL VARIABLES`；不帶條件時 `enumerate_sys_vars` 走過的每個變數都輸出一列。
+      evidence: code
+      refs: [mdb114-mon-gv-yacc-cmd, mdb114-mon-gv-enum-loop, mdb114-mon-gs-store-row]
+    placement: main
+    placement_why: '預設就開。17 條規則讀它的 metric（例如 `MariaDBPrimaryReadOnly`、`MariaDBTooManyConnections`、`MariaDBBinlogDisabled`）。表從 50 張到 2000 張，duration 中位數差 0.4ms；原始碼讀到的工作量不隨連線數或資料量變。'
+  - id: slave-status
+    collectors: [slave_status]
+    default: true
+    sends:
+      text: 一次 scrape 依序試 `SHOW ALL SLAVES STATUS`、`SHOW SLAVE STATUS`、`SHOW REPLICA STATUS`；第一條成功就停，MariaDB 在第一條就成功，所以只送一條。一條對應所有複製連線。
+      evidence: code
+      refs: [ex021-col-ss-default, ex021-dg-slave-status-queries, ex021-col-ss-try-loop, ex021-col-ss-mariadb-break]
+    work:
+      by: [channels]
+      text: '`show_all_master_info` 先算一次 GTID 字串；再對 `master_info_hash` 的每個元素收進陣列、`my_qsort` 排序，對每條有設主機的複製連線呼叫 `send_show_master_info_data`，逐條拿 `rli.run_lock`、`run_lock`、`data_lock`、`rli.data_lock`、`err_lock`、`rli.err_lock`。所以跟複製連線數成正比；沒有複製連線時只做 GTID 字串那一段。'
+      evidence: code
+      refs: [mdb114-mon-ss-all-fn, mdb114-mon-ss-all-gtid, mdb114-mon-ss-all-elements, mdb114-mon-ss-all-qsort, mdb114-mon-ss-all-send, mdb114-mon-ss-send-hostguard, mdb114-mon-ss-send-rli-run, mdb114-mon-ss-send-mi-run, mdb114-mon-ss-send-mi-data, mdb114-mon-ss-send-rli-data, mdb114-mon-ss-send-mi-err, mdb114-mon-ss-send-rli-err]
+      also:
+        - text: GTID 字串那一段：`rpl_append_gtid_state` 在 binlog 開著時先走 binlog 的 GTID 狀態 hash 每個元素，再由 `rpl_slave_state::tostring` 走 slave state hash 每個 domain 並排序，所以另跟 GTID domain 的個數成正比。
+          evidence: code
+          refs: [mdb114-mon-ss-append-gtid-fn, mdb114-mon-ss-append-gtid-binlog, mdb114-mon-ss-append-gtid-tostring, mdb114-mon-ss-recent-loop, mdb114-mon-ss-iterate-loop, mdb114-mon-ss-iterate-sort]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`slave_status` 單獨抓的 duration 中位數差是 0.0ms（假設的門檻：多不到 10ms）。這一輪的 sample 數是 0，量到的是沒有資料時的時間。這一輪沒有改變複製連線數，所以這不代表它跟複製連線數無關。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+    series:
+      by: [channels]
+      text: 每一列（一條複製連線）對每個值能解析成數字的欄位各送一條，label 是 `master_host`、`master_uuid`、`channel_name`、`connection_name`；另對 `Gtid_IO_Pos` 與 `Gtid_Slave_Pos` 用逗號切開的每一段 `domain-server-序號` 各送一條，多 `domain_id`、`server_id` 兩個 label。
+      evidence: code
+      refs: [ex021-col-ss-col-loop, ex021-col-ss-col-metric, ex021-col-ss-col-labels, ex021-dg-slave-status-gtid, ex021-col-ss-gtid-slave, ex021-col-ss-gtid-split, ex021-col-ss-gtid-labels]
+      also:
+        - text: 每條連線送出的 series 數是欄位數加兩個 GTID 位置各自的 domain 數；欄位數由版本決定，沒有逐一數過。
+          evidence: inferred
+          refs: [ex021-col-ss-col-loop, ex021-col-ss-gtid-split]
+          missing: 沒有數過 11.4.13 的 `SHOW ALL SLAVES STATUS` 有幾個欄位、其中幾個值能解析成數字。
+    holds:
+      - part: repl
+        text: '`LOCK_active_mi` 是 mutex：`Sql_cmd_show_slave_status::execute` 在 `show_all_master_info` 前拿、做完才放，每條連線的鎖都在它裡面。`get_master_info` 每次呼叫也拿放它；`Slave_running` 這個 status 變數經 `show_slave_running` 呼叫 `get_master_info`。'
+        evidence: code
+        refs: [mdb114-mon-ss-active-mi-lock, mdb114-mon-ss-show-all-call, mdb114-mon-ss-active-mi-unlock, mdb114-mon-ss-get-mi-lock, mdb114-mon-ss-get-mi-fn, mdb114-mon-ss-slave-running-get, mdb114-mon-ss-slave-running-reg]
+      - part: repl
+        text: 每條連線的 `data_lock` 與 `rli.data_lock`、`err_lock`、`rli.err_lock` 持有到整列欄位都存好才放，`run_lock` 與 `rli.run_lock` 只在讀執行緒狀態時短暫拿放。`queue_event` 處理要寫進 relay log 的事件時也拿 `data_lock`。`rpl_slave_state::update` 與 `rpl_slave_state::iterate` 拿同一把 `LOCK_slave_state`。
+        evidence: code
+        refs: [mdb114-mon-ss-send-rli-run, mdb114-mon-ss-send-mi-run, mdb114-mon-ss-send-mi-data, mdb114-mon-ss-send-rli-data, mdb114-mon-ss-send-mi-err, mdb114-mon-ss-send-rli-err, mdb114-mon-ss-send-unlock-last, mdb114-mon-ss-queue-event-lock, mdb114-mon-ss-queue-event-fn, mdb114-mon-ss-slave-state-update-lock, mdb114-mon-ss-slave-state-update-fn, mdb114-mon-ss-iterate-lock]
+      - part: binlog
+        text: '`LOCK_binlog_state` 是 mutex：`get_most_recent_gtid_list` 拿著它走完 hash 才放。`rpl_binlog_state::update` 以 domain 查 hash 時也拿。'
+        evidence: code
+        refs: [mdb114-mon-ss-recent-lock, mdb114-mon-ss-recent-loop, mdb114-mon-ss-recent-unlock, mdb114-mon-ss-binlog-update-lock, mdb114-mon-ss-binlog-update-fn]
+    steps:
+      - part: sql
+        text: '`SHOW ALL SLAVES STATUS` 建成 `Sql_cmd_show_slave_status(true)`；`execute` 先檢查 `PRIV_STMT_SHOW_SLAVE_STATUS` 權限，再拿 `LOCK_active_mi` 呼叫 `show_all_master_info`。'
+        evidence: code
+        refs: [mdb114-mon-ss-yacc-all, mdb114-mon-ss-exec-fn, mdb114-mon-ss-exec-priv, mdb114-mon-ss-active-mi-lock, mdb114-mon-ss-show-all-call, mdb114-mon-ss-active-mi-unlock]
+      - part: binlog
+        text: '`rpl_append_gtid_state` 在 `log_bin` 開著時先呼叫 `get_most_recent_gtid_list`：拿 `LOCK_binlog_state`，走 hash 把每個 domain 的最近 GTID 複製出來。沒開 binlog 就略過這一步。'
+        evidence: code
+        refs: [mdb114-mon-ss-all-gtid, mdb114-mon-ss-append-gtid-fn, mdb114-mon-ss-append-gtid-binlog, mdb114-mon-ss-recent-lock, mdb114-mon-ss-recent-loop, mdb114-mon-ss-recent-unlock]
+      - part: repl
+        text: 接著 `rpl_slave_state::tostring` 經 `iterate` 拿 `LOCK_slave_state`，走 slave state hash 每個 domain、排序後組成字串。
+        evidence: code
+        refs: [mdb114-mon-ss-append-gtid-tostring, mdb114-mon-ss-iterate-lock, mdb114-mon-ss-iterate-loop, mdb114-mon-ss-iterate-sort, mdb114-mon-ss-iterate-unlock]
+      - part: repl
+        text: 對 `master_info_hash` 的每個元素排序後逐一呼叫 `send_show_master_info_data`；`mi->host` 沒設的連線不送列。每列拿放上面那幾把鎖。
+        evidence: code
+        refs: [mdb114-mon-ss-all-elements, mdb114-mon-ss-all-qsort, mdb114-mon-ss-all-send, mdb114-mon-ss-send-hostguard, mdb114-mon-ss-send-rli-run, mdb114-mon-ss-send-mi-run, mdb114-mon-ss-send-mi-data, mdb114-mon-ss-send-rli-data, mdb114-mon-ss-send-mi-err, mdb114-mon-ss-send-rli-err, mdb114-mon-ss-send-unlock-last]
+      - part: net
+        text: 每列在放鎖之後用 `my_net_write` 直接寫給客戶端，不經 information_schema 暫存表。
+        evidence: code
+        refs: [mdb114-mon-ss-send-net-write]
+    on_basis:
+      state: empty
+      text: 11.4.13 的語法有 `SHOW ALL SLAVES STATUS`。沒有設複寫時 `master_info_hash` 沒有元素，`show_all_master_info` 只送結果的欄位定義就結束，沒有列；要有設了來源主機的複製連線才有列。
+      evidence: code
+      refs: [mdb114-mon-ss-yacc-all, mdb114-mon-ss-all-fn, mdb114-mon-ss-all-elements, mdb114-mon-ss-send-hostguard]
+    placement: main
+    placement_why: '預設就開。7 條規則讀它的 metric（例如 `MariaDBReplicationNotRunning`、`MariaDBReplicationError`、`MariaDBReplicationLag`）。表從 50 張到 2000 張，duration 中位數差 0.0ms；這一輪沒有複製連線，有 replica 時的時間沒量過。'
+  - id: slave-hosts
+    collectors: [slave_hosts]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SHOW SLAVE HOSTS`。只有伺服器回語法錯誤（1064）時才改送 `SHOW REPLICAS`，其他錯誤（例如沒有權限）直接回傳，不再試第二條。
+      evidence: code
+      refs: [ex021-col-sh-default, ex021-col-sh-query, ex021-col-sh-query-replicas, ex021-col-sh-exec, ex021-col-sh-only-1064]
+    work:
+      by: [connections]
+      text: '`show_slave_hosts` 用 `server_threads.iterate` 對清單上全部的 THD 各呼叫一次 `show_slave_hosts_callback`：每個 THD 都拿放一次 `LOCK_thd_data`，只有 `slave_info` 不是空的才輸出一列。所以走訪的個數是 THD 總數，輸出的列數是已註冊的 replica 連線數。'
+      evidence: code
+      refs: [mdb114-mon-sh-fn, mdb114-mon-sh-iterate, mdb114-mon-sh-cb-fn, mdb114-mon-sh-cb-lock, mdb114-mon-sh-cb-slave-info, mdb114-mon-sh-cb-write, mdb114-mon-sh-cb-unlock]
+      also:
+        - text: '`slave_info` 由 `THD::register_slave` 設定。'
+          evidence: code
+          refs: [mdb114-mon-sh-register-fn, mdb114-mon-sh-register-set]
+    series:
+      by: [connections]
+      text: 每一列（一個已註冊的 replica）送一條 `mysql_heartbeat_mysql_slave_hosts_info`，label 是 `server_id`、`slave_host`、`port`、`master_id`、`slave_uuid`。
+      evidence: code
+      refs: [ex021-col-sh-row-loop, ex021-col-sh-metric, ex021-col-sh-desc, ex021-col-sh-labels]
+    holds:
+      - part: conn
+        text: '`THD_list::lock` 是讀寫鎖：`iterate` 走訪前拿讀鎖，走完才放，每個 THD 的 callback（包括 `protocol->write()`）都在裡面。THD 加進清單（`insert`）與移出清單（`erase`）拿寫鎖。'
+        evidence: code
+        refs: [mdb114-mon-thd-iterate-rdlock, mdb114-mon-thd-iterate-unlock, mdb114-mon-sh-cb-write, mdb114-mon-thd-insert-wrlock, mdb114-mon-thd-erase-wrlock]
+      - part: conn
+        text: callback 對每個 THD 用阻塞式的 `mysql_mutex_lock` 拿 `LOCK_thd_data`，輸出時 `protocol->write()` 在鎖內，之後才放。`THD::set_query` 也拿這把，`alloc_query` 在每個 `COM_QUERY` 語句呼叫它；`THD::register_slave` 與 `is_binlog_dump_thread` 也拿。
+        evidence: code
+        refs: [mdb114-mon-sh-cb-lock, mdb114-mon-sh-cb-write, mdb114-mon-sh-cb-unlock, mdb114-mon-sh-set-query-lock, mdb114-mon-sh-set-query-fn, mdb114-mon-sh-alloc-query-set, mdb114-mon-sh-com-query-alloc, mdb114-mon-sh-register-lock, mdb114-mon-sh-isdump-lock]
+    steps:
+      - part: sql
+        text: '`SHOW SLAVE HOSTS` 設成 `SQLCOM_SHOW_SLAVE_HOSTS`；`mysql_execute_command` 先用 `check_global_access(PRIV_STMT_SHOW_SLAVE_HOSTS)` 檢查權限，再呼叫 `show_slave_hosts`。'
+        evidence: code
+        refs: [mdb114-mon-sh-yacc, mdb114-mon-sh-parse-case, mdb114-mon-sh-parse-priv, mdb114-mon-sh-parse-call]
+      - part: conn
+        text: '`server_threads.iterate` 走訪每個 THD：拿 `LOCK_thd_data`，`slave_info` 有值才填一列。'
+        evidence: code
+        refs: [mdb114-mon-sh-iterate, mdb114-mon-sh-cb-fn, mdb114-mon-sh-cb-lock, mdb114-mon-sh-cb-slave-info]
+      - part: net
+        text: 每一列在 callback 內用 `protocol->write()` 直接寫給客戶端，不經 information_schema 暫存表。
+        evidence: code
+        refs: [mdb114-mon-sh-cb-write]
+    on_basis:
+      state: ok
+      text: '`PRIV_STMT_SHOW_SLAVE_HOSTS` 定義成 `REPL_MASTER_ADMIN_ACL`，也就是 `REPLICATION MASTER ADMIN`，`mysql_execute_command` 用它檢查。帳號沒有這個權限時語句失敗，exporter 對不是 1064 的錯誤直接回傳錯誤；有權限時沒有註冊的 replica 就沒有列。'
+      evidence: code
+      refs: [mdb114-mon-sh-priv-def, mdb114-mon-sh-parse-priv, mdb114-mon-sh-priv-comment, ex021-col-sh-only-1064, mdb114-mon-sh-cb-slave-info]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：38 個 collector 全開、不帶 `collect[]` 抓 5 次，`slave_hosts` 的 `collector_success` 每次都是 0；HTTP 仍是 200、`mysql_up` 仍是 1。這 5 次 `collector_success` 是 0 的正好是 6 個 collector。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a1-up-with-failed-collectors]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：照 `exporter-account-grants` 列的權限（`PROCESS`、`BINLOG MONITOR`、`SLAVE MONITOR`、`SELECT`），`slave_hosts` 單獨抓 5 次的 `collector_success` 每次都是 0，錯誤是 1227 且訊息含 `REPLICATION MASTER ADMIN`；給 exporter 帳號 `REPLICATION MASTER ADMIN` 之後單獨抓 5 次每次都是 1，sample 數是 0（這台不是 primary、沒有 replica 接上，有 replica 時的輸出沒有測）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a4-slave-hosts-needs-grant]
+  - id: binlog-size
+    collectors: [binlog_size]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SELECT @@log_bin`；值是 0 就結束，值不是 0 才再送 `SHOW BINARY LOGS`。
+      evidence: code
+      refs: [ex021-col-bs-default, ex021-col-bs-logbin-query, ex021-col-bs-binlog-query, ex021-col-bs-exec-logbin, ex021-col-bs-log-bin-off, ex021-col-bs-exec-binlog]
+    work:
+      by: [files]
+      text: '`show_binlogs` 把 index 檔整個讀進記憶體並切出每個 binlog 檔名，再對每個檔算大小：使用中的檔用記憶體裡的 `cur.pos`，其他每個檔呼叫一次 `mysql_file_stat`；最後每個檔送一列。所以跟 index 檔登記的 binlog 檔數成正比。'
+      evidence: code
+      refs: [mdb114-mon-bs-fn, mdb114-mon-bs-getlist-reinit, mdb114-mon-bs-getlist-read, mdb114-mon-bs-getlist-split, mdb114-mon-bs-loop-sizes, mdb114-mon-bs-active-size, mdb114-mon-bs-stat, mdb114-mon-bs-loop-write]
+      also:
+        - text: '`mysql_file_stat` 失敗時整批重做，最多重試 `BINLOG_INDEX_RETRY_COUNT`（5）次；發現 `reset master` 的次數變了也整批重做。'
+          evidence: code
+          refs: [mdb114-mon-bs-stat, mdb114-mon-bs-retry, mdb114-mon-bs-retry-def, mdb114-mon-bs-reset-count]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`binlog_size` 單獨抓的 duration 中位數差是 0.0ms（假設的門檻：多不到 10ms）。這一輪的 sample 數是 0，量到的是沒有資料時的時間。這一輪沒有改變 binlog 檔數，所以這不代表它跟 binlog 檔數無關。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；開了 binlog，binlog 檔 2 個、100 個、1000 個三級，每個量抓 5 次）：`binlog_size` 單獨抓的 duration 中位數，起始（2 個檔）是 0.5ms，1000 個檔是 3.2ms（6.6 倍）；1000 個檔時小於 20ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#l3-binlog-duration-grows, exp-mysql-collectors-3#l4-binlog-duration-small]
+    series:
+      by: [fixed]
+      text: 不論有幾個檔，固定送三條沒有 label 的 series：`mysql_binlog_size_bytes`、`mysql_binlog_files`、`mysql_binlog_file_number`；`log_bin` 是 0 時一條都不送。
+      evidence: code
+      refs: [ex021-col-bs-row-loop, ex021-col-bs-sum-size, ex021-col-bs-metric-size, ex021-col-bs-metric-files, ex021-col-bs-metric-number, ex021-col-bs-log-bin-off]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；開了 binlog，binlog 檔 2 個、100 個、1000 個三級，每個量抓 5 次）：`binlog_size` 單獨抓的 sample 數，三個級別的每一次都是 3 條；回應裡 `mysql_binlog_files` 在 100 個檔時 5 次都是 100，在 1000 個檔時 5 次都是 1000。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#l1-binlog-samples-fixed, exp-mysql-collectors-3#l2-binlog-files-value]
+    holds:
+      - part: binlog
+        text: '`LOCK_log` 是 mutex：`show_binlogs` 只在取目前 log 位置那一小段持有（拿 `LOCK_log`、再拿 `LOCK_index`、呼叫 `raw_get_current_log`、放 `LOCK_log`）。`MYSQL_BIN_LOG::write` 寫事件時拿它，`rotate_and_purge` 輪替時也拿。'
+        evidence: code
+        refs: [mdb114-mon-bs-log-lock, mdb114-mon-bs-index-lock, mdb114-mon-bs-raw-current, mdb114-mon-bs-log-unlock, mdb114-mon-bs-log-lock-def, mdb114-mon-bs-write-loglock, mdb114-mon-bs-write-fn, mdb114-mon-bs-rotate-loglock, mdb114-mon-bs-rotate-fn]
+      - part: binlog
+        text: '`LOCK_index` 是 mutex：`show_binlogs` 拿著它進 `get_binlog_list`，把整個 index 檔讀完才放，讀檔的 I/O 在持有期間做；之後逐檔 `stat` 的迴圈已經不持有。`purge_logs`（清除舊 binlog）在 `need_mutex` 為真時拿它。'
+        evidence: code
+        refs: [mdb114-mon-bs-index-lock, mdb114-mon-bs-lock-index-def, mdb114-mon-bs-getlist-call, mdb114-mon-bs-getlist-reinit, mdb114-mon-bs-getlist-read, mdb114-mon-bs-getlist-unlock, mdb114-mon-bs-loop-sizes, mdb114-mon-bs-stat, mdb114-mon-bs-purge-need-mutex, mdb114-mon-bs-purge-index, mdb114-mon-bs-purge-fn]
+      - part: sql
+        text: '`SELECT @@log_bin` 經 `Item_func_get_system_var::val_int` 呼叫 `sys_var::val_int`，後者以 `PLock_global_system_variables` 拿 `LOCK_global_system_variables`；同一語句內有快取。'
+        evidence: code
+        refs: [mdb114-mon-gv-item-val-int, mdb114-mon-gv-val-int-lock, mdb114-mon-gv-plock-def, mdb114-mon-bs-getsysvar-cache]
+    steps:
+      - part: sql
+        text: '`SELECT @@log_bin` 是一般 SELECT，值由 `Item_func_get_system_var::val_int` 呼叫 `sys_var::val_int` 取得，過程拿 `LOCK_global_system_variables`。'
+        evidence: code
+        refs: [mdb114-mon-gv-item-val-int, mdb114-mon-gv-val-int-lock, mdb114-mon-gv-plock-def]
+      - part: sql
+        text: '`SHOW BINARY LOGS` 設成 `SQLCOM_SHOW_BINLOGS`；`mysql_execute_command` 檢查 `PRIV_STMT_SHOW_BINARY_LOGS` 權限後呼叫 `show_binlogs`。binlog 沒開時 `show_binlogs` 直接回錯誤。'
+        evidence: code
+        refs: [mdb114-mon-bs-yacc, mdb114-mon-bs-parse-priv, mdb114-mon-bs-parse-call, mdb114-mon-bs-fn, mdb114-mon-bs-is-open]
+      - part: binlog
+        text: 拿 `LOCK_log` 與 `LOCK_index`，取目前 log 的位置後放 `LOCK_log`；接著 `get_binlog_list` 用 `reinit_io_cache` 與 `my_b_read` 把 index 檔整個讀進記憶體，讀完才放 `LOCK_index`，再依換行切出每個檔名。
+        evidence: code
+        refs: [mdb114-mon-bs-log-lock, mdb114-mon-bs-index-lock, mdb114-mon-bs-raw-current, mdb114-mon-bs-log-unlock, mdb114-mon-bs-getlist-call, mdb114-mon-bs-getlist-reinit, mdb114-mon-bs-getlist-read, mdb114-mon-bs-getlist-unlock, mdb114-mon-bs-getlist-split]
+      - part: binlog
+        text: 對每個檔：使用中的檔用 `cur.pos`，其他檔呼叫 `mysql_file_stat` 取 `st_size`；失敗時重試，重試用完大小記 0。
+        evidence: code
+        refs: [mdb114-mon-bs-loop-sizes, mdb114-mon-bs-active-size, mdb114-mon-bs-stat, mdb114-mon-bs-retry, mdb114-mon-bs-retry-def]
+      - part: net
+        text: 每個檔用 `protocol->write()` 直接寫一列給客戶端，不經 information_schema 暫存表。
+        evidence: code
+        refs: [mdb114-mon-bs-loop-write]
+    on_basis:
+      state: empty
+      text: '`log_bin` 沒開時 `SELECT @@log_bin` 的值是 0，exporter 在這裡就結束，不送 `SHOW BINARY LOGS`，沒有 series；`show_binlogs` 在 binlog 沒開時也會回錯誤。要開 `log_bin` 才有列。'
+      evidence: code
+      refs: [ex021-col-bs-log-bin-off, ex021-col-bs-exec-binlog, mdb114-mon-bs-is-open]
+    placement: main
+    placement_why: '沒有規則讀它的 metric。表從 50 張到 2000 張，duration 中位數差 0.0ms（這一輪的 sample 數是 0）。開了 binlog 時實測也固定 3 條；1000 個 binlog 檔時 duration 中位數是 3.2ms。series 固定三條（原始碼）。'
+  - id: processlist
+    collectors: [info_schema.processlist]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：對 `information_schema.processlist` 排除自己的連線（`ID != connection_id()`），並且只取 `TIME` 不小於 `min_time`（預設 0）的列，依 `user`、`host`、`command`、`state` 分組，取每組的數量與秒數。
+      evidence: code
+      refs: [ex021-col-pl-default, ex021-col-pl-min-time-default, ex021-dg-processlist-collector, ex021-col-pl-query-where, ex021-dg-ex-pl-q, ex021-col-pl-exec]
+    work:
+      by: [connections]
+      text: '`fill_schema_processlist` 用 `server_threads.iterate` 對清單上每個 THD 呼叫 `processlist_callback`：先過 `thd_visible_in_processlist`（有 `PROCESS` 權限的帳號看全部），可見的 THD 以 `trylock_short` 拿 `LOCK_thd_data`，拿到就複製 db 與 query 文字（`INFO` 與 `INFO_BINARY` 兩欄各最多 `PROCESS_LIST_INFO_WIDTH`＝65535 位元組），最後 `schema_table_store_record` 寫一列。所以工作量跟 THD 總數成正比，每列的複製量另跟那條連線目前的 query 長度有關。'
+      evidence: code
+      refs: [mdb114-mon-pl-fill-fn, mdb114-mon-pl-fill-iterate, mdb114-mon-pl-cb-fn, mdb114-mon-pl-cb-visible, mdb114-mon-pl-visible-fn, mdb114-mon-pl-visible-priv, mdb114-mon-pl-priv-def, mdb114-mon-pl-cb-trylock, mdb114-mon-pl-trylock-fn, mdb114-mon-pl-cb-info, mdb114-mon-pl-cb-info-binary, mdb114-mon-pl-info-width, mdb114-mon-pl-cb-store]
+      also:
+        - text: '`fill_schema_processlist` 的函式本體沒有使用傳進來的 `cond`，THD 清單一律整個走完。'
+          evidence: code
+          refs: [mdb114-mon-pl-fill-fn, mdb114-mon-pl-fill-iterate]
+        - text: '`WHERE` 與 `GROUP BY` 是在暫存表填好之後由 sql 層處理，不會減少走訪或複製的工作。'
+          evidence: inferred
+          refs: [mdb114-mon-sql-fill-call, mdb114-mon-pl-fill-fn]
+          missing: 沒有讀 sql 層怎麼對 information_schema 的暫存表篩選與分組。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`info_schema.processlist` 單獨抓的 duration 中位數差是 -0.5ms（假設的門檻：多不到 10ms）。這一輪的 sample 數是 0，量到的是沒有資料時的時間。這一輪沒有改變連線數，所以這不代表它跟連線數無關。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表；約 200 條連線都是同一個帳號、都在執行 `SELECT SLEEP`）：`info_schema.processlist` 單獨抓的 duration 中位數，開連線前是 1.5ms，約 200 條連線時是 5.3ms（3.5 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#c2-processlist-doubles]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`info_schema.processlist` 單獨抓的 duration 中位數，沒有額外連線是 0.9ms，500 條連線（`Threads_connected` 501）是 7.4ms（8.4 倍，多 6.5ms）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t10-processlist-grows]
+    series:
+      by: [connections]
+      text: 每一種 `command` 與 `state` 的組合送兩條：`mysql_info_schema_processlist_threads` 與 `mysql_info_schema_processlist_seconds`；`processes_by_host` 與 `processes_by_user`（預設都開）各再為每個不同的 host 與 user 送一條。
+      evidence: code
+      refs: [ex021-col-pl-cmd-state-loop, ex021-col-pl-metric-threads, ex021-col-pl-metric-seconds, ex021-col-pl-by-host, ex021-col-pl-by-user, ex021-col-pl-by-user-default, ex021-col-pl-by-host-default]
+      also:
+        - text: series 數取決於連線目前出現的不同 `command`／`state` 組合、不同 host 與不同 user 的個數，不是連線數本身，但上限是連線數。
+          evidence: inferred
+          refs: [ex021-col-pl-cmd-state-loop, ex021-col-pl-by-host, ex021-col-pl-by-user]
+          missing: 分組後的列數與連線數的關係依連線的狀態而定，沒有逐一推演。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`info_schema.processlist` 單獨抓的 sample 數，100 條與 500 條連線時 5 次都是 4，不隨連線數變。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t11-processlist-samples]
+    holds:
+      - part: conn
+        text: '`THD_list::lock` 是讀寫鎖：`iterate` 走訪前拿讀鎖，走完才放，所有 THD 的 callback 與 `schema_table_store_record` 都在裡面。THD 加進清單（`insert`）與移出清單（`erase`）拿寫鎖。'
+        evidence: code
+        refs: [mdb114-mon-thd-iterate-rdlock, mdb114-mon-thd-iterate-unlock, mdb114-mon-pl-cb-store, mdb114-mon-thd-insert-wrlock, mdb114-mon-thd-erase-wrlock]
+      - part: conn
+        text: 每個 THD 的 `LOCK_thd_data` 用 `trylock_short` 拿，最多試 100 次，拿不到時該列 `COMMAND` 顯示 `Busy`、不讀 db 與 query；拿到時在鎖內複製 query，複製完才放。`THD::set_query` 也拿這把，`alloc_query` 在每個 `COM_QUERY` 語句呼叫它；`SHOW SLAVE HOSTS` 的 callback 用阻塞式的 `mysql_mutex_lock` 拿同一把。
+        evidence: code
+        refs: [mdb114-mon-pl-cb-trylock, mdb114-mon-pl-trylock-fn, mdb114-mon-pl-trylock-loop, mdb114-mon-pl-cb-busy, mdb114-mon-pl-cb-info, mdb114-mon-pl-cb-unlock, mdb114-mon-sh-set-query-lock, mdb114-mon-sh-set-query-fn, mdb114-mon-sh-alloc-query-set, mdb114-mon-sh-com-query-alloc, mdb114-mon-sh-cb-lock]
+    steps:
+      - part: sql
+        text: information_schema 的 `PROCESSLIST` 填表函式是 `fill_schema_processlist`；`get_schema_tables_result` 在執行 JOIN 之前呼叫它的 `fill_table`。
+        evidence: code
+        refs: [mdb114-mon-pl-sch-entry, mdb114-mon-pl-get-result-fn, mdb114-mon-sql-fill-call, mdb114-mon-pl-fill-fn]
+      - part: conn
+        text: '`server_threads.iterate` 走訪每個 THD：過可見性檢查，`trylock_short` 拿 `LOCK_thd_data`，複製 db 與 query，放鎖後再讀 `thread_state_info`。'
+        evidence: code
+        refs: [mdb114-mon-pl-fill-iterate, mdb114-mon-pl-cb-visible, mdb114-mon-pl-cb-trylock, mdb114-mon-pl-cb-info, mdb114-mon-pl-cb-unlock, mdb114-mon-pl-cb-state]
+      - part: tmpt
+        text: 每個可見的 THD 一列，用 `schema_table_store_record` 寫進 information_schema 的暫存表；寫入失敗時轉成磁碟暫存表。
+        evidence: code
+        refs: [mdb114-mon-pl-cb-store, mdb114-mon-is-store-write, mdb114-mon-pl-store-convert]
+        also:
+          - text: '`GROUP BY` 與 `COUNT`、`SUM` 在填表之後由 sql 層對這張暫存表做。'
+            evidence: inferred
+            refs: [mdb114-mon-sql-fill-call]
+            missing: 沒有讀 sql 層怎麼對 information_schema 的暫存表分組。
+    on_basis:
+      state: ok
+      text: 11.4.13 有 `information_schema.PROCESSLIST`。查詢用 `ID != connection_id()` 排除 exporter 自己的連線，所以只有 exporter 自己的連線時結果沒有列，series 是 0 條；有其他連線才有資料。
+      evidence: code
+      refs: [mdb114-mon-pl-sch-entry, mdb114-mon-pl-fill-fn, ex021-col-pl-query-where]
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBMetadataLockWaits`。約 200 條連線時 duration 中位數從 1.5ms 變成 5.3ms（3.5 倍）；500 條連線（各開著一筆交易）時是 7.4ms，沒有額外連線時是 0.9ms。'
+  - id: schema-size
+    collectors: [info_schema.schema_size]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：對 `information_schema.tables` 排除 mysql、performance_schema、information_schema、sys 四個 schema，依 `TABLE_SCHEMA` 分組，加總 `DATA_LENGTH` 與 `INDEX_LENGTH`。
+      evidence: code
+      refs: [ex021-col-sz-default, ex021-col-sz-query-sum, ex021-col-sz-query-from, ex021-col-sz-query-where, ex021-col-sz-query-group, ex021-col-sz-exec]
+    work:
+      by: [tables]
+      text: '`get_all_tables` 對 `make_db_list` 列出的每個 database 呼叫 `make_table_name_list` 列出表名，再對每個表名先用 `partial_cond->val_bool()` 檢查，通過的才開表。所以列目錄的工作跟列出的 database 的表檔數成正比，開表的工作跟通過檢查的表數成正比。'
+      evidence: code
+      refs: [mdb114-mon-sz-getall-fn, mdb114-mon-sz-getall-dblist, mdb114-mon-is-getall-dbloop, mdb114-mon-is-getall-tnlist, mdb114-mon-is-getall-tnloop, mdb114-mon-is-tnlist-find, mdb114-mon-sz-getall-partial]
+      also:
+        - text: '`WHERE` 是 `NOT IN`，`get_lookup_value` 只認等式，所以沒有 database 查找值，`make_db_list` 列出資料目錄底下全部 database；`NOT IN` 只用到 `TABLE_SCHEMA`，符合 `uses_only_table_name_fields`，成為 `partial_cond`，被排除的 schema 在開表之前就被擋掉，但目錄仍照列。'
+          evidence: inferred
+          refs: [mdb114-mon-is-lookup-eq, mdb114-mon-is-dblist-single, mdb114-mon-is-dblist-find, mdb114-mon-sz-partial-make, mdb114-mon-sz-usesonly-field, mdb114-mon-sz-getall-partial]
+          missing: 沒有讀 `NOT IN` 在 `cond` 裡是哪一種 Item，只依 `get_lookup_value` 與 `uses_only_table_name_fields` 的程式推；沒有實際執行。
+        - text: 通過檢查的表走完整開表（`fill_schema_table_by_open`）並呼叫 `handler::info`：`get_table_open_method` 對被讀到的欄位的開表方式取 OR，`DATA_LENGTH` 與 `INDEX_LENGTH` 都是 `OPEN_FULL_TABLE`。
+          evidence: inferred
+          refs: [mdb114-mon-is-frm-branch, mdb114-mon-is-by-open, mdb114-mon-is-open-method-readset, mdb114-mon-is-open-method-or, mdb114-mon-is-col-data-length, mdb114-mon-is-col-index-length]
+          missing: 被選的欄位會出現在 `read_set` 裡，是依 SQL 寫法推的，沒有逐行追 `read_set` 怎麼設；沒有實際執行。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`info_schema.schema_size` 單獨抓的 duration 中位數，50 張表是 1.7ms，2000 張表是 154.3ms（93.2 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b1-info-schema-three-grow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表、`table_open_cache` 2000、`table_definition_cache` 400）：`info_schema.schema_size` 單獨抓的第 1 次，`Opened_tables` 增加 2001（500 張表時是 0），5 次的 `Table_open_cache_overflows` 也都增加 2001；每抓一次就把全部的表重開一遍。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b8-first-scrape-opens-tables, exp-mysql-collectors-2#b9-overflows-every-scrape]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表）：`table_open_cache` 與 `table_definition_cache` 都調到 4000 並暖身之後，`info_schema.schema_size` 單獨抓 5 次的 `Table_open_cache_overflows` 與 `Opened_tables` 都沒有增加，duration 中位數從 154.3ms 降到 23.0ms。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b10-bigger-cache-no-overflow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`info_schema.schema_size` 單獨抓的 duration 中位數，全空 2.8ms、10 張有資料 2.8ms、再加 90 張有資料 3.1ms，比全空時多不到 5ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d1-rows-loaded, exp-mysql-collectors-3#d2-seven-flat]
+    series:
+      by: [schemas]
+      text: 結果每一列（一個 schema）送一條 `mysql_info_schema_schema_size_bytes`，label 只有 `schema`。
+      evidence: code
+      refs: [ex021-col-sz-desc, ex021-col-sz-metric]
+      also:
+        - text: series 數是還有表的 schema 個數，不隨表數變。
+          evidence: inferred
+          refs: [ex021-col-sz-query-group, ex021-col-sz-metric]
+          missing: 沒有讀 sql 層怎麼對 information_schema 的暫存表做 `GROUP BY`。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB），先加 100 張一般的表（主鍵加一個次要索引），再加 100 張 6 個索引的表（主鍵加 5 個次要索引），再加 50 張 8 個分區的表（同一般的表，`PARTITION BY HASH` 分 8 個），每級每個量抓 5 次）：每多一個 schema（每一級各多一個），`info_schema.schema_size` 單獨抓的 sample 數正好多 1。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#s8-schema-size-per-schema]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`info_schema.schema_size` 單獨抓的 sample 數，全空、10 張有資料、再加 90 張有資料三個狀態都是 5。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d5-samples-same]
+    holds:
+      - part: mdl
+        text: 每張開表的表拿 `MDL_SHARED_HIGH_PRIO`（`MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`），處理完這張表就用 `rollback_to_savepoint` 放掉，不會累積。
+        evidence: code
+        refs: [mdb114-mon-is-by-open-ots, mdb114-mon-is-ots-hiprio, mdb114-mon-is-mdl-release]
+      - part: tcache
+        text: 開表時 `tdc_acquire_share` 先試著用 `tc_acquire_table` 從 table cache 取一個已開的 `TABLE`，取的時候拿那個 instance 的 `LOCK_table_cache`；一般查詢開表也走 `tdc_acquire_share`。
+        evidence: code
+        refs: [mdb114-map-tdc-acquire-share, mdb114-map-tc-acquire-table, mdb114-mon-tc-acquire-lock, mdb114-mon-tc-lock-contention]
+    steps:
+      - part: sql
+        text: '`TABLES` 的填表函式是 `get_all_tables`；執行前 `optimize_for_get_all_tables` 先決定開表方式與從 `WHERE` 取出的查找值。'
+        evidence: code
+        refs: [mdb114-mon-is-tables-entry, mdb114-mon-sz-optimize-call, mdb114-mon-sz-getall-fn, mdb114-mon-is-lookup-eq]
+      - part: files
+        text: '`make_db_list` 沒有 database 查找值時，用 `find_files` 列出資料目錄底下的子目錄，每個項目帶 stat。'
+        evidence: code
+        refs: [mdb114-mon-sz-getall-dblist, mdb114-mon-is-dblist-find, mdb114-mon-is-findfiles-mydir, mdb114-mon-is-dblist-single]
+      - part: files
+        text: 對 `make_db_list` 列出的每個 database，`make_table_name_list` 用 `find_files` 讀該 database 的目錄，經 `ha_discover_table_names` 取得表名；這一步不開表。
+        evidence: code
+        refs: [mdb114-mon-is-getall-tnlist, mdb114-mon-is-tnlist-find, mdb114-mon-is-findfiles-mydir, mdb114-mon-is-findfiles-discover]
+      - part: mdl
+        text: 對每個通過 `partial_cond` 的表名，`fill_schema_table_by_open` 經 `open_tables_only_view_structure` 開表，開表時帶 `MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL`。
+        evidence: code
+        refs: [mdb114-mon-is-getall-tnloop, mdb114-mon-sz-getall-partial, mdb114-mon-is-by-open, mdb114-mon-is-by-open-ots, mdb114-mon-is-ots-hiprio]
+      - part: tcache
+        text: '`open_table` 經 `tdc_acquire_share` 取表定義，定義不在快取時由 `open_table_def` 讀；能從 table cache 取到已開的 `TABLE` 就直接用，取不到就用 `open_table_from_share` 新開，再用 `tc_add_table` 登記。'
+        evidence: code
+        refs: [mdb114-map-tdc-acquire-share, mdb114-mon-tdc-open-def, mdb114-map-tc-acquire-table, mdb114-mon-open-table-new, mdb114-map-tc-add-table]
+      - part: handler
+        text: '`open_table_from_share` 呼叫 `ha_open` 開引擎這一側的表；`get_schema_tables_record` 對有 handler 的表呼叫 `file->info(HA_STATUS_VARIABLE | HA_STATUS_TIME | HA_STATUS_VARIABLE_EXTRA | HA_STATUS_AUTO)`。'
+        evidence: code
+        refs: [mdb114-mon-table-ha-open, mdb114-mon-is-rec-file, mdb114-mon-is-rec-info]
+        also:
+          - text: InnoDB 表在 `innodb_stats_on_metadata` 關著時（預設）只呼叫 `statistics_init(ib_table, false)`；統計已初始化就不重算。
+            evidence: code
+            refs: [mdb114-mon-innodb-stats-meta, mdb114-mon-innodb-stats-init-skip]
+      - part: files
+        text: '`info` 帶 `HA_STATUS_VARIABLE_EXTRA` 時，InnoDB 對 tablespace 拿 `s_lock` 讀可用空間；處理完這張表，用 `rollback_to_savepoint` 放掉 MDL。'
+        evidence: code
+        refs: [mdb114-mon-is-rec-info-extra, mdb114-mon-innodb-space-slock, mdb114-mon-is-mdl-release]
+      - part: tmpt
+        text: 每張表一列，用 `schema_table_store_record` 寫進 information_schema 的暫存表。
+        evidence: code
+        refs: [mdb114-mon-is-rec-store, mdb114-mon-is-store-write]
+        also:
+          - text: '`GROUP BY` 與 `SUM` 在填表之後由 sql 層對這張暫存表做。'
+            evidence: inferred
+            refs: [ex021-col-sz-query-group, ex021-col-sz-query-sum]
+            missing: 沒有讀 sql 層怎麼對 information_schema 的暫存表分組。
+    on_basis:
+      state: ok
+      text: 11.4.13 的 `information_schema.TABLES` 有 exporter 選的 `DATA_LENGTH` 與 `INDEX_LENGTH` 欄位。
+      evidence: code
+      refs: [mdb114-mon-is-col-data-length, mdb114-mon-is-col-index-length]
+    placement: slow
+    placement_why: '50 張表時 duration 中位數 1.7ms，2000 張表時 154.3ms。`table_open_cache` 比表數小時每抓一次都重開全部的表；兩個 cache 調到 4000 後降到 23.0ms。沒有規則讀它的 metric。'
+  - id: auto-increment
+    collectors: [auto_increment.columns]
+    default: false
+    sends:
+      text: 一次 scrape 送一條：`information_schema.columns` 以 `STRAIGHT_JOIN` 接 `information_schema.tables`（`ON` 兩邊都用 `BINARY` 比對 schema 與表名），取 `extra` 是 `auto_increment` 且 `auto_increment` 不是 NULL 的列。
+      evidence: code
+      refs: [ex021-col-ai-default, ex021-col-ai-query-columns, ex021-col-ai-query-join, ex021-col-ai-query-where, ex021-col-ai-exec]
+    work:
+      by: [tables]
+      text: '`COLUMNS` 與 `TABLES` 的填表函式都是 `get_all_tables`，各自對 `make_db_list` 列出的每個 database、`make_table_name_list` 列出的每個表名走一遍，所以工作量跟全部表數成正比。`COLUMNS` 那一側每張表再由 `get_schema_column_record` 對每個欄位存一列，另跟全部欄位數成正比。'
+      evidence: code
+      refs: [mdb114-mon-ai-columns-entry, mdb114-mon-is-tables-entry, mdb114-mon-sz-getall-fn, mdb114-mon-sz-getall-dblist, mdb114-mon-is-getall-dbloop, mdb114-mon-is-getall-tnlist, mdb114-mon-is-getall-tnloop, mdb114-mon-ai-colrec-fn, mdb114-mon-ai-colrec-loop, mdb114-mon-ai-colrec-store]
+      also:
+        - text: 兩側都沒有條件能縮小範圍：`get_lookup_value` 只認「欄位等於常數」的等式，`ON` 的兩邊都不是；`partial_cond` 只保留只用到本表 schema 與表名欄位的條件，`extra`、`auto_increment` 與跨表的 `ON` 都不符合。所以全部 database 的全部表都要處理。
+          evidence: inferred
+          refs: [mdb114-mon-is-lookup-eq, mdb114-mon-ai-lookup-const, mdb114-mon-sz-partial-make, mdb114-mon-sz-usesonly-field, mdb114-mon-ai-usesonly-other-table, mdb114-mon-sz-getall-partial]
+          missing: '`BINARY c.table_schema` 在最佳化後是哪一種 Item 沒有讀，只依 `get_lookup_value` 與 `uses_only_table_name_fields` 的程式推；沒有實際執行。'
+        - text: '`TABLES` 那一側選了 `AUTO_INCREMENT`（`OPEN_FULL_TABLE`），每張表走完整開表加 `handler::info`；`COLUMNS` 那一側選的欄位都是 `OPEN_FRM_ONLY`，走只讀定義的路徑，不開 handler（view 例外，會回頭完整開表）。'
+          evidence: inferred
+          refs: [mdb114-mon-ai-tables-col-auto, mdb114-mon-ai-col-extra, mdb114-mon-ai-col-data-type, mdb114-mon-ai-col-column-type, mdb114-mon-ai-col-column-name, mdb114-mon-is-open-method-readset, mdb114-mon-is-open-method-or, mdb114-mon-is-frm-branch, mdb114-mon-ai-getall-from-frm, mdb114-mon-is-by-open, mdb114-mon-ai-frm-viewfull]
+          missing: 被選的欄位會出現在 `read_set` 裡，是依 SQL 寫法推的，沒有逐行追 `read_set` 怎麼設；沒有實際執行。
+        - text: 兩個 information_schema 表在 JOIN 執行前各填一次，之後的 join 在 sql 層做，join 本身的成本沒有讀。
+          evidence: inferred
+          refs: [mdb114-mon-sql-fill-call]
+          missing: 沒有讀 sql 層怎麼 join 兩張 information_schema 暫存表。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`auto_increment.columns` 單獨抓的 duration 中位數，50 張表是 63.3ms，2000 張表是 739.9ms（11.7 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b1-info-schema-three-grow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表）：38 個 collector 裡 duration 中位數最大的是 `auto_increment.columns`，739.9ms（假設的門檻：至少 300ms）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b4-auto-increment-largest]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表、`table_open_cache` 2000、`table_definition_cache` 400）：`auto_increment.columns` 單獨抓的第 1 次，`Opened_tables` 增加 2168（500 張表時是 0），5 次的 `Table_open_cache_overflows` 增加 2168／2125／2125／2125／2125。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b8-first-scrape-opens-tables]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表）：`table_open_cache` 與 `table_definition_cache` 都調到 4000 並暖身之後，`auto_increment.columns` 單獨抓 5 次的 `Table_open_cache_overflows` 與 `Opened_tables` 都沒有增加，duration 中位數從 739.9ms 降到 553.5ms。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b10-bigger-cache-no-overflow]
+        - text: '實驗（同一輪、2000 張空表；各用各的預設 cache：MySQL 8.4.7 是 `table_open_cache` 4000、`table_definition_cache` 2000，MariaDB 11.4.13 是 2000 與 400）：`auto_increment.columns` 單獨抓的 duration 中位數，MySQL 8.4.7 是 2404.7ms，比 MariaDB 11.4.13 的 739.9ms 大。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#i3-mysql-auto-increment-slower]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`auto_increment.columns` 單獨抓的 duration 中位數，全空 51.6ms、10 張有資料 52.8ms、再加 90 張有資料 54.4ms，比全空時多不到 15ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d1-rows-loaded, exp-mysql-collectors-3#d3-auto-increment-flat]
+    series:
+      by: [tables]
+      text: 結果每一列（一個 auto_increment 欄位）送兩條，`mysql_info_schema_auto_increment_column`（目前值）與 `mysql_info_schema_auto_increment_column_max`（上限），label 是 `schema`、`table`、`column`。
+      evidence: code
+      refs: [ex021-col-ai-row-loop, ex021-col-ai-desc-value, ex021-col-ai-desc-max, ex021-col-ai-labels, ex021-col-ai-metric-value, ex021-col-ai-metric-max]
+      also:
+        - text: 有 `auto_increment` 欄位而且該表的 `AUTO_INCREMENT` 不是 NULL 的表才有列，series 數跟這種欄位的個數成正比。
+          evidence: inferred
+          refs: [ex021-col-ai-query-where, ex021-col-ai-row-loop]
+          missing: 沒有數過實際環境有幾個這種欄位；一張表能有幾個 `auto_increment` 欄位沒有讀。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`auto_increment.columns` 單獨抓的 sample 數，50 張表是 102，2000 張表是 4002，多 3900（每多一張表多 2 條）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b6-samples-per-table]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB），先加 100 張一般的表（主鍵加一個次要索引），再加 100 張 6 個索引的表（主鍵加 5 個次要索引），再加 50 張 8 個分區的表（同一般的表，`PARTITION BY HASH` 分 8 個），每級每個量抓 5 次）：每多一張 6 個索引的表、每多一張 8 個分區的表，`auto_increment.columns` 單獨抓的 sample 數都是多 2 條，和一般的表相同。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#s3-index-others-same, exp-mysql-collectors-3#s6-partition-others-same]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`auto_increment.columns` 單獨抓的 sample 數，全空、10 張有資料、再加 90 張有資料三個狀態都是 502。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d5-samples-same]
+    holds:
+      - part: mdl
+        text: 每張表拿 `MDL_SHARED_HIGH_PRIO`：只讀定義的那一側用 `try_acquire_high_prio_shared_mdl_lock`，完整開表那一側以 `MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL` 開表；兩邊處理完這張表都用 `rollback_to_savepoint` 放掉，不會累積。
+        evidence: code
+        refs: [mdb114-mon-ai-frm-mdl, mdb114-mon-ai-frm-rollback, mdb114-mon-is-by-open-ots, mdb114-mon-is-ots-hiprio, mdb114-mon-is-mdl-release]
+      - part: tcache
+        text: 兩種路徑都先 `tdc_acquire_share`；完整開表時再嘗試用 `tc_acquire_table` 從 table cache 取一個已開的 `TABLE`，取的時候拿那個 instance 的 `LOCK_table_cache`；一般查詢開表也走 `tdc_acquire_share`。
+        evidence: code
+        refs: [mdb114-mon-ai-frm-share, mdb114-map-tdc-acquire-share, mdb114-map-tc-acquire-table, mdb114-mon-tc-acquire-lock, mdb114-mon-tc-lock-contention]
+    steps:
+      - part: sql
+        text: '`COLUMNS` 與 `TABLES` 的填表函式都是 `get_all_tables`；執行前 `optimize_for_get_all_tables` 決定開表方式與查找值，JOIN 執行前對每張 information_schema 表各呼叫一次 `fill_table`。'
+        evidence: code
+        refs: [mdb114-mon-ai-columns-entry, mdb114-mon-ai-columns-entry-flags, mdb114-mon-is-tables-entry, mdb114-mon-sz-optimize-call, mdb114-mon-sql-fill-call]
+      - part: files
+        text: 每一側的 `make_db_list` 都用 `find_files` 列出資料目錄底下的子目錄；對每個 database，`make_table_name_list` 用 `find_files` 讀該目錄，經 `ha_discover_table_names` 取得表名，這一步不開表。
+        evidence: code
+        refs: [mdb114-mon-sz-getall-dblist, mdb114-mon-is-dblist-find, mdb114-mon-is-findfiles-mydir, mdb114-mon-is-getall-tnlist, mdb114-mon-is-tnlist-find, mdb114-mon-is-findfiles-discover]
+      - part: mdl
+        text: '`COLUMNS` 那一側對每個表名先過 `partial_cond`，再走 `fill_schema_table_from_frm`：先 `try_acquire_high_prio_shared_mdl_lock`，用完用 `rollback_to_savepoint` 放掉。'
+        evidence: code
+        refs: [mdb114-mon-is-getall-tnloop, mdb114-mon-sz-getall-partial, mdb114-mon-is-frm-branch, mdb114-mon-ai-getall-from-frm, mdb114-mon-ai-frm-mdl, mdb114-mon-ai-frm-rollback]
+      - part: tcache
+        text: '`fill_schema_table_from_frm` 以 `tdc_acquire_share` 取表定義，快取沒有時由 `open_table_def` 讀；接著 `open_table_from_share` 帶 `OPEN_FRM_FILE_ONLY`，`table.cc` 在這個旗標下不建 handler，所以不會呼叫 `info`。`TABLES` 那一側完整開表時，能從 table cache 取到已開的 `TABLE` 就直接用，取不到就新開並用 `tc_add_table` 登記。'
+        evidence: code
+        refs: [mdb114-mon-ai-frm-share, mdb114-mon-tdc-open-def, mdb114-mon-ai-frm-open-from-share, mdb114-mon-ai-table-nohandler, mdb114-map-tdc-acquire-share, mdb114-map-tc-acquire-table, mdb114-mon-open-table-new, mdb114-map-tc-add-table]
+      - part: sql
+        text: '`get_schema_column_record` 對該表每個欄位存一列：迴圈走過 `show_table->field` 全部欄位，每個欄位呼叫一次 `schema_table_store_record`。'
+        evidence: code
+        refs: [mdb114-mon-ai-colrec-fn, mdb114-mon-ai-colrec-loop, mdb114-mon-ai-colrec-store]
+      - part: handler
+        text: '`TABLES` 那一側 `fill_schema_table_by_open` 開表後，`open_table_from_share` 呼叫 `ha_open`；`get_schema_tables_record` 對有 handler 的表呼叫 `file->info(HA_STATUS_VARIABLE | HA_STATUS_TIME | HA_STATUS_VARIABLE_EXTRA | HA_STATUS_AUTO)`。'
+        evidence: code
+        refs: [mdb114-mon-is-by-open, mdb114-mon-is-by-open-ots, mdb114-mon-table-ha-open, mdb114-mon-is-rec-file, mdb114-mon-is-rec-info]
+        also:
+          - text: InnoDB 表在 `innodb_stats_on_metadata` 關著時（預設）只呼叫 `statistics_init(ib_table, false)`；統計已初始化就不重算。
+            evidence: code
+            refs: [mdb114-mon-innodb-stats-meta, mdb114-mon-innodb-stats-init-skip]
+      - part: files
+        text: '`info` 帶 `HA_STATUS_VARIABLE_EXTRA` 時，InnoDB 對 tablespace 拿 `s_lock` 讀可用空間。'
+        evidence: code
+        refs: [mdb114-mon-is-rec-info-extra, mdb114-mon-innodb-space-slock]
+      - part: tmpt
+        text: '`TABLES` 那一側每張表一列，用 `schema_table_store_record` 寫進暫存表；`COLUMNS` 那一側每個欄位一列。'
+        evidence: code
+        refs: [mdb114-mon-is-rec-store, mdb114-mon-ai-colrec-store, mdb114-mon-is-store-write]
+    on_basis:
+      state: ok
+      text: 11.4.13 的 `information_schema.COLUMNS` 有 `EXTRA`、`DATA_TYPE`、`COLUMN_TYPE`，`TABLES` 有 `AUTO_INCREMENT`，exporter 選的欄位都在。
+      evidence: code
+      refs: [mdb114-mon-ai-col-extra, mdb114-mon-ai-col-data-type, mdb114-mon-ai-col-column-type, mdb114-mon-ai-tables-col-auto]
+    placement: slow
+    placement_why: '50 張表時 duration 中位數 63.3ms，2000 張表時 739.9ms，是 38 個 collector 裡最慢的；兩個 cache 調到 4000 後是 553.5ms。1 條規則讀它：`MariaDBAutoIncrementNearMax`，移到間隔較長的 job 時，規則的 `job` 條件要跟著改。'
+  - id: mysql-user
+    collectors: [mysql.user]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT` 讀 `mysql.user`，沒有 `WHERE`，選 `user`、`host`、29 個 `*_priv` 與 `max_questions`、`max_updates`、`max_connections`、`max_user_connections`。
+      evidence: code
+      refs: [ex021-col-mu-default, ex021-col-mu-query-select, ex021-col-mu-query-last, ex021-col-mu-query-from, ex021-col-mu-exec]
+    work:
+      by: [accounts]
+      text: '`mysql.user` 在 11.4.13 是建在 `mysql.global_priv` 上的 view，`FROM global_priv` 沒有 `WHERE`，所以每個帳號（含角色）一列都要讀；每個 `*_priv` 與 `max_*` 欄位在 view 裡各是一個對 `Priv` 欄位的 `JSON_VALUE` 運算式。工作量跟 `global_priv` 的列數成正比，再乘上被選的欄位數。'
+      evidence: code
+      refs: [mdb114-mon-mu-view-def, mdb114-mon-mu-view-select-priv, mdb114-mon-mu-view-last-priv, mdb114-mon-mu-view-max-user-connections, mdb114-mon-mu-view-is-role, mdb114-mon-mu-view-from, mdb114-mon-mu-gp-table]
+      also:
+        - text: 每列只對被選到的欄位求值（exporter 選 33 個要算 `JSON_VALUE` 的欄位），而不是 view 的全部欄位；底表全表掃描。
+          evidence: inferred
+          refs: [mdb114-mon-mu-view-select-priv, mdb114-mon-mu-view-max-user-connections, mdb114-mon-mu-view-from]
+          missing: view 是 MERGE 還是 TEMPTABLE 沒有讀（定義裡沒寫 `ALGORITHM`，預設值沒有查）；Aria 引擎的讀取路徑沒有讀。
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表；500 個帳號都沒有權限、沒有連線過）：`mysql.user` 單獨抓的 duration 中位數，建帳號前是 1.6ms，建 500 個帳號後是 9.0ms（5.6 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#d2-mysql-user-duration]
+    series:
+      by: [accounts]
+      text: 每一列（一個帳號或角色）固定送四條：`mysql_mysql_max_questions`、`mysql_mysql_max_updates`、`mysql_mysql_max_connections`、`mysql_mysql_max_user_connections`，label 是 `mysql_user` 與 `hostmask`。
+      evidence: code
+      refs: [ex021-col-mu-labels, ex021-col-mu-metric-questions, ex021-col-mu-metric-updates, ex021-col-mu-metric-connections, ex021-col-mu-metric-user-connections]
+      also:
+        - text: 加 `--collect.mysql.user.privileges`（預設關）後，每列對每個值是 `Y` 或 `N` 的欄位再各送一條，名稱是欄位名小寫，label 相同。
+          evidence: code
+          refs: [ex021-col-mu-privileges-default, ex021-col-mu-privileges-if, ex021-col-mu-privileges-metric]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表；500 個帳號都沒有權限、沒有連線過）：建 500 個帳號後（`mysql.user` 從 8 列變成 508 列），`mysql.user` 單獨抓的 sample 數從 32 變成 2032，正好多 2000。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#d1-mysql-user-samples]
+    holds:
+      - part: tcache
+        text: 一般的 `SELECT` 開表也走 `tdc_acquire_share`，能從 table cache 取已開的 `TABLE` 時，取的當下拿那個 instance 的 `LOCK_table_cache`；其他查詢開表拿同一把。
+        evidence: code
+        refs: [mdb114-map-tdc-acquire-share, mdb114-map-tc-acquire-table, mdb114-mon-tc-acquire-lock, mdb114-mon-tc-lock-contention]
+    steps:
+      - part: sql
+        text: 這是一般的 `SELECT`：`mysql_execute_command` 的 `SQLCOM_SELECT` 分支呼叫 `execute_sqlcom_select`，裡面用 `open_and_lock_tables` 開表。
+        evidence: code
+        refs: [mdb114-mon-mu-parse-select, mdb114-mon-mu-execute-select, mdb114-mon-mu-open-and-lock]
+      - part: mdl
+        text: '`open_table` 對每張表先 `open_table_get_mdl_lock` 取 metadata lock；`mysql.user` 是 view，取得 view 定義後呼叫 `mysql_make_view` 展開，view 的 `FROM` 是 `global_priv`。'
+        evidence: code
+        refs: [mdb114-mon-mu-open-table-mdl, mdb114-mon-mu-open-table-make-view, mdb114-mon-mu-view-def, mdb114-mon-mu-view-from]
+        also:
+          - text: 取的 MDL 模式與持有多久沒有讀。
+            evidence: inferred
+            refs: [mdb114-mon-mu-open-table-mdl]
+            missing: 沒有讀 `open_table_get_mdl_lock` 與 sql/mdl.cc，不知道 view 與底表各拿什麼模式。
+      - part: tcache
+        text: '`open_table` 經 `tdc_acquire_share` 取表定義，定義不在快取時由 `open_table_def` 讀；能從 table cache 取到已開的 `TABLE` 就直接用，取不到就用 `open_table_from_share` 新開，再用 `tc_add_table` 登記。'
+        evidence: code
+        refs: [mdb114-map-tdc-acquire-share, mdb114-mon-tdc-open-def, mdb114-map-tc-acquire-table, mdb114-mon-open-table-new, mdb114-map-tc-add-table]
+      - part: handler
+        text: 新開的表由 `open_table_from_share` 呼叫 `ha_open` 開引擎這一側。
+        evidence: code
+        refs: [mdb114-mon-open-table-new, mdb114-mon-table-ha-open]
+      - part: aria
+        text: '`global_priv` 在安裝腳本裡以 `engine=Aria transactional=1` 建立；全表掃描讀 Aria 資料頁，每列求值上面那些 `JSON_VALUE` 運算式。'
+        evidence: inferred
+        refs: [mdb114-mon-mu-gp-table, mdb114-mon-mu-view-from]
+        missing: 沒有讀 storage/maria，Aria 的讀取與鎖是依表定義推的；安裝或升級腳本之後有沒有改引擎沒有查。
+    order_note: 第 2 至 5 步的先後，是依 `open_table` 的呼叫關係排的：MDL、table cache、`ha_open` 各自讀到的原始碼段落不同，沒有同一段直接顯示彼此的先後；view 與底表各走一遍的細節沒有逐一讀。
+    on_basis:
+      state: ok
+      text: 11.4.13 的 `mysql.user` view 有 exporter 選的欄位：`Host`、`User`、29 個 `*_priv`（到 `Create_tablespace_priv`）與四個 `max_*`。
+      evidence: code
+      refs: [mdb114-mon-mu-view-def, mdb114-mon-mu-view-select-priv, mdb114-mon-mu-view-last-priv, mdb114-mon-mu-view-max-user-connections]
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBUserConnectionLimit`。建 500 個帳號後，duration 中位數從 1.6ms 變成 9.0ms，sample 數多 2000；帳號很多時會變大。'
+  - id: userstat-users
+    collectors: [info_schema.userstats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；`userstat` 是 ON 才再送 `SELECT * FROM information_schema.user_statistics`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-us-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-us-check-exec, ex021-col-us-query, ex021-col-us-exec]
+    work:
+      by: [accounts]
+      text: '`user_stats_fill` 把 `global_user_stats` 這個 hash 裡每個使用者一列，全部送進暫存表（`SELECT *` 與 SQL 都不能限縮範圍），工作量跟 hash 裡的使用者數成正比。'
+      evidence: code
+      refs: [mdb114-mon-us-fill-fn, mdb114-mon-us-fill-send, mdb114-mon-us-send-fn, mdb114-mon-us-send-loop, mdb114-mon-us-hash-decl]
+      also:
+        - text: 11.4.13 的 `USER_STATISTICS` 由 `userstat` plugin 提供，不是 `information_schema` 的內建表；plugin 有沒有載入、hash 在 `userstat` 關閉時是不是空的沒有逐一確認。
+          evidence: inferred
+          refs: [mdb114-mon-us-fields-first]
+          missing: 沒有讀 plugin 載入與 hash 初始化的程式。
+    series:
+      by: [accounts]
+      text: 每列（一個使用者）每個數字欄位送一條，label 只有 `user`；11.4.13 這張表除 `USER` 外有 24 個欄位，欄位名在 exporter 有對照的用對照的名稱與類型，沒有對照的（`MAX_STATEMENT_TIME_EXCEEDED`）以 untyped 送出，所以每個使用者 24 條。
+      evidence: code
+      refs: [ex021-col-us-metric-mapped, ex021-col-us-metric-unmapped, ex021-col-us-col-loop, ex021-col-us-row-loop, ex021-col-us-labels, mdb114-mon-us-fields-first, mdb114-mon-us-fields-last]
+    holds:
+      - part: sql
+        text: '`send_user_stats` 在整個迴圈（每列寫一次暫存表）期間拿著 `LOCK_global_user_client_stats`，到迴圈結束才放。同一把鎖在 `userstat` 開啟時，每個語句結束的 `update_global_user_stats` 與每條連線建立的 `increment_connection_count` 也要拿，所以 scrape 在迴圈裡的時間會擋住這兩條路徑。'
+        evidence: code
+        refs: [mdb114-mon-us-send-fn, mdb114-mon-us-send-lock, mdb114-mon-us-send-loop, mdb114-mon-us-send-store, mdb114-mon-us-send-unlock, mdb114-mon-us-update-fn, mdb114-mon-us-update-lock, mdb114-mon-us-update-unlock, mdb114-mon-us-update-all-stats, mdb114-mon-us-update-all-stats-guard, mdb114-mon-us-update-user-call, mdb114-mon-us-cmd-flag, mdb114-mon-us-incr-fn, mdb114-mon-us-incr-lock, mdb114-mon-us-incr-call]
+    steps:
+      - part: sql
+        text: 檢查 `userstat` 的那條 `SHOW GLOBAL VARIABLES WHERE …` 走 `fill_variables`：`LOCK_system_variables_hash` 的讀鎖照拿，hash 裡每個變數都走一遍；有 `WHERE` 時，只有符合條件的變數才拿 `LOCK_global_system_variables`、寫進結果。
+        evidence: code
+        refs: [mdb114-mon-gv-fill-fn, mdb114-mon-gv-hash-rdlock, mdb114-mon-us-show-array-cond, mdb114-mon-gv-sys-lock]
+      - part: sql
+        text: '`fill_table` 是各表的填表函式，先 `check_global_access(thd, PROCESS_ACL, true)`，沒有 `PROCESS` 權限就回傳 0（不填任何列，也不報錯），有才呼叫 `send_user_stats`。'
+        evidence: code
+        refs: [mdb114-mon-sql-fill-call, mdb114-mon-us-fill-fn, mdb114-mon-us-fill-priv, mdb114-mon-us-fill-send]
+      - part: sql
+        text: '`send_user_stats` 先拿 `LOCK_global_user_client_stats`，對 hash 每個元素把欄位 `store` 進暫存表的 record，最後 `schema_table_store_record`；寫失敗時先放鎖再回傳。'
+        evidence: code
+        refs: [mdb114-mon-us-send-fn, mdb114-mon-us-send-lock, mdb114-mon-us-send-loop, mdb114-mon-us-send-store, mdb114-mon-us-send-unlock]
+      - part: tmpt
+        text: 每一列用 `schema_table_store_record` 寫進暫存表。
+        evidence: code
+        refs: [mdb114-mon-us-send-store, mdb114-mon-is-store-write]
+    on_basis:
+      state: empty
+      text: '`userstat` 預設是 OFF，所以預設沒有資料。exporter 先送檢查變數的查詢，查詢出錯或沒有 `userstat` 這一列就直接當作沒有、不報錯；值是 `OFF` 也一樣直接回傳，都不查統計表。要把 `userstat` 設成 ON 才會真的查表。'
+      evidence: code
+      refs: [mdb114-mon-us-var-default, mdb114-mon-us-var-default-false, mdb114-mon-us-var-ptr, ex021-col-us-check-query, ex021-col-us-check-exec, ex021-col-us-off-return, ex021-col-us-no-row-return]
+    placement: on-demand
+    placement_why: '`userstat` 預設是 OFF；打開後，這個 collector 在整個迴圈期間拿著 `LOCK_global_user_client_stats`，每個語句結束與每條連線建立時也要拿同一把（原始碼）。沒有規則讀它。擋住別的語句多久沒量過。'
+  - id: userstat-clients
+    collectors: [info_schema.clientstats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；`userstat` 是 ON 才再送 `SELECT * FROM information_schema.client_statistics`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-uc-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-uc-check-exec, ex021-col-uc-query, ex021-col-uc-exec]
+    work:
+      by: [connections]
+      text: '`client_stats_fill` 把 `global_client_stats` 這個 hash 裡每個用戶端（以連線來源為鍵）一列，全部送進暫存表，工作量跟 hash 裡的用戶端數成正比。'
+      evidence: code
+      refs: [mdb114-mon-uc-fill-fn, mdb114-mon-uc-fill-send, mdb114-mon-us-send-fn, mdb114-mon-us-send-loop, mdb114-mon-us-hash-decl]
+    series:
+      by: [connections]
+      text: 每列（一個用戶端）每個數字欄位送一條，label 只有 `client`；11.4.13 這張表除 `CLIENT` 外有 24 個欄位，每個用戶端 24 條。
+      evidence: code
+      refs: [ex021-col-uc-metric-mapped, ex021-col-uc-metric-unmapped, ex021-col-uc-col-loop, ex021-col-uc-row-loop, ex021-col-uc-labels, mdb114-mon-uc-fields-first, mdb114-mon-uc-fields-last]
+    holds:
+      - part: sql
+        text: '`send_user_stats` 在整個迴圈（每列寫一次暫存表）期間拿著 `LOCK_global_user_client_stats`，到迴圈結束才放。同一把鎖在 `userstat` 開啟時，每個語句結束的 `update_global_user_stats` 與每條連線建立的 `increment_connection_count` 也要拿，所以 scrape 在迴圈裡的時間會擋住這兩條路徑。'
+        evidence: code
+        refs: [mdb114-mon-us-send-fn, mdb114-mon-us-send-lock, mdb114-mon-us-send-loop, mdb114-mon-us-send-store, mdb114-mon-us-send-unlock, mdb114-mon-us-update-fn, mdb114-mon-us-update-lock, mdb114-mon-us-update-unlock, mdb114-mon-us-update-all-stats, mdb114-mon-us-update-all-stats-guard, mdb114-mon-us-update-user-call, mdb114-mon-us-cmd-flag, mdb114-mon-us-incr-fn, mdb114-mon-us-incr-lock, mdb114-mon-us-incr-call]
+    steps:
+      - part: sql
+        text: 檢查 `userstat` 的那條 `SHOW GLOBAL VARIABLES WHERE …` 走 `fill_variables`：`LOCK_system_variables_hash` 的讀鎖照拿，hash 裡每個變數都走一遍；有 `WHERE` 時，只有符合條件的變數才拿 `LOCK_global_system_variables`、寫進結果。
+        evidence: code
+        refs: [mdb114-mon-gv-fill-fn, mdb114-mon-gv-hash-rdlock, mdb114-mon-us-show-array-cond, mdb114-mon-gv-sys-lock]
+      - part: sql
+        text: '`fill_table` 是各表的填表函式，先 `check_global_access(thd, PROCESS_ACL, true)`，沒有 `PROCESS` 權限就回傳 0（不填任何列，也不報錯），有才呼叫 `send_user_stats`。'
+        evidence: code
+        refs: [mdb114-mon-sql-fill-call, mdb114-mon-uc-fill-fn, mdb114-mon-uc-fill-priv, mdb114-mon-uc-fill-send]
+      - part: sql
+        text: '`send_user_stats` 先拿 `LOCK_global_user_client_stats`，對 hash 每個元素把欄位 `store` 進暫存表的 record，最後 `schema_table_store_record`；寫失敗時先放鎖再回傳。'
+        evidence: code
+        refs: [mdb114-mon-us-send-fn, mdb114-mon-us-send-lock, mdb114-mon-us-send-loop, mdb114-mon-us-send-store, mdb114-mon-us-send-unlock]
+      - part: tmpt
+        text: 每一列用 `schema_table_store_record` 寫進暫存表。
+        evidence: code
+        refs: [mdb114-mon-us-send-store, mdb114-mon-is-store-write]
+    on_basis:
+      state: empty
+      text: '`userstat` 預設是 OFF，所以預設沒有資料。exporter 先送檢查變數的查詢，查詢出錯或沒有 `userstat` 這一列就直接當作沒有、不報錯；值是 `OFF` 也一樣直接回傳，都不查統計表。要把 `userstat` 設成 ON 才會真的查表。'
+      evidence: code
+      refs: [mdb114-mon-us-var-default, mdb114-mon-us-var-default-false, mdb114-mon-us-var-ptr, ex021-col-us-check-query, ex021-col-uc-check-exec, ex021-col-uc-off-return, ex021-col-uc-no-row-return]
+    placement: on-demand
+    placement_why: '`userstat` 預設是 OFF；打開後，這個 collector 在整個迴圈期間拿著 `LOCK_global_user_client_stats`，每個語句結束與每條連線建立時也要拿同一把（原始碼）。沒有規則讀它。擋住別的語句多久沒量過。'
+  - id: userstat-tables
+    collectors: [info_schema.tablestats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；`userstat` 是 ON 才再送 `SELECT TABLE_SCHEMA, TABLE_NAME, ROWS_READ, ROWS_CHANGED, ROWS_CHANGED_X_INDEXES FROM information_schema.table_statistics`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-ut-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-ut-check-exec, ex021-col-ut-query, ex021-col-ut-exec]
+    work:
+      by: [tables]
+      text: '`table_stats_fill` 把 `global_table_stats` 這個 hash 裡每張表一列，全部送進暫存表，工作量跟 hash 裡的表數成正比；每一列先做 `check_access` 與 `check_grant`，通過才寫入。'
+      evidence: code
+      refs: [mdb114-mon-ut-fill-fn, mdb114-mon-ut-fill-loop, mdb114-mon-ut-fill-check-access, mdb114-mon-ut-fill-check-grant, mdb114-mon-us-hash-decl]
+    series:
+      by: [tables]
+      text: 每列（一張表）送三條：`ROWS_READ`、`ROWS_CHANGED`、`ROWS_CHANGED_X_INDEXES` 各一條，label 是 `schema` 與 `table`。
+      evidence: code
+      refs: [ex021-col-ut-metric-read, ex021-col-ut-metric-xidx, ex021-col-ut-row-loop, ex021-col-ut-labels]
+    holds:
+      - part: sql
+        text: '`table_stats_fill` 在整個迴圈期間拿著 `LOCK_global_table_stats`（迴圈內每列都要 `check_access`、`check_grant`、寫暫存表），迴圈結束才放。`handler::update_global_table_stats` 在 `userstat` 開啟時也拿同一把，它從 `close_thread_table` 呼叫，也就是每張表關閉時；所以 scrape 在迴圈裡的時間會擋住這條路徑。'
+        evidence: code
+        refs: [mdb114-mon-ut-fill-fn, mdb114-mon-ut-fill-lock, mdb114-mon-ut-fill-loop, mdb114-mon-ut-fill-check-access, mdb114-mon-ut-fill-check-grant, mdb114-mon-ut-fill-store, mdb114-mon-ut-fill-unlock, mdb114-mon-ut-update-fn, mdb114-mon-ut-update-gate, mdb114-mon-ut-update-lock, mdb114-mon-ut-update-unlock, mdb114-mon-ut-update-caller, mdb114-mon-ut-close-thread-table]
+    steps:
+      - part: sql
+        text: 檢查 `userstat` 的那條 `SHOW GLOBAL VARIABLES WHERE …` 走 `fill_variables`：`LOCK_system_variables_hash` 的讀鎖照拿，hash 裡每個變數都走一遍；有 `WHERE` 時，只有符合條件的變數才拿 `LOCK_global_system_variables`、寫進結果。
+        evidence: code
+        refs: [mdb114-mon-gv-fill-fn, mdb114-mon-gv-hash-rdlock, mdb114-mon-us-show-array-cond, mdb114-mon-gv-sys-lock]
+      - part: sql
+        text: '`fill_table` 是 plugin 的 `table_stats_fill`；它沒有用傳進來的 `cond`，不看 SQL 條件，一律整個 hash 走一遍。'
+        evidence: code
+        refs: [mdb114-mon-sql-fill-call, mdb114-mon-ut-fields-init, mdb114-mon-ut-fill-fn, mdb114-mon-ut-fill-loop]
+      - part: sql
+        text: '`table_stats_fill` 先拿 `LOCK_global_table_stats`，對 hash 每個元素以 `strend` 拆出 schema 與表名，過 `check_access` 與 `check_grant` 後 `store` 欄位並 `schema_table_store_record`；寫失敗時先放鎖再回傳。'
+        evidence: code
+        refs: [mdb114-mon-ut-fill-lock, mdb114-mon-ut-fill-loop, mdb114-mon-ut-fill-check-access, mdb114-mon-ut-fill-check-grant, mdb114-mon-ut-fill-store, mdb114-mon-ut-fill-unlock]
+      - part: tmpt
+        text: 每一列用 `schema_table_store_record` 寫進暫存表。
+        evidence: code
+        refs: [mdb114-mon-ut-fill-store, mdb114-mon-is-store-write]
+    on_basis:
+      state: empty
+      text: '`userstat` 預設是 OFF，所以預設沒有資料。exporter 先送檢查變數的查詢，查詢出錯或沒有 `userstat` 這一列就直接當作沒有、不報錯；值是 `OFF` 也一樣直接回傳，都不查統計表。要把 `userstat` 設成 ON 才會真的查表。'
+      evidence: code
+      refs: [mdb114-mon-us-var-default, mdb114-mon-us-var-default-false, mdb114-mon-us-var-ptr, ex021-col-us-check-query, ex021-col-ut-check-exec, ex021-col-ut-off-return, ex021-col-ut-no-row-return]
+    placement: on-demand
+    placement_why: '`userstat` 預設是 OFF；打開後，這個 collector 在整個迴圈期間拿著 `LOCK_global_table_stats`，每張表關閉時也要拿同一把（原始碼）。沒有規則讀它。擋住別的語句多久沒量過。'
+  - id: userstat-schemas
+    collectors: [info_schema.schemastats]
+    default: false
+    sends:
+      text: 一次 scrape 先送 `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat' OR Variable_Name='userstat_running'`；`userstat` 是 ON 才再送 `SELECT TABLE_SCHEMA, SUM(ROWS_READ), SUM(ROWS_CHANGED), SUM(ROWS_CHANGED_X_INDEXES) FROM information_schema.TABLE_STATISTICS GROUP BY TABLE_SCHEMA`。
+      evidence: code
+      refs: [ex021-col-ua-default, ex021-col-us-check-query, ex021-col-us-check-query-or, ex021-col-ua-check-exec, ex021-col-ua-query, ex021-col-ua-exec]
+    work:
+      by: [tables]
+      text: 讀的是同一張 `TABLE_STATISTICS`：`table_stats_fill` 把 hash 裡每張表一列都送進暫存表（每列先 `check_access` 與 `check_grant`），`GROUP BY` 是之後在 SQL 層加總，所以工作量跟 hash 裡的表數成正比，不是跟 schema 數。
+      evidence: code
+      refs: [mdb114-mon-ut-fill-fn, mdb114-mon-ut-fill-loop, mdb114-mon-ut-fill-check-access, mdb114-mon-ut-fill-check-grant, mdb114-mon-us-hash-decl]
+    series:
+      by: [schemas]
+      text: 每個 schema 送三條：`ROWS_READ`、`ROWS_CHANGED`、`ROWS_CHANGED_X_INDEXES` 的加總，label 只有 `schema`。
+      evidence: code
+      refs: [ex021-col-ua-metric-read, ex021-col-ua-metric-xidx, ex021-col-ua-row-loop, ex021-col-ua-labels]
+    holds:
+      - part: sql
+        text: '`table_stats_fill` 在整個迴圈期間拿著 `LOCK_global_table_stats`（迴圈內每列都要 `check_access`、`check_grant`、寫暫存表），迴圈結束才放。`handler::update_global_table_stats` 在 `userstat` 開啟時也拿同一把，它從 `close_thread_table` 呼叫，也就是每張表關閉時；所以 scrape 在迴圈裡的時間會擋住這條路徑。'
+        evidence: code
+        refs: [mdb114-mon-ut-fill-fn, mdb114-mon-ut-fill-lock, mdb114-mon-ut-fill-loop, mdb114-mon-ut-fill-check-access, mdb114-mon-ut-fill-check-grant, mdb114-mon-ut-fill-store, mdb114-mon-ut-fill-unlock, mdb114-mon-ut-update-fn, mdb114-mon-ut-update-gate, mdb114-mon-ut-update-lock, mdb114-mon-ut-update-unlock, mdb114-mon-ut-update-caller, mdb114-mon-ut-close-thread-table]
+    steps:
+      - part: sql
+        text: 檢查 `userstat` 的那條 `SHOW GLOBAL VARIABLES WHERE …` 走 `fill_variables`：`LOCK_system_variables_hash` 的讀鎖照拿，hash 裡每個變數都走一遍；有 `WHERE` 時，只有符合條件的變數才拿 `LOCK_global_system_variables`、寫進結果。
+        evidence: code
+        refs: [mdb114-mon-gv-fill-fn, mdb114-mon-gv-hash-rdlock, mdb114-mon-us-show-array-cond, mdb114-mon-gv-sys-lock]
+      - part: sql
+        text: '`fill_table` 是 plugin 的 `table_stats_fill`；它沒有用傳進來的 `cond`，不看 SQL 條件，一律整個 hash 走一遍。'
+        evidence: code
+        refs: [mdb114-mon-sql-fill-call, mdb114-mon-ut-fields-init, mdb114-mon-ut-fill-fn, mdb114-mon-ut-fill-loop]
+      - part: sql
+        text: '`table_stats_fill` 先拿 `LOCK_global_table_stats`，對 hash 每個元素以 `strend` 拆出 schema 與表名，過 `check_access` 與 `check_grant` 後 `store` 欄位並 `schema_table_store_record`；寫失敗時先放鎖再回傳。'
+        evidence: code
+        refs: [mdb114-mon-ut-fill-lock, mdb114-mon-ut-fill-loop, mdb114-mon-ut-fill-check-access, mdb114-mon-ut-fill-check-grant, mdb114-mon-ut-fill-store, mdb114-mon-ut-fill-unlock]
+      - part: tmpt
+        text: 每一列用 `schema_table_store_record` 寫進暫存表。
+        evidence: code
+        refs: [mdb114-mon-ut-fill-store, mdb114-mon-is-store-write]
+    on_basis:
+      state: empty
+      text: '`userstat` 預設是 OFF，所以預設沒有資料。exporter 先送檢查變數的查詢，查詢出錯或沒有 `userstat` 這一列就直接當作沒有、不報錯；值是 `OFF` 也一樣直接回傳，都不查統計表。要把 `userstat` 設成 ON 才會真的查表。'
+      evidence: code
+      refs: [mdb114-mon-us-var-default, mdb114-mon-us-var-default-false, mdb114-mon-us-var-ptr, ex021-col-us-check-query, ex021-col-ua-check-exec, ex021-col-ua-off-return, ex021-col-ua-no-row-return]
+    placement: on-demand
+    placement_why: '`userstat` 預設是 OFF；打開後，這個 collector 在整個迴圈期間拿著 `LOCK_global_table_stats`，每張表關閉時也要拿同一把（原始碼）。沒有規則讀它。擋住別的語句多久沒量過。'
+  - id: query-response-time
+    collectors: [info_schema.query_response_time]
+    default: true
+    sends:
+      text: 一次 scrape 先送 `SELECT @@query_response_time_stats`；值不是 0 才依序再送三條 `SELECT TIME, COUNT, TOTAL`，分別讀 `QUERY_RESPONSE_TIME`、`QUERY_RESPONSE_TIME_READ`、`QUERY_RESPONSE_TIME_WRITE`，都沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-qr-default, ex021-col-qr-check-query, ex021-col-qr-check-exec, ex021-col-qr-check-off, ex021-col-qr-queries, ex021-col-qr-queries-read, ex021-col-qr-queries-write, ex021-col-qr-query-loop]
+    work:
+      by: [fixed]
+      text: plugin 的 `fill` 對 `bound_count()` 加一（多一列溢位）的列數各走一次，每列只讀兩個 `Atomic_counter`（`m_count`、`m_total`）並格式化成字串，工作量由 `query_response_time_range_base` 決定的區間數而定，不隨連線、表或資料量變。
+      evidence: code
+      refs: [mdb114-mon-qr-fill-fn, mdb114-mon-qr-fill-loop, mdb114-mon-qr-counter-count, mdb114-mon-qr-counter-total, mdb114-mon-qr-fill-store]
+      also:
+        - text: 預設底數 `QRT_DEFAULT_BASE` 是 10：負向區間 6 個、正向區間 7 個，`bound_count()` 是 13，加溢位列共 14 列；這是照 `setup` 的迴圈手算的，沒有實際執行。
+          evidence: inferred
+          refs: [mdb114-mon-qr-default-base, mdb114-mon-qr-neg-count, mdb114-mon-qr-pos-loop, mdb114-mon-qr-bound-count, mdb114-mon-qr-max-dec, mdb114-mon-qr-fill-loop]
+          missing: 沒有執行過，14 是手算；`TIME_STRING_POSITIVE_POWER_LENGTH` 的值是從 `.h` 推的。
+    series:
+      by: [fixed]
+      text: 每張表送一組 histogram（`_count`、`_sum` 與每個區間一條 bucket）：列的長度不是 0 才是 bucket（溢位那列長度解析成 0，只計入總數）。三張表成功時是三組，名稱是 `mysql_info_schema_query_response_time_seconds`、`mysql_info_schema_read_query_response_time_seconds`、`mysql_info_schema_write_query_response_time_seconds`。
+      evidence: code
+      refs: [ex021-col-qr-histogram, ex021-col-qr-zero-skip, ex021-col-qr-bucket, ex021-col-qr-desc-all, ex021-col-qr-row-loop]
+      also:
+        - text: plugin 只註冊了 `QUERY_RESPONSE_TIME` 這一張 information_schema 表；後兩條查詢（`_READ`、`_WRITE`）在 11.4.13 會因為表不存在失敗，exporter 只在第一條失敗時才回傳錯誤，其餘忽略，所以實際只有一組 histogram。
+          evidence: inferred
+          refs: [mdb114-mon-qr-plugin-is, mdb114-mon-qr-plugin-audit, ex021-col-qr-first-err, ex021-col-qr-first-cmt]
+          missing: 只確認 `plugin/query_response_time` 目錄沒有 `_READ`、`_WRITE` 字樣，沒有讀其他 plugin，也沒有實際送查詢。
+    holds: []
+    steps:
+      - part: sql
+        text: '`SELECT @@query_response_time_stats` 是系統變數讀取：`sys_var::val_int` 以 `PLock_global_system_variables` 拿 `LOCK_global_system_variables`。'
+        evidence: code
+        refs: [mdb114-mon-qr-stats-var, mdb114-mon-gv-val-int-lock]
+      - part: sql
+        text: '`QUERY_RESPONSE_TIME` 是 plugin 註冊的 information_schema 表，填表函式是 `query_response_time_fill`；`fill` 沒有用傳進來的 `cond`，也沒有拿任何 mutex 或 rwlock，只讀 `Atomic_counter`。'
+        evidence: code
+        refs: [mdb114-mon-qr-plugin-is, mdb114-mon-qr-init-fill, mdb114-mon-sql-fill-call, mdb114-mon-qr-fill-fn, mdb114-mon-qr-fill-loop, mdb114-mon-qr-counter-count, mdb114-mon-qr-counter-total]
+      - part: tmpt
+        text: 每一列用 `schema_table_store_record` 寫進暫存表。
+        evidence: code
+        refs: [mdb114-mon-qr-fill-store, mdb114-mon-is-store-write]
+    order_note: 第 1 步與第 2、3 步的先後，是依 exporter 先送檢查查詢、檢查通過才送讀表查詢排的；兩步在不同段原始碼，沒有直接顯示彼此的先後。
+    on_basis:
+      state: absent
+      text: 這個 collector 預設開，但資料要 `query_response_time_stats` 是 ON：這個變數由 `query_response_time` plugin 提供，預設 FALSE。exporter 先查它，查詢出錯（變數不存在）只寫 debug log 並回傳、不報錯；值是 0 也直接回傳；兩種情形都不送後面三條查詢。
+      evidence: inferred
+      refs: [mdb114-mon-qr-stats-var, mdb114-mon-qr-stats-default, ex021-col-qr-check-query, ex021-col-qr-check-exec, ex021-col-qr-check-err, ex021-col-qr-check-off]
+      missing: plugin 預設有沒有安裝沒有讀（沒查載入清單）；變數不存在時 MariaDB 回報什麼錯沒有讀，只依 exporter 對任何錯誤都回傳 nil。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：`info_schema.query_response_time` 單獨抓 5 次，`collector_success` 每次都是 1，sample 數是 0。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a5-success-without-data]
+  - id: heartbeat
+    collectors: [heartbeat]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT UNIX_TIMESTAMP(ts), UNIX_TIMESTAMP(NOW(6)), server_id` 讀 `heartbeat` database 的 `heartbeat` 表（預設）；`--collect.heartbeat.utc` 打開時 `NOW(6)` 換成 `UTC_TIMESTAMP(6)`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-dg-ex-hb-def, ex021-col-hb-default-db, ex021-col-hb-default-table, ex021-col-hb-default-utc, ex021-dg-ex-hb-q, ex021-col-hb-now-expr, ex021-col-hb-now-expr-local, ex021-col-hb-format, ex021-col-hb-exec]
+    work:
+      by: [fixed]
+      text: 整張表每一列都讀；表是使用者自己建的（`pt-heartbeat` 這類工具寫入，預期有 `ts` 與 `server_id` 兩欄），列數取決於寫入它的來源數，不隨本機連線或資料量變。
+      evidence: inferred
+      refs: [ex021-dg-ex-hb-desc, ex021-col-hb-create, ex021-dg-ex-hb-q, ex021-col-hb-row-loop]
+      missing: 沒有讀 MariaDB 伺服器端；列數是依 `pt-heartbeat` 一個來源一列的慣例推的，exporter 的程式沒有限制列數。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；lab 的 `heartbeat.heartbeat` 是 view，另一條連線對它底下的 `heartbeat.ctl` 做 `LOCK TABLES … WRITE`；請求帶標頭 10）：`heartbeat` 單獨抓 5 次，`collector_success` 每次都是 0，duration 是 2.001 到 2.002 秒，exporter log 的錯誤是 Error 1205（Lock wait timeout exceeded）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#f9-lock-wait-two-seconds]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；同上的鎖法）：打開 general_log 看 exporter 帳號的連線，讀 heartbeat 的查詢之前先送了 `SET lock_wait_timeout = 2`。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#f10-lock-wait-set-by-exporter]
+    series:
+      by: [fixed]
+      text: 每一列送兩條 gauge：`mysql_heartbeat_now_timestamp_seconds` 與 `mysql_heartbeat_stored_timestamp_seconds`，label 是 `server_id`。
+      evidence: code
+      refs: [ex021-col-hb-row-loop, ex021-col-hb-metric-now, ex021-col-hb-metric-stored, ex021-col-hb-desc-stored, ex021-col-hb-desc-now]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關，而且讀的是 exporter 註解說明由 `pt-heartbeat` 這類工具寫入的表，要自己建；表不存在時查詢出錯，exporter 把錯誤直接回傳。
+      evidence: inferred
+      refs: [ex021-dg-ex-hb-def, ex021-dg-ex-hb-q, ex021-dg-ex-hb-desc, ex021-col-hb-err-return]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。沒有確認表不存在時伺服器回什麼錯。
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBHeartbeatLag`。預設的 MariaDB 沒有這張表，建了表才有資料。只讀一列（lab 的 sample 數是 2）。表被別的連線鎖住時約 2 秒後失敗，exporter 每條連線先把 `lock_wait_timeout` 設成 2。'
+  - id: replica-host
+    collectors: [info_schema.replica_host]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT SERVER_ID, if(SESSION_ID='MASTER_SESSION_ID','writer','reader') AS ROLE, CPU, …` 讀 `information_schema.replica_host_status`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-rh-default, ex021-col-rh-query-select, ex021-col-rh-query, ex021-col-rh-exec]
+    work:
+      by: [fixed]
+      text: 讀 `information_schema.replica_host_status` 的每一列；這張表在 MariaDB 的行為沒有讀，列數與讀取方式不明。
+      evidence: inferred
+      refs: [ex021-col-rh-query, ex021-col-rh-row-loop]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+    series:
+      by: [fixed]
+      text: 每一列送五條 gauge（`replica_host_cpu_percent`、`replica_host_replica_latency_seconds`、`replica_host_lag_seconds`、`replica_host_log_stream_speed`、`replica_host_replay_latency_seconds`），label 是 `server_id` 與 `role`。
+      evidence: code
+      refs: [ex021-col-rh-row-loop, ex021-col-rh-labels, ex021-col-rh-desc-cpu, ex021-col-rh-desc-latency, ex021-col-rh-desc-lag, ex021-col-rh-desc-speed, ex021-col-rh-desc-replay]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關。查詢出錯時，exporter 只在錯誤碼是 1109（unknown table）時寫 debug log 並回傳 nil，其他錯誤都回傳；表是否存在於 MariaDB 沒有讀。
+      evidence: inferred
+      refs: [ex021-col-rh-default, ex021-col-rh-err-1109, ex021-col-rh-err-1109-debug, ex021-col-rh-err-other]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：`info_schema.replica_host` 單獨抓 5 次，`collector_success` 每次都是 1，sample 數是 0。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a5-success-without-data]
+  - id: engine-tokudb-status
+    collectors: [engine_tokudb_status]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SHOW ENGINE TOKUDB STATUS`。
+      evidence: code
+      refs: [ex021-col-tk-default, ex021-col-tk-query, ex021-col-tk-exec]
+    work:
+      by: [fixed]
+      text: 讀這條語句回傳的每一列；它在 MariaDB 11.4.13 的行為沒有讀，列數不明。
+      evidence: inferred
+      refs: [ex021-col-tk-query, ex021-col-tk-row-loop]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+    series:
+      by: [fixed]
+      text: 每一列的值能解析成數字才送一條 untyped，名稱由列名轉小寫並替換特殊字元而來，沒有 label。
+      evidence: code
+      refs: [ex021-col-tk-row-loop, ex021-col-tk-scan, ex021-col-tk-parse, ex021-col-tk-metric]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關。查詢出錯時 exporter 直接回傳錯誤，沒有特別處理；TokuDB 在 11.4.13 有沒有、`SHOW ENGINE TOKUDB STATUS` 會回什麼沒有讀。
+      evidence: inferred
+      refs: [ex021-col-tk-default, ex021-col-tk-exec, ex021-col-tk-err-return]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：38 個 collector 全開、不帶 `collect[]` 抓 5 次，`engine_tokudb_status` 的 `collector_success` 每次都是 0；HTTP 仍是 200、`mysql_up` 仍是 1。這 5 次 `collector_success` 是 0 的正好是 6 個 collector。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a1-up-with-failed-collectors]
+  - id: rocksdb-perf-context
+    collectors: [info_schema.rocksdb_perf_context]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT TABLE_SCHEMA, TABLE_NAME, ifnull(PARTITION_NAME, ''), STAT_TYPE, VALUE FROM information_schema.ROCKSDB_PERF_CONTEXT`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-rd-default, ex021-col-rd-query, ex021-col-rd-query-select, ex021-col-rd-exec]
+    work:
+      by: [tables]
+      text: 讀 `ROCKSDB_PERF_CONTEXT` 的每一列；每列是一個 schema、表、分區與統計項目的組合，所以列數大致跟表數乘上統計項目數；這張表在 MariaDB 怎麼產生沒有讀。
+      evidence: inferred
+      refs: [ex021-col-rd-query, ex021-col-rd-query-select, ex021-col-rd-row-loop]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+    series:
+      by: [tables]
+      text: 每一列的 `STAT_TYPE` 在 exporter 的對照表裡才送一條 counter，label 是 `schema`、`table`、`part`；不在對照表的略過。
+      evidence: code
+      refs: [ex021-col-rd-row-loop, ex021-col-rd-map-filter, ex021-col-rd-send, ex021-col-rd-labels]
+    holds: []
+    on_basis:
+      state: absent
+      text: 這個 collector 預設關。查詢出錯時 exporter 直接回傳錯誤，沒有特別處理；`ROCKSDB_PERF_CONTEXT` 在 11.4.13 有沒有沒有讀。
+      evidence: inferred
+      refs: [ex021-col-rd-default, ex021-col-rd-exec, ex021-col-rd-err-return]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：38 個 collector 全開、不帶 `collect[]` 抓 5 次，`info_schema.rocksdb_perf_context` 的 `collector_success` 每次都是 0；HTTP 仍是 200、`mysql_up` 仍是 1。這 5 次 `collector_success` 是 0 的正好是 6 個 collector。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a1-up-with-failed-collectors]
+  - id: replication-group-members
+    collectors: [perf_schema.replication_group_members]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT * FROM performance_schema.replication_group_members`，沒有 `WHERE`。
+      evidence: code
+      refs: [ex021-col-gm-default, ex021-col-gm-query, ex021-col-gm-exec]
+    work:
+      by: [fixed]
+      text: 讀這張表的每一列，一列是 group 的一個成員；MariaDB 有沒有這張表、列數多少沒有讀。
+      evidence: inferred
+      refs: [ex021-col-gm-query, ex021-col-gm-row-loop]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+    series:
+      by: [fixed]
+      text: 每一列送一條值為 1 的 `mysql_perf_schema_replication_group_member_info`，label 是該列所有欄位名稱轉小寫。
+      evidence: code
+      refs: [ex021-col-gm-row-loop, ex021-col-gm-labels, ex021-col-gm-send, ex021-col-gm-desc]
+    holds: []
+    on_basis:
+      state: fails
+      text: 這個 collector 讀 `performance_schema` 的 `replication_group_members` 表；查詢出錯時 exporter 直接回傳錯誤，沒有吞掉，所以如果 MariaDB 沒有這張表，這個 collector 每次 scrape 都會失敗。
+      evidence: inferred
+      refs: [ex021-col-gm-default, ex021-col-gm-query, ex021-col-gm-exec, ex021-col-gm-err-return]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。MariaDB 11.4.13 有沒有這張表要讀 `performance_schema` 的表定義才知道。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica、`performance_schema` 是 ON）：38 個 collector 全開、不帶 `collect[]` 抓 5 次，`perf_schema.replication_group_members` 的 `collector_success` 每次都是 0；HTTP 仍是 200、`mysql_up` 仍是 1。這 5 次 `collector_success` 是 0 的正好是 6 個 collector。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a1-up-with-failed-collectors]
+  - id: replication-group-member-stats
+    collectors: [perf_schema.replication_group_member_stats]
+    default: false
+    sends:
+      text: 一次 scrape 送一條 `SELECT * FROM performance_schema.replication_group_member_stats WHERE MEMBER_ID=@@server_uuid`。
+      evidence: code
+      refs: [ex021-col-gms-default, ex021-col-gms-query, ex021-col-gms-exec]
+    work:
+      by: [fixed]
+      text: '`WHERE MEMBER_ID=@@server_uuid` 只留本機這個成員，一列；表在 MariaDB 怎麼處理這個條件沒有讀。'
+      evidence: inferred
+      refs: [ex021-col-gms-query, ex021-col-gms-row-loop]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。
+    series:
+      by: [fixed]
+      text: 每一列對 exporter 對照表裡的 8 個欄位各送一條，沒有 label；欄位不在對照表就略過。
+      evidence: code
+      refs: [ex021-col-gms-row-loop, ex021-col-gms-col-loop, ex021-col-gms-map-filter, ex021-col-gms-send, ex021-col-gms-first-col, ex021-col-gms-last-col]
+    holds: []
+    on_basis:
+      state: fails
+      text: 這個 collector 讀 `performance_schema` 的 `replication_group_members` 表；查詢出錯時 exporter 直接回傳錯誤，所以如果 MariaDB 沒有這張表或 `@@server_uuid` 這個變數，這個 collector 每次 scrape 都會失敗。
+      evidence: inferred
+      refs: [ex021-col-gms-default, ex021-col-gms-query, ex021-col-gms-exec, ex021-col-gms-err-return]
+      missing: MariaDB 11.4.13 伺服器端的原始碼沒有讀，這條只依 exporter 的程式寫。MariaDB 11.4.13 有沒有這張表與 `server_uuid` 變數沒有讀。
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica、`performance_schema` 是 ON）：38 個 collector 全開、不帶 `collect[]` 抓 5 次，`perf_schema.replication_group_member_stats` 的 `collector_success` 每次都是 0；HTTP 仍是 200、`mysql_up` 仍是 1。這 5 次 `collector_success` 是 0 的正好是 6 個 collector。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a1-up-with-failed-collectors]
+  - id: innodb-metrics
+    collectors: [info_schema.innodb_metrics]
+    default: false
+    sends:
+      text: "一次 scrape 送兩條。第一條查 `information_schema.columns`，看 `INNODB_METRICS` 有 `status` 還是 `enabled` 欄；第二條依結果對 `information_schema.innodb_metrics` 送 `WHERE enabled = '1'`（欄位是 `status` 時改成 `status = 'enabled'`），取 `name`、`subsystem`、`type`、`comment`、`count`。"
+      evidence: code
+      refs: [ex021-col-im-default, ex021-col-im-colq, ex021-col-im-exec1, ex021-col-im-switch, ex021-col-im-q, ex021-col-im-exec2]
+    work:
+      by: [fixed]
+      text: "`i_s_metrics_fill` 對 `0` 到 `NUM_MONITOR` 的每個項目走一次；`NUM_MONITOR` 是列舉的最後一項，編譯時就定了，不隨表、連線或資料量變。型態含 `MONITOR_MODULE` 或 `MONITOR_HIDDEN` 的跳過，其餘每項輸出一列，不論有沒有開。型態是 `MONITOR_EXISTING` 且開著的項目，輸出前先呼叫 `srv_mon_process_existing_counter` 重新算值。"
+      evidence: code
+      refs: [mdb114-mon-im-loop, mdb114-mon-im-nummon, mdb114-mon-im-skip, mdb114-mon-im-existing-cond, mdb114-mon-im-existing-call]
+      also:
+        - text: "填表函式不使用 `WHERE`（條件參數的註解寫 not used），所以 `enabled = '1'` 要等整張表填完才在 sql 層過濾；過濾不會減少伺服器端的工作。"
+          evidence: inferred
+          refs: [mdb114-mon-im-cond-unused, mdb114-mon-sql-fill-call]
+          missing: "沒有讀 sql 層怎麼對填好的資訊表套用條件。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`info_schema.innodb_metrics` 單獨抓的 duration 中位數差是 -0.5ms（假設的門檻：多不到 10ms）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`info_schema.innodb_metrics` 單獨抓的 duration 中位數，四個級別依序是 1.3ms、1.3ms、1.4ms、1.3ms，最大與最小差 0.1ms，小於 2ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t14-innodb-metrics-flat]
+    series:
+      by: [fixed]
+      text: "結果每一列送一條 series，`buffer_pool_pages_total` 例外，會跳過。`buffer_page_read_*`、`buffer_page_written_*` 併成帶 `type` label 的同一個 metric，`buffer_pool_pages_*` 併成帶 `state` label 的 metric，其餘每列各自一個 metric，沒有 label。"
+      evidence: code
+      refs: [ex021-col-im-rowloop, ex021-col-im-bufio, ex021-col-im-bufpool, ex021-col-im-total-skip, ex021-col-im-generic]
+      also:
+        - text: "列數是 `enabled` 為 1 的項目數，上限是 `NUM_MONITOR`。`srv_mon_default_on` 在啟動時打開標了 `MONITOR_DEFAULT_ON` 的項目，不隨資料量變。"
+          evidence: code
+          refs: [mdb114-mon-im-nummon, mdb114-mon-im-default-on-call, mdb114-mon-im-default-on-loop]
+        - text: "使用者另外打開更多項目時，列數會超過預設的個數。"
+          evidence: inferred
+          missing: "沒有讀 `innodb_monitor_enable` 怎麼打開項目。"
+    holds:
+      - part: rowlock
+        text: "`lock_row_lock_time_avg` 預設是開的，重算它時拿放 `lock_sys.wait_mutex`。交易等列鎖時，`lock_wait` 也拿同一把。"
+        evidence: code
+        refs: [mdb114-mon-im-avg-flags, mdb114-mon-im-avg-lock, mdb114-mon-im-avg-unlock, mdb114-mon-lock-wait-fn, mdb114-mon-lock-wait-mutex]
+      - part: dblwr
+        text: "`innodb_dblwr_writes`、`innodb_dblwr_pages_written` 預設是開的，各自重算時拿放一次 `buf_dblwr.lock()`，也就是 doublewrite 的 `mutex`。doublewrite 寫完成時的 `write_completed` 也拿這把。"
+        evidence: code
+        refs: [mdb114-mon-im-dblwr-w-flags, mdb114-mon-im-dblwr-p-flags, mdb114-mon-im-dblwr-w-lock, mdb114-mon-im-dblwr-w-unlock, mdb114-mon-im-dblwr-p-lock, mdb114-mon-im-dblwr-lock-def, mdb114-mon-im-dblwr-done]
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_METRICS` 的填表函式 `i_s_metrics_fill_table`；它先檢查 `PROCESS` 權限，再呼叫 `i_s_metrics_fill` 走完整個項目陣列。"
+        evidence: code
+        refs: [mdb114-mon-sql-fill-call, mdb114-mon-im-fill-fn, mdb114-mon-im-acl, mdb114-mon-im-loop]
+      - part: rowlock
+        text: "重算 `lock_row_lock_time_avg` 時拿放 `lock_sys.wait_mutex`；其餘 `lock_row_lock_*` 項目的註解寫 dirty read，不拿這把。"
+        evidence: code
+        refs: [mdb114-mon-im-avg-lock, mdb114-mon-im-avg-unlock]
+      - part: dblwr
+        text: "重算 `innodb_dblwr_writes`、`innodb_dblwr_pages_written` 時各拿放一次 `buf_dblwr.lock()`。"
+        evidence: code
+        refs: [mdb114-mon-im-dblwr-w-lock, mdb114-mon-im-dblwr-w-unlock, mdb114-mon-im-dblwr-p-lock]
+      - part: tmpt
+        text: "每個項目用 `schema_table_store_record` 存進 information_schema 的暫存表。"
+        evidence: code
+        refs: [mdb114-mon-im-store-row]
+    order_note: "迴圈檢查 `count == monitor_id`，項目依陣列的順序走，`lock_*` 項目排在 `innodb_dblwr_*` 項目之前；每個項目是先重算、再存列，所以後三步在迴圈裡交錯。"
+    on_basis:
+      state: ok
+      text: "11.4.13 的 `INNODB_METRICS` 欄位是 `ENABLED`，沒有 `STATUS`，所以 exporter 走 `enabled = '1'` 那條。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [mdb114-mon-im-col-enabled, ex021-col-im-switch, mdb114-mon-im-acl]
+    placement: main
+    placement_why: '工作量固定：走訪的個數是編譯時就定的列舉項數（原始碼）。表從 50 張到 2000 張，duration 中位數差 -0.5ms。沒有規則讀它。'
+
+  - id: innodb-cmp
+    collectors: [info_schema.innodb_cmp]
+    default: true
+    sends:
+      text: "一次 scrape 送一條 `SELECT page_size, compress_ops, compress_ops_ok, compress_time, uncompress_ops, uncompress_time FROM information_schema.innodb_cmp`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-cmp-default, ex021-col-cmp-q, ex021-col-cmp-exec]
+    work:
+      by: [fixed]
+      text: "`i_s_cmp_fill_low` 對 `PAGE_ZIP_SSIZE_MAX` 個壓縮頁大小各讀一次 `page_zip_stat` 的元素、輸出一列。`PAGE_ZIP_SSIZE_MAX` 是 `UNIV_ZIP_SIZE_SHIFT_MAX - UNIV_ZIP_SIZE_SHIFT_MIN + 1`，兩個都是編譯時就定的常數；填表函式忽略條件參數。"
+      evidence: code
+      refs: [mdb114-mon-cmp-loop, mdb114-mon-cmp-ssize, mdb114-mon-cmp-shift-min, mdb114-mon-cmp-shift-max, mdb114-mon-cmp-cond-ignored]
+    series:
+      by: [fixed]
+      text: "結果每一列（每個壓縮頁大小）送 5 條 series，label 只有 `page_size`。列數是 `PAGE_ZIP_SSIZE_MAX`，由兩個編譯時常數相減再加 1 得到，不隨連線或資料量變。"
+      evidence: code
+      refs: [ex021-col-cmp-rowloop, ex021-col-cmp-first, ex021-col-cmp-last, mdb114-mon-cmp-ssize, mdb114-mon-cmp-shift-min, mdb114-mon-cmp-shift-max]
+    holds: []
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_CMP` 的填表函式 `i_s_cmp_fill`；它先檢查 `PROCESS` 權限，再逐個壓縮頁大小讀全域陣列 `page_zip_stat`。累計計數沒有任何 mutex 保護，這裡沒有拿鎖。"
+        evidence: code
+        refs: [mdb114-mon-cmp-fill-fn, mdb114-mon-cmp-acl, mdb114-mon-cmp-loop, mdb114-mon-cmp-nomutex]
+      - part: tmpt
+        text: "每個壓縮頁大小用 `schema_table_store_record` 存一列進 information_schema 的暫存表。"
+        evidence: code
+        refs: [mdb114-mon-cmp-store]
+    on_basis:
+      state: ok
+      text: "11.4.13 有 `INNODB_CMP`。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [mdb114-mon-cmp-name, mdb114-mon-cmp-acl]
+    placement: main
+    placement_why: '工作量固定：走訪的個數是編譯時就定的常數（原始碼）。沒有規則讀它。'
+
+  - id: innodb-cmpmem
+    collectors: [info_schema.innodb_cmpmem]
+    default: true
+    sends:
+      text: "一次 scrape 送一條 `SELECT page_size, buffer_pool_instance, pages_used, pages_free, relocation_ops, relocation_time FROM information_schema.innodb_cmpmem`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-cm-default, ex021-col-cm-q, ex021-col-cm-exec]
+    work:
+      by: [fixed]
+      text: "`i_s_cmpmem_fill_low` 先在 `buf_pool.mutex` 之內，對 `0` 到 `BUF_BUDDY_SIZES` 逐項把 buddy 統計複製到區域陣列，放鎖後再逐項輸出一列。`BUF_BUDDY_SIZES` 是 `srv_page_size_shift` 減 `BUF_BUDDY_LOW_SHIFT`，只隨 `innodb_page_size` 變。"
+      evidence: code
+      refs: [mdb114-mon-cm-lock, mdb114-mon-cm-loop1, mdb114-mon-cm-unlock, mdb114-mon-cm-loop2, mdb114-mon-cm-sizes]
+    series:
+      by: [fixed]
+      text: "結果每一列送 4 條 series，label 是 `page_size` 與 `buffer_pool`。列數是 `BUF_BUDDY_SIZES + 1`，不隨連線或資料量變。"
+      evidence: code
+      refs: [ex021-col-cm-rowloop, ex021-col-cm-first, ex021-col-cm-last, mdb114-mon-cm-loop2, mdb114-mon-cm-sizes]
+    holds:
+      - part: bp
+        text: "`buf_pool.mutex` 只在複製 buddy 統計那一小段持有，輸出列時已經放掉。建立新頁的 `buf_page_create_low` 也拿這把。"
+        evidence: code
+        refs: [mdb114-mon-cm-lock, mdb114-mon-cm-unlock, mdb114-mon-buf-page-create-fn, mdb114-mon-buf-page-create-mutex]
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_CMPMEM` 的填表函式 `i_s_cmpmem_fill`；它先檢查 `PROCESS` 權限。"
+        evidence: code
+        refs: [mdb114-mon-cm-fill-fn, mdb114-mon-cm-acl]
+      - part: bp
+        text: "拿 `buf_pool.mutex`，把每個 buddy 大小的統計複製到區域陣列，再放開。"
+        evidence: code
+        refs: [mdb114-mon-cm-lock, mdb114-mon-cm-loop1, mdb114-mon-cm-unlock]
+      - part: tmpt
+        text: "放鎖之後逐項用 `schema_table_store_record` 存一列進 information_schema 的暫存表。"
+        evidence: code
+        refs: [mdb114-mon-cm-loop2, mdb114-mon-cm-store]
+    on_basis:
+      state: ok
+      text: "11.4.13 有 `INNODB_CMPMEM`。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [mdb114-mon-cm-name, mdb114-mon-cm-acl]
+    placement: main
+    placement_why: '工作量固定：只隨 `innodb_page_size` 變（原始碼）。沒有規則讀它。'
+
+  - id: innodb-tablespaces
+    collectors: [info_schema.innodb_tablespaces]
+    default: false
+    sends:
+      text: "一次 scrape 送兩條。第一條查 `information_schema.tables`，找名稱是 `INNODB_SYS_TABLESPACES` 或 `INNODB_TABLESPACES` 的表，只取第一列；第二條讀那張表，並帶一個查 `information_schema.COLUMNS` 有沒有 `FILE_FORMAT` 欄的子查詢。MariaDB 10.5 以上走不含 `SPACE_TYPE` 的那條 SQL。"
+      evidence: code
+      refs: [ex021-col-ts-default, ex021-col-ts-nameq, ex021-col-ts-exec1, ex021-col-ts-mdb-comment, ex021-col-ts-mdbq, ex021-col-ts-branch, ex021-col-ts-exec2]
+    work:
+      by: [files, tables]
+      text: "`i_s_sys_tablespaces_fill_table` 走訪 `fil_system.space_list` 的每個 tablespace，跳過暫存、匯入中、停止中的，最後再補 temp tablespace 一列。每一列對檔案呼叫 `os_file_get_size`（內部對檔名 `stat`），有取得大小時再呼叫 `os_file_get_fs_block_size`（經 `os_file_get_status` 對路徑 `stat`）。所以跟 tablespace 的個數成正比，每個一組 `stat`，沒有讀資料頁。"
+      evidence: code
+      refs: [mdb114-mon-ts-loop, mdb114-mon-ts-filter, mdb114-mon-ts-temp-row, mdb114-mon-ts-getsize, mdb114-mon-ts-stat-size, mdb114-mon-ts-fsblock, mdb114-mon-ts-status-call, mdb114-mon-ts-status-posix, mdb114-mon-ts-stat-status]
+      also:
+        - text: "tablespace 的個數隨表數增加：每個 file-per-table 的表一個 tablespace。"
+          evidence: inferred
+          refs: [mdb114-mon-ts-spacelist, mdb114-mon-ts-loop]
+          missing: "只確認 `space_list` 的長度就是被走訪的個數，沒有追 file-per-table 表怎麼建立 tablespace。"
+        - text: "第一條 `information_schema.tables` 的條件是兩個 `table_name =` 用 `OR` 接起來；`calc_lookup_values_from_cond` 只對 `AND` 取查找值，所以不能縮到單一個 database 或表名，伺服器端要列出各個 database 目錄的表名，這一條的工作量跟表的總數有關。"
+          evidence: inferred
+          refs: [mdb114-mon-lookup-and, mdb114-mon-is-getall-dbloop, mdb114-mon-is-getall-tnloop]
+          missing: "沒有讀 `OR` 條件在進填表函式之前是否被改寫成 `IN`，也沒有讀只選 `table_name` 欄時會不會開表。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`info_schema.innodb_tablespaces` 單獨抓的 duration 中位數，50 張表是 2.4ms，2000 張表是 26.6ms（11.1 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b2-per-table-five-grow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`info_schema.innodb_tablespaces` 單獨抓的 duration 中位數，全空 6.6ms、10 張有資料 6.3ms、再加 90 張有資料 7.0ms，比全空時多不到 5ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d1-rows-loaded, exp-mysql-collectors-3#d2-seven-flat]
+    series:
+      by: [files]
+      text: "結果每一列（每個 tablespace）送 3 條 series：`innodb_tablespace_space_info`、`..._file_size_bytes`、`..._allocated_size_bytes`。後兩條只有 `tablespace_name` label；第一條多 `file_format`、`row_format`、`space_type`，MariaDB 走的 SQL 沒有 `SPACE_TYPE`，`space_type` 是空字串。"
+      evidence: code
+      refs: [ex021-col-ts-rowloop, ex021-col-ts-scan-branch, ex021-col-ts-m1, ex021-col-ts-m3]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：`info_schema.innodb_tablespaces` 單獨抓的 sample 數，50 張表是 180，2000 張表是 6030，多 5850（每多一張表多 3 條）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b6-samples-per-table]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB），先加 100 張一般的表（主鍵加一個次要索引），再加 100 張 6 個索引的表（主鍵加 5 個次要索引），再加 50 張 8 個分區的表（同一般的表，`PARTITION BY HASH` 分 8 個），每級每個量抓 5 次）：每多一張 8 個分區的表，`info_schema.innodb_tablespaces` 單獨抓的 sample 數正好多 24；每多一張 6 個索引的表仍是多 3 條（一般的表也是 3 條）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#s3-index-others-same, exp-mysql-collectors-3#s4-partition-tablespaces]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次）：`info_schema.innodb_tablespaces` 單獨抓的 sample 數，全空、10 張有資料、再加 90 張有資料三個狀態都是 1836。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d5-samples-same]
+    holds:
+      - part: files
+        text: "`fil_system.mutex` 在走訪前拿，處理每個 tablespace 之前放掉、處理完重拿；走訪期間 `freeze_space_list` 維持加 1，這段時間 `move_opened_last_to_space_list` 直接返回，不調整 `space_list` 的順序。`fil_space_get` 找 tablespace 時也拿同一把 `fil_system.mutex`。"
+        evidence: code
+        refs: [mdb114-mon-ts-lock, mdb114-mon-ts-freeze, mdb114-mon-ts-reacquire, mdb114-mon-ts-unlock, mdb114-mon-ts-relock, mdb114-mon-ts-freeze-effect, mdb114-mon-ts-space-get]
+    steps:
+      - part: sql
+        text: "sql 層呼叫 `INNODB_SYS_TABLESPACES` 的填表函式 `i_s_sys_tablespaces_fill_table`；它先檢查 `PROCESS` 權限。"
+        evidence: code
+        refs: [mdb114-mon-ts-fill-fn, mdb114-mon-ts-acl]
+      - part: files
+        text: "拿 `fil_system.mutex` 後走訪 `space_list`；對每個 tablespace，先放掉 `fil_system.mutex`、拿它的 `s_lock`，再產生一列、放掉 `s_lock`、重拿 `fil_system.mutex`。"
+        evidence: code
+        refs: [mdb114-mon-ts-lock, mdb114-mon-ts-loop, mdb114-mon-ts-unlock, mdb114-mon-ts-slock, mdb114-mon-ts-row-fill, mdb114-mon-ts-relock]
+      - part: files
+        text: "產生一列時對資料檔做 `stat`：`os_file_get_size` 取檔案大小，`os_file_get_fs_block_size` 取檔案系統的區塊大小；取不到大小時三個值填 0。"
+        evidence: code
+        refs: [mdb114-mon-ts-getsize, mdb114-mon-ts-stat-size, mdb114-mon-ts-fsblock, mdb114-mon-ts-status-posix, mdb114-mon-ts-stat-status]
+      - part: tmpt
+        text: "每個 tablespace 用 `schema_table_store_record` 存一列進 information_schema 的暫存表。"
+        evidence: code
+        refs: [mdb114-mon-ts-store]
+    on_basis:
+      state: ok
+      text: "11.4.13 的 `INNODB_SYS_TABLESPACES` 有 `SPACE`、`NAME`、`ROW_FORMAT`、`FILE_SIZE`、`ALLOCATED_SIZE` 欄位，沒有 `SPACE_TYPE`、`FILE_FORMAT`。exporter 對 MariaDB 10.5 以上走不含 `SPACE_TYPE` 的 SQL，`FILE_FORMAT` 由子查詢補，查不到時是 `NONE`，所以語句能執行。帳號沒有 `PROCESS` 權限時，填表函式直接返回，表是空的。"
+      evidence: code
+      refs: [mdb114-mon-ts-name, mdb114-mon-ts-col-space, mdb114-mon-ts-col-name, mdb114-mon-ts-col-rowfmt, mdb114-mon-ts-col-filesize, mdb114-mon-ts-col-alloc, ex021-col-ts-mdbq, ex021-col-ts-branch, mdb114-mon-ts-acl]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica）：起始狀態（還沒建表）單獨抓 5 次，`collector_success` 每次都是 1，sample 數是 30。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a3-innodb-tablespaces-ok]
+    placement: slow
+    placement_why: '50 張表時 duration 中位數 2.4ms，2000 張表時 26.6ms；每多一張表多 3 條 series。沒有規則讀它。'
+
+  - id: innodb-status
+    collectors: [engine_innodb_status]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SHOW ENGINE INNODB STATUS`；只讀第一列的文字欄，再逐行用正則比對。"
+      evidence: code
+      refs: [ex021-col-st-default, ex021-col-st-q, ex021-col-st-exec, ex021-col-st-first, ex021-col-st-re-queries, ex021-col-st-re-views]
+    work:
+      by: [transactions]
+      text: "`innodb_show_status` 拿 `srv_monitor_file_mutex` 後呼叫 `srv_printf_innodb_monitor`，`nowait` 傳 FALSE。交易那一段先拿 `lock_sys` 的獨占鎖，再對 `trx_list` 的每個 `trx_t`（只跳過 purge 用的那個）印交易狀態與 read view，走完才放 `lock_sys`；等鎖的交易還要印它等的鎖。`innodb_status_output_locks` 預設是 OFF，每筆交易持有的鎖不印；開了每筆最多印 10 個。"
+      evidence: code
+      refs: [mdb114-mon-st-file-lock, mdb114-mon-st-call, mdb114-mon-st-summary-call, mdb114-mon-st-wrlock, mdb114-mon-st-all-trx-call, mdb114-mon-st-foreach, mdb114-mon-st-purge-skip, mdb114-mon-st-waitlock-print, mdb114-mon-st-wrunlock, mdb114-mon-st-lockmon-var, mdb114-mon-st-lockmon-default, mdb114-mon-st-lockmon-cond, mdb114-mon-st-ten-locks]
+      also:
+        - text: "其餘區段（外部鍵錯誤檔、檔案 I/O 計數、AHI、redo、buffer pool）個數固定，不隨交易數變。輸出先寫進暫存檔，再讀回記憶體，長度超過 `MAX_STATUS_SIZE`（1048576 位元組）就截斷。"
+          evidence: code
+          refs: [mdb114-mon-st-aio, mdb114-mon-st-ahi-loop, mdb114-mon-st-log-print, mdb114-mon-st-buf-print, mdb114-mon-st-eof, mdb114-mon-st-fread, mdb114-mon-st-maxsize]
+        - text: "`trx_list` 上沒開始的 `trx_t` 也會被走到，所以印出來的交易數可能比正在跑的交易多。"
+          evidence: inferred
+          refs: [mdb114-mon-st-foreach, mdb114-mon-st-purge-skip]
+          missing: "只確認 functor 除了 purge 用的 `trx_t` 外不跳過任何一個，沒有讀 `trx_print_latched` 對沒開始的交易印什麼，也沒有看每條連線是不是常駐一個 `trx_t`。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）：表從 50 張到 2000 張，`engine_innodb_status` 單獨抓的 duration 中位數差是 0.0ms（假設的門檻：多不到 10ms）。這一輪沒有改變交易數，所以這不代表它跟交易數無關。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b3-status-like-flat]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`engine_innodb_status` 單獨抓的 duration 中位數，四個級別依序是 0.4ms、1.9ms、7.5ms、9.3ms。500 筆是沒有額外連線時的 17.3 倍（多 7.1ms），是 100 筆時的 4.0 倍。500 筆加 50 條等鎖時 5 次的 duration 是 9.3／8.9／10.6／9.8／9.0ms，都小於 50ms。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t5-status-grows, exp-mysql-collectors-3#t6-status-per-trx, exp-mysql-collectors-3#t8-status-under-50ms]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：用戶端直接跑 `SHOW ENGINE INNODB STATUS` 的輸出長度，沒有額外連線是 1808 位元組，500 筆開著的交易是 100452 位元組。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t9-status-text-grows]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；500 筆開著的交易加 50 條等鎖的連線；一條連線在更新迴圈裡做 79,119 次單列更新（各自 commit），同時一個執行緒連續單獨抓某個 collector（一個做完馬上下一個）；每種做法 5 回，看更新迴圈的經過時間中位數；平常的抓取間隔遠比這個長）：連續抓 `engine_innodb_status` 的更新迴圈中位數是 2.936 秒，連續抓 `global_status` 的是 2.688 秒（多 9.2%）。這個差除以每回的抓取次數（中位數 127 次）是 1.95ms。這 5 回的每一次抓取，exporter 回報的 duration 都小於 100ms，最大是 17.8ms。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#u3-status-slower-with-trx, exp-mysql-collectors-3#u5-stall-per-scrape, exp-mysql-collectors-3#u6-status-duration-under-loop]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；沒有任何開著的交易；一條連線在更新迴圈裡做 79,119 次單列更新（各自 commit），同時一個執行緒連續單獨抓某個 collector（一個做完馬上下一個）；每種做法 5 回，看更新迴圈的經過時間中位數；平常的抓取間隔遠比這個長）：連續抓 `engine_innodb_status`、`info_schema.innodb_trx`、`global_status` 的任何一個，更新迴圈的中位數都比沒有人抓時（2.051 秒）多至少 8%：各多 24.4%、14.2%、14.0%。原因沒有查。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#u1-scraping-costs-without-trx]
+        - text: '上面的 9.2% 分不出是不是鎖造成的：沒有交易時，`engine_innodb_status` 那種做法（2.551 秒）也比 `global_status` 那種做法（2.338 秒）慢 9.1%。'
+          evidence: inferred
+          refs: [exp-mysql-collectors-3]
+          missing: '要分出來，需要不受抓取本身開銷影響的量法（例如在伺服器端量每一次更新的延遲）；這個實驗沒有做。'
+    series:
+      by: [fixed]
+      text: "exporter 逐行比對三個 metric。11.4.13 的輸出有 `read views open inside InnoDB` 這一行，所以送 1 條 `engine_innodb_read_views_open_inside_innodb`，不隨交易數變。"
+      evidence: code
+      refs: [ex021-col-st-re-views, ex021-col-st-views-metric, mdb114-mon-st-views]
+      also:
+        - text: "`queries inside InnoDB, ... queries in queue` 這一行在 `storage/innobase` 底下找不到，所以另外兩條 series 不會出現。"
+          evidence: inferred
+          refs: [ex021-col-st-re-queries]
+          missing: "只用搜尋確認 `storage/innobase` 沒有這串字，沒有讀其他可能產生這行的路徑。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`engine_innodb_status` 單獨抓的 sample 數，四個級別的每一次都是 1 條，不隨交易數變。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t7-status-one-sample]
+    holds:
+      - part: rowlock
+        text: "`lock_sys` 的獨占鎖從 `lock_print_info_summary` 拿到，直到走完 `trx_list` 才放。對記錄加鎖的 `lock_rec_lock` 經 `LockGuard` 拿 `lock_sys` 的共享鎖，`info_schema.innodb_trx` 重抓快取時 `fetch_data_into_cache` 也拿它的獨占鎖。"
+        evidence: code
+        refs: [mdb114-mon-st-wrlock, mdb114-mon-st-foreach, mdb114-mon-st-wrunlock, mdb114-mon-lock-rec-lock-fn, mdb114-mon-lock-rec-lock-guard, mdb114-mon-lock-guard-rdlock, mdb114-mon-trx-lock-sys]
+      - part: conn
+        text: "`trx_list` 的 mutex 在 `for_each` 走訪前拿、走完才放。`trx_create` 把 `trx_t` 加進清單、`trx_t::free` 移出清單都要拿它。"
+        evidence: code
+        refs: [mdb114-mon-trx-list-lock, mdb114-mon-trx-list-loop, mdb114-mon-trx-register, mdb114-mon-trx-list-push, mdb114-mon-trx-deregister]
+      - part: bp
+        text: "`srv_innodb_monitor_mutex` 從 `srv_printf_innodb_monitor` 開頭持有到結尾，包住整段輸出。`SHOW GLOBAL STATUS` 匯出 InnoDB 狀態的 `srv_export_innodb_status` 也拿這把。"
+        evidence: code
+        refs: [mdb114-mon-st-monitor-lock, mdb114-mon-st-monitor-unlock, mdb114-mon-gs-monitor-mutex]
+      - part: bp
+        text: "`buf_print_io` 經 `buf_pool_t::get_info` 拿 `buf_pool.mutex`，其中再拿放 `flush_list_mutex`。建立新頁的 `buf_page_create_low` 也拿 `buf_pool.mutex`。"
+        evidence: code
+        refs: [mdb114-mon-st-buf-print, mdb114-mon-st-bp-info-lock, mdb114-mon-st-bp-info-flush, mdb114-mon-buf-page-create-fn, mdb114-mon-buf-page-create-mutex]
+      - part: logbuf
+        text: "`log_print` 拿 `log_sys.latch` 的寫鎖，其中再拿放 `flush_list_mutex`，讀完幾個 LSN 就放。要寫 redo 的 mini-transaction 提交時（`mtr_t::do_write`），還沒持有獨占的話會拿它的讀鎖。"
+        evidence: code
+        refs: [mdb114-mon-st-log-print, mdb114-mon-st-log-wrlock, mdb114-mon-st-log-flushlist, mdb114-mon-mtr-do-write, mdb114-mon-mtr-log-rdlock]
+      - part: ahi
+        text: "只有 `btr_search_enabled` 時才輸出 AHI 這一段，對每個分區拿放一次 latch 的讀鎖。`SHOW GLOBAL STATUS` 的 `srv_export_innodb_status` 也對每個分區各拿放一次。"
+        evidence: code
+        refs: [mdb114-mon-st-ahi-if, mdb114-mon-st-ahi-loop, mdb114-mon-st-ahi-rdlock, mdb114-mon-gs-ahi-loop, mdb114-mon-gs-ahi-rdlock]
+    steps:
+      - part: sql
+        text: "`SQLCOM_SHOW_ENGINE_STATUS` 經 `ha_show_status` 轉到 InnoDB 的 `show_status` 掛鉤，最後進 `innodb_show_status`；它拿 `srv_monitor_file_mutex`，呼叫 `srv_printf_innodb_monitor`，後者一開頭拿 `srv_innodb_monitor_mutex`。"
+        evidence: code
+        refs: [mdb114-mon-st-sqlcmd, mdb114-mon-st-hton, mdb114-mon-st-dispatch, mdb114-mon-st-file-lock, mdb114-mon-st-call, mdb114-mon-st-monitor-lock]
+      - part: rowlock
+        text: "`lock_print_info_summary` 在 `nowait` 為 FALSE 時直接拿 `lock_sys` 的獨占鎖（`nowait` 為 TRUE 才試拿、失敗就略過這一段），回傳時仍持有。"
+        evidence: code
+        refs: [mdb114-mon-st-summary-call, mdb114-mon-st-wrlock, mdb114-mon-st-nowait-try]
+      - part: conn
+        text: "`lock_print_info_all_transactions` 對 `trx_list` 做 `for_each`，每個 `trx_t` 印一段；等鎖的交易還印它等的鎖，`lock_rec_print` 用 `buf_page_try_get` 看緩衝池裡有沒有那一頁。走完 `trx_list` 後放掉 `lock_sys`。"
+        evidence: code
+        refs: [mdb114-mon-st-all-trx-call, mdb114-mon-st-foreach, mdb114-mon-trx-list-lock, mdb114-mon-st-waitlock-print, mdb114-mon-st-try-get, mdb114-mon-st-wrunlock]
+      - part: ahi
+        text: "`btr_search_enabled` 時，對每個 AHI 分區拿放 latch 的讀鎖，印 hash 表大小。"
+        evidence: code
+        refs: [mdb114-mon-st-ahi-if, mdb114-mon-st-ahi-loop, mdb114-mon-st-ahi-rdlock]
+      - part: logbuf
+        text: "`log_print` 拿 `log_sys.latch` 的寫鎖，讀目前的 LSN、已寫出的 LSN 與上次 checkpoint 的 LSN。"
+        evidence: code
+        refs: [mdb114-mon-st-log-print, mdb114-mon-st-log-wrlock, mdb114-mon-st-log-flushlist]
+      - part: bp
+        text: "`buf_print_io` 經 `get_info` 拿 `buf_pool.mutex`，讀 buffer pool 的統計；最後放掉 `srv_innodb_monitor_mutex`。"
+        evidence: code
+        refs: [mdb114-mon-st-buf-print, mdb114-mon-st-bp-info-lock, mdb114-mon-st-monitor-unlock]
+    order_note: "順序依 `srv_printf_innodb_monitor` 裡呼叫的先後：交易與鎖、檔案 I/O 計數、AHI、redo、buffer pool；檔案 I/O 那一段 `os_aio_print` 只印計數器，沒有單獨列一步。"
+    on_basis:
+      state: ok
+      text: "11.4.13 有 `SHOW ENGINE INNODB STATUS`，經 `SQLCOM_SHOW_ENGINE_STATUS` 轉到 InnoDB 的 `show_status` 掛鉤。帳號要有 `PRIV_STMT_SHOW_ENGINE_STATUS` 權限，沒有就在 sql 層失敗。"
+      evidence: code
+      refs: [mdb114-mon-st-priv, mdb114-mon-st-sqlcmd, mdb114-mon-st-hton]
+    placement: on-demand
+    placement_why: '整段走訪交易清單期間獨占 `lock_sys`（原始碼）。只輸出 1 條 series，沒有規則讀它。500 筆開著的交易時 duration 中位數是 7.5ms（沒有額外連線時 0.4ms）；連續抓時每一次抓取最大 17.8ms；它是不是比別的 collector 更拖慢更新，這個實驗分不出來。'
+
+  - id: pfs-statements-digest
+    collectors: [perf_schema.eventsstatements]
+    default: false
+    sends:
+      text: "一次 scrape 送一條：內層 `SELECT * FROM performance_schema.events_statements_summary_by_digest`，條件是 `SCHEMA_NAME NOT IN (…)` 與 `LAST_SEEN` 在預設 86400 秒之內，`ORDER BY LAST_SEEN DESC`；外層對選出的所有欄位 `GROUP BY`，再 `ORDER BY SUM_TIMER_WAIT DESC LIMIT 250`。`DIGEST_TEXT` 用 `LEFT(…, 120)` 截短。MariaDB 走不帶 `SUM_LOCK_TIME`、`QUANTILE_*` 的那條，只有 MySQL 8.0.28 以上才走另一條。"
+      evidence: code
+      refs: [ex021-col-sd-default, ex021-col-sd-q, ex021-col-sd-fmt, ex021-col-sd-exec, ex021-col-sd-limit, ex021-col-sd-timelimit, ex021-col-sd-textlimit, ex021-col-sd-mysql-flag, ex021-col-sd-mysql-branch]
+    work:
+      by: [statements]
+      text: "`table_esms_by_digest::rnd_next` 從 0 走到 `digest_max`，檢查 `statements_digest_stat_array` 的每個槽，空槽也走；槽已佔用且 `m_first_seen` 不是 0 才產生一列。產生時 `make_row` 呼叫 `compute_digest_text` 組出 `DIGEST_TEXT`，不論 SQL 選不選這個欄位。所以工作量跟陣列大小成正比，每個已佔用的槽再多一次組字串。"
+      evidence: code
+      refs: [mdb114-mon-sd-null-array, mdb114-mon-sd-loop, mdb114-mon-sd-populated, mdb114-mon-sd-first-seen, mdb114-mon-sd-make-row-call, mdb114-mon-sd-digest-text]
+      also:
+        - text: "`digest_max` 來自唯讀變數 `performance_schema_digests_size`，預設是 -1（自動）；自動時依 `max_connections`、`table_definition_cache`、`table_open_cache` 與預設值比較，從三組預設大小挑一組。"
+          evidence: code
+          refs: [mdb114-mon-pfs-digest-max, mdb114-mon-pfs-digest-var, mdb114-mon-sd-var-readonly, mdb114-mon-sd-var-default, mdb114-mon-sd-hints, mdb114-mon-sd-autosize]
+        - text: "PFS 表沒有索引，`WHERE`、`ORDER BY LAST_SEEN`、`GROUP BY`、外層 `ORDER BY` 與 `LIMIT` 都無法在讀表時用上，衍生表的物化與排序在 sql 層，工作量額外隨讀出的列數增加。"
+          evidence: inferred
+          refs: [mdb114-mon-pfs-no-index, mdb114-mon-sd-read-all]
+          missing: "沒有讀 sql 層對衍生表、`GROUP BY`、`ORDER BY` 的處理。"
+    series:
+      by: [statements]
+      text: "外層 `LIMIT`（預設 250）限制結果列數，每一列（一個 schema 加 digest）送 19 條 series：14 條 counter，加 1 個 summary `events_statements_latency`（`_sum`、`_count` 與 3 個 quantile，共 5 條），label 是 `schema`、`digest`、`digest_text`。MariaDB 走的 SQL 沒有 `SUM_LOCK_TIME`、`SUM_CPU_TIME`、`QUANTILE_*`，這幾個值固定是 0，但 series 照樣送。"
+      evidence: code
+      refs: [ex021-col-sd-limit, ex021-col-sd-rowloop, ex021-col-sd-scan-base, ex021-col-sd-first, ex021-col-sd-summary]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；`performance_schema` 打開之後）：`perf_schema.eventsstatements` 單獨抓的 sample 數，500 張表與 2000 張表都是 4750（50 張表時是 1007）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b12-eventsstatements-capped]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "`table_esms_by_digest::rnd_next` 掃 `statements_digest_stat_array`；這裡沒有拿 mutex，只用 `m_lock.is_populated()` 判斷槽有沒有被佔用。"
+        evidence: code
+        refs: [mdb114-mon-sd-loop, mdb114-mon-sd-populated, mdb114-mon-sd-first-seen, mdb114-mon-sd-make-row-call]
+      - part: tmpt
+        text: "內層 `SELECT *` 的結果放進衍生表，外層 `GROUP BY` 與 `ORDER BY` 再用暫存表與排序處理。"
+        evidence: inferred
+        refs: [mdb114-mon-pfs-no-index]
+        missing: "沒有讀 sql 層怎麼處理衍生表、`GROUP BY`、`ORDER BY`；這一步是依 SQL 的寫法推的。"
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`，這張表的 `m_perpetual` 是 false，沒有例外，所以是空表、語句本身成功。"
+      evidence: code
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-sd-perpetual]
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBSlowDigest`。送出的 series 有上限：500 張表與 2000 張表的 sample 數都是 4750（預設 `limit` 250）。`performance_schema` 預設是 OFF，打開後才有資料。'
+
+  - id: pfs-statements-sum
+    collectors: [perf_schema.eventsstatementssum]
+    default: false
+    sends:
+      text: "一次 scrape 送一條：對 `performance_schema.events_statements_summary_by_digest` 做 21 個 `SUM(…)`，沒有 `WHERE`，也沒有 `GROUP BY`。"
+      evidence: code
+      refs: [ex021-col-pss-default, ex021-col-pss-q, ex021-col-pss-from, ex021-col-pss-exec]
+    work:
+      by: [statements]
+      text: "跟 `perf_schema.eventsstatements` 讀同一張表：`rnd_next` 從 0 走到 `digest_max`，每個已佔用的槽產生一列，`make_row` 照樣呼叫 `compute_digest_text`，雖然這條 SQL 只要總和。所以工作量跟 digest 陣列大小成正比。"
+      evidence: code
+      refs: [mdb114-mon-sd-loop, mdb114-mon-sd-populated, mdb114-mon-sd-make-row-call, mdb114-mon-sd-digest-text, mdb114-mon-pfs-digest-max]
+      also:
+        - text: "`SUM` 由 sql 層對讀出的每一列累加，結果只有一列。"
+          evidence: inferred
+          refs: [ex021-col-pss-q]
+          missing: "沒有讀 sql 層怎麼處理聚合。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；`performance_schema` 打開之後）：跑過 2000 種不同的語句（語句種類數與表數一起變）後，`perf_schema.eventsstatementssum` 單獨抓的 duration 中位數是 9.2ms，50 張表時是 1.0ms（8.9 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b11-statements-sum-grows]
+    series:
+      by: [fixed]
+      text: "查詢沒有 `GROUP BY`，結果只有一列，exporter 對這一列送 21 條沒有 label 的 series，不隨 digest 數增加。"
+      evidence: code
+      refs: [ex021-col-pss-q, ex021-col-pss-rowloop, ex021-col-pss-first, ex021-col-pss-last]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "`table_esms_by_digest::rnd_next` 掃 `statements_digest_stat_array`，沒有拿 mutex。"
+        evidence: code
+        refs: [mdb114-mon-sd-loop, mdb114-mon-sd-populated, mdb114-mon-sd-make-row-call]
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`，所以讀不到列；這條沒有 `GROUP BY`，`SUM` 對空表仍回一列，值是 NULL。"
+      evidence: inferred
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-sd-perpetual]
+      missing: "關著時的讀不到列有讀到程式；「`SUM` 對空表回一列 NULL」是 SQL 的一般行為，沒有看 MariaDB 的實作，exporter 對 NULL 的處理也沒有讀。"
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBStatementErrors`。跑過 2000 種不同的語句後，duration 中位數是 9.2ms，50 張表時是 1.0ms；series 固定 21 條（原始碼）。`performance_schema` 預設是 OFF，打開後才有資料。'
+
+  - id: pfs-table-waits
+    collectors: [perf_schema.tableiowaits, perf_schema.indexiowaits, perf_schema.tablelocks]
+    default: false
+    sends:
+      text: "各送一條，各讀一張表：`table_io_waits_summary_by_table`、`table_io_waits_summary_by_index_usage`、`table_lock_waits_summary_by_table`，都沒有取列數的上限。前兩條排除 `mysql`、`performance_schema` 兩個 schema，第三條再多排除 `information_schema`。"
+      evidence: code
+      refs: [ex021-col-tw-default, ex021-col-tw-q, ex021-col-tw-where, ex021-col-tw-exec, ex021-col-ix-default, ex021-col-ix-q, ex021-col-ix-where, ex021-col-ix-exec, ex021-col-tl-default, ex021-col-tl-q, ex021-col-tl-where, ex021-col-tl-exec]
+    work:
+      by: [tables]
+      text: "三張表的 `rnd_next` 都走訪 `global_table_share_container` 裡每個 PFS table share，只對 `m_enabled` 的呼叫 `make_row`（索引那張對每個 share 的每個索引各一列，再多一列代表沒有索引名的表本身）。每一列的 `make_row` 呼叫 `visit_tables`（索引那張是 `visit_table_indexes`），它用 `apply` 把整個 `global_table_container`（開啟中的表 handle）掃一遍，只挑 `m_share` 相同的累加。所以每一列各掃一次全部 handle 槽，成本約是列數乘 handle 槽數。"
+      evidence: code
+      refs: [mdb114-mon-tw-iter, mdb114-mon-tw-scan, mdb114-mon-tw-enabled, mdb114-mon-tw-make, mdb114-mon-tw-visit, mdb114-mon-tw-visit-apply, mdb114-mon-tw-visit-match, mdb114-mon-tw-apply-loop, mdb114-mon-tw-apply-pop, mdb114-mon-ix-get, mdb114-mon-ix-keycount, mdb114-mon-ix-null-row, mdb114-mon-ix-visit, mdb114-mon-ix-visit-apply, mdb114-mon-tl-iter, mdb114-mon-tl-make, mdb114-mon-tl-visit]
+      also:
+        - text: "share 的個數是啟動後被開過、而且沒被 drop 的表數，不是目前 table cache 裡的表數：share 在 `get_table_share` 時建立，`release_table_share` 只把引用數減 1，只有 DROP 一類路徑（`drop_table_share`）才釋放 share。handle 槽數隨同時開啟的表增加，兩個容器的 `performance_schema_max_table_instances`、`performance_schema_max_table_handles` 預設是 -1，不設上限。"
+          evidence: inferred
+          refs: [mdb114-mon-tw-ctr-shares, mdb114-mon-tw-ctr-handles, mdb114-mon-tw-unbounded, mdb114-mon-tw-var-instances, mdb114-mon-tw-var-handles, mdb114-mon-tw-share-create, mdb114-mon-tw-share-release, mdb114-mon-tw-share-drop, mdb114-mon-tw-drop-call]
+          missing: "只用搜尋找 share 的釋放點，沒有逐一確認沒有別的回收路徑；容器沒有上限只讀了容器類別的註解。"
+        - text: "PFS 表沒有索引，`OBJECT_SCHEMA NOT IN (…)` 無法在讀表時用上；被排除的 schema 的 share 也照樣經過 `make_row` 與 handle 掃描，之後才在 sql 層被丟掉。"
+          evidence: inferred
+          refs: [mdb114-mon-pfs-no-index, mdb114-mon-tw-make]
+          missing: "沒有讀 sql 層怎麼套用條件。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次；`performance_schema` 打開之後）：三個 collector 單獨抓的 duration 中位數，50 張表→2000 張表：`perf_schema.tableiowaits` 1.3ms→45.2ms（35.1 倍）、`perf_schema.indexiowaits` 2.6ms→118.3ms（46.4 倍）、`perf_schema.tablelocks` 2.8ms→61.5ms（21.7 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b2-per-table-five-grow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次；`performance_schema` 打開之後）：三個 collector 單獨抓的 duration 中位數，全空→10 張有資料→再加 90 張有資料：`perf_schema.tableiowaits` 2.3ms→2.8ms→2.4ms、`perf_schema.indexiowaits` 6.1ms→7.7ms→8.2ms、`perf_schema.tablelocks` 5.7ms→5.3ms→5.3ms。每一個都比全空時多不到 5ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d1-rows-loaded, exp-mysql-collectors-3#d2-seven-flat]
+    series:
+      by: [tables]
+      text: "每個 share 一列。`tableiowaits` 每列 8 條（`fetch`、`insert`、`update`、`delete` 各一條次數、一條秒數），label 是 `schema`、`name`、`operation`。`tablelocks` 每列 20 條：SQL 鎖 8 種、外部鎖 2 種，各有次數與秒數兩組。`indexiowaits` 每個索引一列，每列 6 條（`fetch`、`update`、`delete`），沒有索引名的那一列（`NONE`）多送 `insert`，共 8 條。"
+      evidence: code
+      refs: [ex021-col-tw-rowloop, ex021-col-tw-first, ex021-col-tw-last, ex021-col-ix-rowloop, ex021-col-ix-none, ex021-col-tl-rowloop, ex021-col-tl-first, ex021-col-tl-last, mdb114-mon-ix-row, mdb114-mon-ix-null-row]
+      also:
+        - text: '`make_row` 在這個索引沒有累計到任何等待、share 上也沒有這個索引的統計時直接返回，不輸出那一列；沒有索引名的那一列（`NONE`）也是同一段程式。所以 `indexiowaits` 一張表有幾列，要看哪些索引用過。'
+          evidence: code
+          refs: [mdb114-mon-ix-row-nodata, mdb114-mon-ix-row-nostat, mdb114-mon-ix-null-row]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）；`performance_schema` 打開之後：三個 collector 單獨抓的 sample 數，2000 張表比 50 張表多：`perf_schema.tableiowaits` 15600（每多一張表多 8 條）、`perf_schema.indexiowaits` 23400（多 12 條）、`perf_schema.tablelocks` 39000（多 20 條）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b6-samples-per-table]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB），先加 100 張一般的表（主鍵加一個次要索引），再加 100 張 6 個索引的表（主鍵加 5 個次要索引），再加 50 張 8 個分區的表（同一般的表，`PARTITION BY HASH` 分 8 個），每級每個量抓 5 次；`performance_schema` 打開之後）：每多一張 6 個索引的表，`perf_schema.indexiowaits` 單獨抓的 sample 數正好多 36（一般的表是 12）；`perf_schema.tableiowaits` 多 8、`perf_schema.tablelocks` 多 20，和一般的表相同。每多一張 8 個分區的表，三個 collector 多的條數是 8、12、20，和一般的表相同；只試了 8 個分區。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#s2-index-count, exp-mysql-collectors-3#s3-index-others-same, exp-mysql-collectors-3#s6-partition-others-same]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次；`performance_schema` 打開之後）：表被寫入過之後，`perf_schema.indexiowaits` 單獨抓的 sample 數變多：全空時 5432，10 張有資料時 5518（多 86），再加 90 張有資料時 6244（再多 726）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d6-index-none-row]
+        - text: '表被寫入過之後多出來的 `indexiowaits` sample，有一部分可能是沒有索引名的那一列：每張被寫入的表 8 條，10 張是 80、90 張是 720；實測的增加量比這個多。'
+          evidence: inferred
+          refs: [exp-mysql-collectors-3, ex021-col-ix-none, mdb114-mon-ix-null-row]
+          missing: '沒有記下多出來的是哪些 series。'
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這三張表各自的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "走訪 table share 容器；每一列的 `make_row` 先 `begin_optimistic_lock`，再掃整個 table handle 容器累加。這裡沒有拿 mutex 或 rwlock，只用 `m_lock.is_populated()` 與樂觀版本檢查。"
+        evidence: code
+        refs: [mdb114-mon-tw-iter, mdb114-mon-tw-optimistic, mdb114-mon-tw-visit, mdb114-mon-tw-visit-apply, mdb114-mon-tw-apply-pop]
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`；三張表的 `m_perpetual` 都是 false，沒有例外，所以是空表、語句本身成功。關著時 table share 與 table handle 的容器大小也被設成 0。"
+      evidence: code
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-tw-perpetual, mdb114-mon-ix-perpetual, mdb114-mon-tl-perpetual, mdb114-mon-pfs-off-share, mdb114-mon-pfs-off-table-handles]
+    placement: slow
+    placement_why: '三個 collector 的 duration 中位數，50 張表→2000 張表：1.3ms→45.2ms、2.6ms→118.3ms、2.8ms→61.5ms；每多一張表各多 8、12、20 條 series。沒有規則讀它。`performance_schema` 預設是 OFF，打開後才有資料。'
+
+  - id: pfs-event-waits
+    collectors: [perf_schema.eventswaits]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT EVENT_NAME, COUNT_STAR, SUM_TIMER_WAIT FROM performance_schema.events_waits_summary_global_by_event_name`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-ew-default, ex021-col-ew-q, ex021-col-ew-exec]
+    work:
+      by: [buffers]
+      text: "`table_ews_global_by_event_name::rnd_next` 依序走 mutex、rwlock、cond、file、table、socket、idle、metadata 這幾段，每個 instrument class 一列。mutex 與 file 這兩段的 `make_*_row` 呼叫 `visit_*_instances`：class 是 singleton 就只看那一個 instance，否則掃整個 instance 容器，挑 `m_class` 相同的累加。所以非 singleton 的 class 每個各掃一次容器，成本約是 class 數乘 instance 容器大小。"
+      evidence: code
+      refs: [mdb114-mon-ew-rnd, mdb114-mon-ew-mutex-make, mdb114-mon-ew-mutex-visit, mdb114-mon-ew-file-visit, mdb114-mon-ew-singleton, mdb114-mon-ew-mutex-iter, mdb114-mon-ew-mutex-match, mdb114-mon-fe-file-iter, mdb114-mon-fe-file-match]
+      also:
+        - text: "rwlock 與 cond 兩段照同樣的 `visit_*_instances` 結構處理。"
+          evidence: inferred
+          refs: [mdb114-mon-ew-rnd]
+          missing: "只讀了 mutex 與 file 的 `make_*_row` 與 visitor，rwlock、cond 的版本沒有逐行讀。"
+        - text: "instance 容器大小由 `performance_schema_max_mutex_instances` 這類唯讀變數決定，預設是 -1（自動）。"
+          evidence: code
+          refs: [mdb114-mon-ew-var-mutex-inst]
+    series:
+      by: [fixed]
+      text: "每個 instrument class 一列，每列 2 條 series（次數與秒數），label 只有 `event_name`。class 數由註冊的 instrument 決定，上限是 `performance_schema_max_mutex_classes`（預設 210）這類變數，不隨連線數或資料量變。"
+      evidence: code
+      refs: [ex021-col-ew-rowloop, ex021-col-ew-first, ex021-col-ew-last, mdb114-mon-ew-var-mutex-classes, mdb114-mon-ew-max-mutex-class]
+      also:
+        - text: "實際的 class 總數沒有數過，只知道上限。"
+          evidence: inferred
+          missing: "沒有數 11.4.13 實際註冊了幾個 mutex、rwlock、cond、file、socket、idle、metadata 的 class。"
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "逐個 class 產生一列，instance 容器的掃描只用 `m_lock.is_populated()`，沒有拿 mutex 或 rwlock。"
+        evidence: code
+        refs: [mdb114-mon-ew-rnd, mdb114-mon-ew-mutex-visit, mdb114-mon-ew-mutex-iter, mdb114-mon-ew-mutex-match]
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`，這張表的 `m_perpetual` 是 false，沒有例外，所以是空表、語句本身成功。"
+      evidence: code
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-ew-perpetual]
+    placement: main
+    placement_why: '每個 instrument class 一列、每列 2 條 series，上限是 `performance_schema_max_mutex_classes` 這類變數（原始碼）。沒有規則讀它。`performance_schema` 預設是 OFF，打開後才有資料。'
+
+  - id: pfs-file-events
+    collectors: [perf_schema.file_events]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT EVENT_NAME, COUNT_READ, SUM_TIMER_READ, … FROM performance_schema.file_summary_by_event_name`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-fe-default, ex021-col-fe-q, ex021-col-fe-exec]
+    work:
+      by: [files]
+      text: "`table_file_summary_by_event_name::rnd_next` 每個 file class 一列。`make_row` 呼叫 `visit_file_instances`：class 是 singleton 就只看那一個 instance，否則掃整個 `global_file_container`，挑 `m_class` 相同的累加。所以非 singleton 的 file class 每個各掃一次 file instance 容器，成本約是 file class 數乘 file instance 數。"
+      evidence: code
+      refs: [mdb114-mon-fe-rnd, mdb114-mon-fe-visit, mdb114-mon-fe-singleton, mdb114-mon-fe-file-iter, mdb114-mon-fe-file-match]
+      also:
+        - text: "file instance 的個數受 `performance_schema_max_file_instances` 限制，預設是 -1（自動）；file class 數受 `performance_schema_max_file_classes` 限制，預設上限是 80。"
+          evidence: code
+          refs: [mdb114-mon-fi-var-file-inst, mdb114-mon-fe-var-file-classes, mdb114-mon-fe-max-file-class]
+    series:
+      by: [fixed]
+      text: "每個 file class 一列，每列 8 條 series：`read`、`write`、`misc` 的次數與秒數各一條，另外 `read`、`write` 各一條位元組數；label 是 `event_name` 與 `mode`。class 數是註冊的 file instrument 數，不隨連線數或資料量變。"
+      evidence: code
+      refs: [ex021-col-fe-rowloop, ex021-col-fe-first, ex021-col-fe-last, mdb114-mon-fe-var-file-classes, mdb114-mon-fe-max-file-class]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "逐個 file class 產生一列，掃 file instance 容器時沒有拿 mutex 或 rwlock。"
+        evidence: code
+        refs: [mdb114-mon-fe-rnd, mdb114-mon-fe-visit, mdb114-mon-fe-file-iter]
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`，這張表的 `m_perpetual` 是 false，沒有例外，所以是空表、語句本身成功。"
+      evidence: code
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-fe-perpetual]
+    placement: main
+    placement_why: '每個 file class 一列、每列 8 條 series，file class 數的上限預設是 80（原始碼）。沒有規則讀它。`performance_schema` 預設是 OFF，打開後才有資料。'
+
+  - id: pfs-file-instances
+    collectors: [perf_schema.file_instances]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT FILE_NAME, EVENT_NAME, COUNT_READ, COUNT_WRITE, … FROM performance_schema.file_summary_by_instance where FILE_NAME REGEXP ?`；`?` 是 `--collect.perf_schema.file_instances.filter`，預設 `.*`，等於全部符合。"
+      evidence: code
+      refs: [ex021-col-fi-default, ex021-col-fi-q, ex021-col-fi-regexp, ex021-col-fi-exec, ex021-col-fi-filter-default]
+    work:
+      by: [files]
+      text: "`table_file_summary_by_instance::rnd_next` 對 `global_file_container` 的每個 file instance 產生一列，`make_row` 用樂觀鎖保護這個讀取免於 file 被刪。所以工作量跟 file instance 數成正比。"
+      evidence: code
+      refs: [mdb114-mon-fi-iter, mdb114-mon-fi-optimistic]
+      also:
+        - text: "`FILE_NAME REGEXP ?` 無法在讀表時用上（PFS 表沒有索引），條件在每列產生之後由 sql 層套用，所以改 `filter` 不會減少伺服器端的工作，只減少送出的 series。"
+          evidence: inferred
+          refs: [mdb114-mon-pfs-no-index, mdb114-mon-fi-iter]
+          missing: "沒有讀 sql 層怎麼套用條件。"
+        - text: "已關閉但沒被刪除的檔案仍然留在表裡：close 只呼叫 `release_file`，delete 與暫存檔 close 才 `destroy_file`。"
+          evidence: inferred
+          refs: [mdb114-mon-fi-close-release, mdb114-mon-fi-delete-destroy, mdb114-mon-fi-temp-destroy]
+          missing: "沒有讀 `release_file` 與 `destroy_file` 的內容，只看呼叫它們的分支。"
+        - text: "file instance 的個數上限是 `performance_schema_max_file_instances`，預設是 -1（自動）。"
+          evidence: code
+          refs: [mdb114-mon-fi-var-file-inst]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次；`performance_schema` 打開之後）：`perf_schema.file_instances` 單獨抓的 duration 中位數，50 張表是 2.7ms，2000 張表是 26.0ms（9.5 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b2-per-table-five-grow]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；250 張表，先全空，再讓 10 張各有 200,000 列，再讓另外 90 張各有 1,000 列，每張 `ANALYZE TABLE` 過，抓的時候沒有寫入；每個量抓 5 次；`performance_schema` 打開之後）：`perf_schema.file_instances` 單獨抓的 duration 中位數，全空 4.6ms、10 張有資料 5.2ms、再加 90 張有資料 6.4ms，比全空時多不到 5ms（假設的門檻）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#d1-rows-loaded, exp-mysql-collectors-3#d2-seven-flat]
+    series:
+      by: [files]
+      text: "每個符合 `filter` 的 file instance 一列，每列 4 條 series（`read`、`write` 各一條次數與位元組數），label 是 `file_name`、`event_name`、`mode`。`file_name` 會先去掉 `--collect.perf_schema.file_instances.remove_prefix`。"
+      evidence: code
+      refs: [ex021-col-fi-rowloop, ex021-col-fi-filter-default]
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；空表（InnoDB，主鍵加一個次要索引）、`table_open_cache` 2000、`table_definition_cache` 400、每級抓 5 次）；`performance_schema` 打開之後：`perf_schema.file_instances` 單獨抓的 sample 數，50 張表是 1252，2000 張表是 16852，多 15600（假設的門檻：至少多 15000）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#b6f-file-instances-samples]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；空表（InnoDB），先加 100 張一般的表（主鍵加一個次要索引），再加 100 張 6 個索引的表（主鍵加 5 個次要索引），再加 50 張 8 個分區的表（同一般的表，`PARTITION BY HASH` 分 8 個），每級每個量抓 5 次；`performance_schema` 打開之後）：`perf_schema.file_instances` 單獨抓的 sample 數，每多一張一般的表多 8.04 條，每多一張 8 個分區的表多 40.08 條。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#s5-partition-file-instances, exp-mysql-collectors-3#s7-plain-file-instances]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；開了 binlog，binlog 檔 2 個、100 個、1000 個三級，每個量抓 5 次）：binlog 檔也算在 `perf_schema.file_instances` 的 sample 裡：binlog 檔從 100 個到 1000 個，單獨抓的 sample 數從 1656 變成 8856，多 7200（每個 binlog 檔 8 個）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#l5-file-instances-per-binlog, exp-mysql-collectors-3#l6-file-instances-eight]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "走訪 file instance 容器，每個 instance 一列，用樂觀鎖檢查，沒有拿 mutex 或 rwlock。"
+        evidence: code
+        refs: [mdb114-mon-fi-iter, mdb114-mon-fi-optimistic]
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`，這張表的 `m_perpetual` 是 false，沒有例外，所以是空表、語句本身成功。"
+      evidence: code
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-fi-perpetual]
+    placement: slow
+    placement_why: '50 張表時 duration 中位數 2.7ms，2000 張表時 26.0ms；sample 數多 15600。沒有規則讀它。`performance_schema` 預設是 OFF，打開後才有資料。8 個分區的表每張多 40.08 條（一般的表 8.04 條）；每個 binlog 檔多 8 條。'
+
+  - id: pfs-memory-events
+    collectors: [perf_schema.memory_events]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT EVENT_NAME, SUM_NUMBER_OF_BYTES_ALLOC, … FROM performance_schema.memory_summary_global_by_event_name where COUNT_ALLOC > 0`。"
+      evidence: code
+      refs: [ex021-col-me-default, ex021-col-me-q, ex021-col-me-where, ex021-col-me-exec]
+    work:
+      by: [buffers]
+      text: "`table_mems_global_by_event_name::rnd_next` 每個 memory class 一列。`make_row` 對標了全域旗標的 class（`is_global()`）只讀全域統計；其他 class 呼叫 `visit_global`，把 host、account、thread 三個容器逐個走一遍累加（不走 THD 清單）。所以成本隨 memory class 數，以及非全域 class 乘上（host 數、account 數、thread 數）增加。"
+      evidence: code
+      refs: [mdb114-mon-me-init, mdb114-mon-me-global, mdb114-mon-me-is-global, mdb114-mon-me-nonglobal, mdb114-mon-me-no-thd, mdb114-mon-me-hosts, mdb114-mon-me-accounts, mdb114-mon-me-threads]
+      also:
+        - text: "哪些 memory class 帶全域旗標，決定每個 class 實際要掃多少容器。"
+          evidence: inferred
+          refs: [mdb114-mon-me-is-global]
+          missing: "沒有查 11.4.13 註冊的 memory instrument 有哪些帶 `PSI_FLAG_GLOBAL`。"
+        - text: "`COUNT_ALLOC > 0` 無法在讀表時用上，條件在每列產生之後由 sql 層套用，所以沒配置過的 class 仍然經過 `make_row`。"
+          evidence: inferred
+          refs: [mdb114-mon-pfs-no-index, ex021-col-me-where]
+          missing: "沒有讀 sql 層怎麼套用條件。"
+    series:
+      by: [fixed]
+      text: "每個 `COUNT_ALLOC > 0` 的 memory class 一列，每列 3 條 series（配置位元組數、釋放位元組數、目前使用位元組數），label 只有 `event_name`，會先去掉前綴 `memory/`。class 數由註冊的 memory instrument 決定，上限是 `performance_schema_max_memory_classes`，不隨連線數或資料量變。"
+      evidence: code
+      refs: [ex021-col-me-rowloop, ex021-col-me-where, mdb114-mon-me-var-classes]
+    holds: []
+    steps:
+      - part: handler
+        text: "`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫這張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "逐個 memory class 產生一列；非全域的 class 走 host、account、thread 三個容器累加，沒有拿 mutex 或 rwlock。"
+        evidence: code
+        refs: [mdb114-mon-me-nonglobal, mdb114-mon-me-hosts, mdb114-mon-me-accounts, mdb114-mon-me-threads]
+    on_basis:
+      state: empty
+      text: "`performance_schema` 預設是 OFF（`DEFAULT(FALSE)`，唯讀，要在啟動時設），打開後才有列。關著時 `PFS_ENABLED()` 為假，`ha_perfschema::rnd_next` 直接回 `HA_ERR_END_OF_FILE`；這張表的 `rnd_next` 在 `pfs_initialized` 為假時也直接回結束，`m_perpetual` 是 false，沒有例外，所以是空表、語句本身成功。"
+      evidence: code
+      refs: [mdb114-dg-pfs-enable, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-enabled-macro, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-me-init, mdb114-mon-me-perpetual]
+    placement: main
+    placement_why: '每個 memory class 一列、每列 3 條 series，上限是 `performance_schema_max_memory_classes`（原始碼）。沒有規則讀它。`performance_schema` 預設是 OFF，打開後才有資料。'
+
+  - id: pfs-applier-worker
+    collectors: [perf_schema.replication_applier_status_by_worker]
+    default: false
+    sends:
+      text: "一次 scrape 送一條，從 `performance_schema.replication_applier_status_by_worker` 選 `CHANNEL_NAME`、`WORKER_ID` 與 7 個 `LAST_APPLIED_TRANSACTION_*`、`APPLYING_TRANSACTION_*` 時間戳，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-aw-default, ex021-col-aw-q, ex021-col-aw-worker-id, ex021-col-aw-exec]
+    work:
+      by: [channels]
+      text: "這張表若被讀到：`rnd_next` 在 `LOCK_rpl_thread_pool` 之內，有備份池就走備份池，否則走 `pool->threads`；每次呼叫處理一個 worker、回傳一列後放鎖。列數是 worker 數，`get_row_count` 回傳 `slave_parallel_threads`，預設 0。"
+      evidence: inferred
+      refs: [mdb114-mon-aw-rnd, mdb114-mon-aw-lock, mdb114-mon-aw-bkp-branch, mdb114-mon-aw-pool-branch, mdb114-dg-applier-worker-rows, mdb114-mon-aw-default]
+      missing: "exporter 的這條 SQL 在 11.4.13 上因欄位不存在而失敗，到不了 `rnd_next`；名稱解析怎麼處理未知欄位沒有讀。這裡只說明這張表本身的讀取方式。"
+    series:
+      by: [channels]
+      text: "若查詢成功，每個 worker 一列，每列送 7 條 series，label 是 `channel_name` 與 `member_id`（`member_id` 的值取自 `WORKER_ID`）；時間戳解析失敗時該條的值是 0。"
+      evidence: code
+      refs: [ex021-col-aw-rowloop, ex021-col-aw-labels]
+    holds: []
+    on_basis:
+      state: fails
+      text: "11.4.13 的 `replication_applier_status_by_worker` 只有 `CHANNEL_NAME`、`THREAD_ID`、`SERVICE_STATE`、`LAST_SEEN_TRANSACTION`、`LAST_ERROR_*`、`WORKER_IDLE_TIME`、`LAST_TRANS_RETRY_COUNT` 這些欄位；exporter 的 SQL 選了 `WORKER_ID`、`LAST_APPLIED_TRANSACTION_*`、`APPLYING_TRANSACTION_*`，表裡沒有，語句以未知欄位失敗。exporter 把這個 collector 的最低版本標成 8.0。"
+      evidence: inferred
+      refs: [mdb114-mon-aw-col-channel, mdb114-mon-aw-col-thread, mdb114-dg-applier-worker-retry, ex021-col-aw-q, ex021-col-aw-worker-id, ex021-col-aw-version]
+      missing: "欄位的差別是對照表定義與 SQL 讀到的；失敗的錯誤碼是依一般的名稱解析行為推的，沒有讀 sql 層的程式。"
+      also:
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica、`performance_schema` 是 ON）：38 個 collector 全開、不帶 `collect[]` 抓 5 次，`perf_schema.replication_applier_status_by_worker` 的 `collector_success` 每次都是 0；HTTP 仍是 200、`mysql_up` 仍是 1。這 5 次 `collector_success` 是 0 的正好是 6 個 collector。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a1-up-with-failed-collectors]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、不是 replica、`performance_schema` 是 ON）：單獨抓 5 次，`collector_success` 每次都是 0，exporter log 的錯誤含 `Unknown column ''WORKER_ID''`。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#a2-applier-by-worker-fails]
+
+  - id: sys-user-summary
+    collectors: [sys.user_summary]
+    default: false
+    sends:
+      text: "一次 scrape 送一條 `SELECT user, statements, statement_latency, table_scans, file_ios, file_io_latency, current_connections, total_connections, unique_hosts, current_memory, total_memory_allocated FROM sys.x$user_summary`，沒有 `WHERE`。"
+      evidence: code
+      refs: [ex021-col-sus-default, ex021-col-sus-q, ex021-col-sus-exec]
+    work:
+      by: [accounts]
+      text: "`x$user_summary` 是 view，讀 `performance_schema.accounts`，再 `LEFT JOIN` 三個子 view：依 user 彙總 `events_statements_summary_by_user_by_event_name`、依 user 彙總 `events_waits_summary_by_user_by_event_name` 中的檔案事件（`event_name LIKE 'wait/io/file/%'`）、依 user 彙總 `memory_summary_by_user_by_event_name`；外層再依 user `GROUP BY`。其中 statements 那張 by_user 表的 `rnd_next` 對每個 user 乘上每個 statement class 各一列。四個 view 都宣告 `ALGORITHM = TEMPTABLE`。"
+      evidence: code
+      refs: [mdb114-mon-sus-alg, mdb114-mon-sus-from, mdb114-mon-sus-join-stmt, mdb114-mon-sus-join-io, mdb114-mon-sus-join-mem, mdb114-mon-sus-group, mdb114-mon-sus-stmt-from, mdb114-mon-sus-io-from, mdb114-mon-sus-io-where, mdb114-mon-sus-mem-from, mdb114-mon-sus-esmu-rnd, mdb114-mon-sus-esmu-loop, mdb114-mon-sus-stmt-alg, mdb114-mon-sus-io-alg, mdb114-mon-sus-mem-alg]
+      also:
+        - text: "工作量隨 account 與 user 的個數增加，再乘上各自的事件類別數；view 的物化與 join 在 sql 層，成本沒有逐一算。"
+          evidence: inferred
+          refs: [mdb114-mon-sus-from, mdb114-mon-sus-esmu-loop]
+          missing: "只讀了 statements 那張 by_user 表的 `rnd_next`；`accounts`、waits 與 memory 的 by_user 表怎麼走、view 在 sql 層怎麼物化與 join 都沒有讀。"
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機；2000 張空表；約 200 條連線都是同一個帳號、都在執行 `SELECT SLEEP`）；`performance_schema` 打開之後：`sys.user_summary` 單獨抓的 duration 中位數，開連線前是 5.6ms，約 200 條連線時是 11.4ms（2.1 倍）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-2]
+          tested_by: [exp-mysql-collectors-2#c3-user-summary-grows]
+        - text: '實驗（MariaDB 11.4.13、mysqld_exporter v0.21.0、單機、資料目錄在 tmpfs；四個級別：沒有額外連線、100 筆開著的交易、500 筆開著的交易、500 筆開著的交易加 50 條等鎖的連線；每筆交易一條連線，每個量抓 5 次）：`sys.user_summary` 單獨抓的 duration 中位數，沒有額外連線是 4.1ms，500 條連線是 16.2ms（4.0 倍，多 12.1ms）。'
+          evidence: tested
+          refs: [exp-mysql-collectors-3]
+          tested_by: [exp-mysql-collectors-3#t12-user-summary-grows]
+    series:
+      by: [accounts]
+      text: "view 依 user 名稱 `GROUP BY`（沒有 user 名稱的歸成 `background`），每個 user 一列，每列送 10 條 series，label 只有 `user`。"
+      evidence: code
+      refs: [mdb114-mon-sus-group, ex021-col-sus-rowloop, ex021-col-sus-first, ex021-col-sus-last]
+    holds: []
+    steps:
+      - part: sql
+        text: "sql 層展開 `sys.x$user_summary`：四個 view 都是 `TEMPTABLE`，要各自產生結果再 join。"
+        evidence: code
+        refs: [mdb114-mon-sus-alg, mdb114-mon-sus-join-stmt, mdb114-mon-sus-join-io, mdb114-mon-sus-join-mem]
+      - part: handler
+        text: "讀底下四張 PFS 表時，`ha_perfschema::rnd_next` 先檢查 `PFS_ENABLED()`，成立才呼叫各張表的 `rnd_next`。"
+        evidence: code
+        refs: [mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-call, mdb114-mon-pfs-enabled-macro]
+      - part: pfs
+        text: "`accounts` 與三張 by_user 表各自走自己的容器；statements 那張對每個 user 乘每個 statement class 各一列，`rnd_next` 裡沒有拿 mutex。"
+        evidence: code
+        refs: [mdb114-mon-sus-esmu-rnd, mdb114-mon-sus-esmu-loop]
+      - part: tmpt
+        text: "三個子 view 與外層 view 的結果各放進暫存表，再 join、分組、排序。"
+        evidence: inferred
+        refs: [mdb114-mon-sus-alg, mdb114-mon-sus-stmt-alg, mdb114-mon-sus-io-alg, mdb114-mon-sus-mem-alg, mdb114-mon-sus-group]
+        missing: "沒有讀 sql 層怎麼物化 `TEMPTABLE` view 與 join。"
+    order_note: "view 展開與底下 PFS 表的先後由 sql 層決定，這裡沒有讀；四步是依資料流程列的，不是實際執行順序。"
+    on_basis:
+      state: ok
+      text: "`TARGET perfschema` 存在時，11.4.13 的 sys schema 安裝 `x_user_summary_57.sql`，這一版有 `current_memory`、`total_memory_allocated` 欄位，exporter 選的欄位都有。底下的 PFS 表（`m_perpetual` 都是 false）在 `performance_schema` 關著時回 `HA_ERR_END_OF_FILE`，view 沒有列。"
+      evidence: code
+      refs: [mdb114-mon-sus-cmake-if, mdb114-mon-sus-cmake, mdb114-mon-sus-mem-col, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof, mdb114-mon-sus-esmu-perpetual, mdb114-mon-sus-ewsu-perpetual, mdb114-mon-sus-mems-perpetual, mdb114-mon-sus-accounts-perpetual]
+    placement: main
+    placement_why: '1 條規則讀它：`MariaDBUserConnectionLimit`。約 200 條連線時 duration 中位數從 5.6ms 變成 11.4ms（2.1 倍）；連線很多時會變大，500 條連線（各開著一筆交易）時是 16.2ms，沒有額外連線時是 4.1ms。'
+
 map:
   basis: MariaDB 11.4.13
   page: architecture/mariadb.md
   queries_page: architecture/mariadb-queries.md
+  monitor_page: architecture/mariadb-monitoring.md
   views:
     - {id: read, title: 一條查詢怎麼讀到資料}
     - {id: work, title: 排序、join、暫存表與暫存檔}
@@ -3563,6 +5912,9 @@ map:
     - id: repl
       title: 複寫
       parts: [repl, galera]
+    - id: perfschema
+      title: Server 層｜performance_schema
+      parts: [pfs]
   parts:
     - id: conn
       name: 連線與 thread
@@ -3899,6 +6251,14 @@ map:
       scope: shared
       signals: [galera-state, galera-quorum, galera-flow-control]
       cites: [galera-replication]
+    - id: pfs
+      name: PFS 緩衝
+      title: performance_schema 的記憶體緩衝
+      text: performance_schema 的摘要與 instrument 各有一個在啟動時配好的容器，例如 statement digest 陣列 `statements_digest_stat_array`，大小是 `performance_schema_digests_size`。`performance_schema` 預設是關的；關閉時這些大小被設成 0，digest 陣列不配置，performance_schema 表的 `rnd_next` 直接回傳表尾，表是空的。
+      scope: shared
+      params: [performance_schema, performance_schema_digests_size, performance_schema_max_digest_length]
+      evidence: code
+      refs: [mdb114-mon-pfs-enabled-var, mdb114-mon-pfs-enabled-default, mdb114-mon-pfs-off-comment, mdb114-mon-pfs-off-digest-zero, mdb114-mon-pfs-digest-var, mdb114-mon-pfs-digest-max, mdb114-mon-pfs-digest-zero, mdb114-mon-pfs-digest-alloc, mdb114-mon-pfs-rnd-next-check, mdb114-mon-pfs-rnd-next-eof]
   flows:
     - from: conn
       to: net

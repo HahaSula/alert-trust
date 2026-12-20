@@ -11557,5 +11557,5748 @@
   "v1.155.0",
   "app/vmagent/remotewrite/remotewrite.go",
   "BUG: tryPushInternal must return true if -remoteWrite.disableOnDiskQueue isn't set"
+ ],
+ "ex021-col-gs-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "globalStatusQuery = `SHOW GLOBAL STATUS`"
+ ],
+ "ex021-col-gs-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "db.QueryContext(ctx, globalStatusQuery)"
+ ],
+ "ex021-col-gs-parse": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "parseStatus(val); ok"
+ ],
+ "ex021-col-gs-com": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_status.go",
+  "case \"com\":"
+ ],
+ "mdb114-mon-gs-yacc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_yacc.yy",
+  "lex->sql_command= SQLCOM_SHOW_STATUS;"
+ ],
+ "mdb114-mon-gs-exec-show-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "execute_show_status(thd, all_tables);"
+ ],
+ "mdb114-mon-gs-fill-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int fill_status(THD *thd, TABLE_LIST *tables, COND *cond)"
+ ],
+ "mdb114-mon-gs-all-vars-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_rwlock_rdlock(&LOCK_all_status_vars);"
+ ],
+ "mdb114-mon-gs-all-vars-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_rwlock_unlock(&LOCK_all_status_vars);",
+  3
+ ],
+ "mdb114-mon-gs-show-array-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "res= show_status_array(thd, wild,",
+  2
+ ],
+ "mdb114-mon-gs-show-array-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "for (; variables->name; variables++)"
+ ],
+ "mdb114-mon-gs-sum-if": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "else if (show_type >= SHOW_LONG_STATUS && scope == OPT_GLOBAL)"
+ ],
+ "mdb114-mon-gs-sum-if-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "if (to->local_memory_used == 0)"
+ ],
+ "mdb114-mon-gs-sum-if-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_mutex_lock(&LOCK_status);"
+ ],
+ "mdb114-mon-gs-sum-if-copy": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "*to= global_status_var;"
+ ],
+ "mdb114-mon-gs-sum-if-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_mutex_unlock(&LOCK_status);"
+ ],
+ "mdb114-mon-gs-tmp-zero": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "meaning tmp was not populated yet"
+ ],
+ "mdb114-mon-gs-calc-iterate": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "server_threads.iterate(calc_sum_callback, &arg);"
+ ],
+ "mdb114-mon-gs-cb-skip": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (!thd->status_in_global)"
+ ],
+ "mdb114-mon-gs-cb-add": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "add_to_status(arg->to, &thd->status_var);"
+ ],
+ "mdb114-mon-gs-addto-end": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "offsetof(STATUS_VAR, last_system_status_var) +"
+ ],
+ "mdb114-mon-thd-iterate-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_rwlock_rdlock(&lock);"
+ ],
+ "mdb114-mon-thd-iterate-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "while (auto tmp= it++)"
+ ],
+ "mdb114-mon-thd-iterate-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_rwlock_unlock(&lock);"
+ ],
+ "mdb114-mon-thd-insert-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_rwlock_wrlock(&lock);"
+ ],
+ "mdb114-mon-thd-erase-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_rwlock_wrlock(&lock);",
+  2
+ ],
+ "mdb114-mon-create-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "MYSQL_THD create_thd()"
+ ],
+ "mdb114-mon-create-thd-insert": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "server_threads.insert(thd);"
+ ],
+ "mdb114-mon-unlink-thd-erase": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "server_threads.erase(thd);"
+ ],
+ "mdb114-mon-questions-lock-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "statistic_increment(thd->status_var.questions, &LOCK_status);"
+ ],
+ "mdb114-mon-gs-innodb-show-func": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "SHOW_FUNC_ENTRY(\"Innodb\", &show_innodb_vars),"
+ ],
+ "mdb114-mon-gs-innodb-export-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innodb_export_status();"
+ ],
+ "mdb114-mon-gs-innodb-export-srv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_export_innodb_status();"
+ ],
+ "mdb114-mon-gs-ahi-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "for (ulong i = 0; i < btr_ahi_parts; i++) {"
+ ],
+ "mdb114-mon-gs-ahi-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "part->latch.rd_lock(SRW_LOCK_CALL);",
+  2
+ ],
+ "mdb114-mon-gs-monitor-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_lock(&srv_innodb_monitor_mutex);",
+  3
+ ],
+ "mdb114-mon-gs-monitor-mutex-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_unlock(&srv_innodb_monitor_mutex);",
+  4
+ ],
+ "mdb114-mon-gs-dblwr-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "buf_dblwr.lock();"
+ ],
+ "mdb114-mon-gs-buf-pool-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_lock(&buf_pool.mutex);"
+ ],
+ "mdb114-mon-gs-buf-pool-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_unlock(&buf_pool.mutex);"
+ ],
+ "mdb114-mon-buf-page-create-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "buf_page_create_low("
+ ],
+ "mdb114-mon-buf-page-create-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "mysql_mutex_lock(&buf_pool.mutex);",
+  2
+ ],
+ "mdb114-mon-gs-wait-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_lock(&lock_sys.wait_mutex);"
+ ],
+ "mdb114-mon-gs-wait-mutex-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_unlock(&lock_sys.wait_mutex);"
+ ],
+ "mdb114-mon-lock-wait-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "dberr_t lock_wait(que_thr_t *thr)"
+ ],
+ "mdb114-mon-lock-wait-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "mysql_mutex_lock(&lock_sys.wait_mutex);",
+  3
+ ],
+ "mdb114-mon-gs-log-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "log_sys.latch.wr_lock();"
+ ],
+ "mdb114-mon-gs-log-wrunlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "log_sys.latch.wr_unlock();"
+ ],
+ "mdb114-mon-mtr-do-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "std::pair<lsn_t,lsn_t> mtr_t::do_write() noexcept"
+ ],
+ "mdb114-mon-mtr-log-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/mtr/mtr0mtr.cc",
+  "log_sys.latch.rd_lock();"
+ ],
+ "mdb114-mon-gs-open-tables-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "*((long *) buff)= (long) tc_records();"
+ ],
+ "mdb114-mon-tc-records-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "for (uint32 i= 0; i < tc_instances; i++)"
+ ],
+ "mdb114-mon-tc-records-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "mysql_mutex_lock(&tc[i].LOCK_table_cache);"
+ ],
+ "mdb114-mon-tc-acquire-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "tc[i].lock_and_check_contention(n_instances, i);"
+ ],
+ "mdb114-mon-tc-lock-contention": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "mysql_mutex_lock(&LOCK_table_cache);"
+ ],
+ "mdb114-mon-gs-store-row": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (schema_table_store_record(thd, table))"
+ ],
+ "mdb114-mon-is-store-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "table->file->ha_write_tmp_row(table->record[0])"
+ ],
+ "ex021-col-tb-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "tableSchemaQuery = `"
+ ],
+ "ex021-col-tb-dblist-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "dbListQuery = `"
+ ],
+ "ex021-col-tb-star": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "if s.Databases == \"*\" {"
+ ],
+ "ex021-col-tb-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "for _, database := range dbList {"
+ ],
+ "ex021-col-tb-dbs-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultInfoSchemaTablesDatabases = \"*\""
+ ],
+ "ex021-col-tb-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.tables\":"
+ ],
+ "ex021-col-tb-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "for tableSchemaRows.Next() {"
+ ],
+ "ex021-col-tb-version": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "BuildFQName(namespace, informationSchema, \"table_version\")"
+ ],
+ "ex021-col-tb-rows": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "BuildFQName(namespace, informationSchema, \"table_rows\")"
+ ],
+ "ex021-col-tb-size": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tables.go",
+  "BuildFQName(namespace, informationSchema, \"table_size\")"
+ ],
+ "mdb114-mon-is-tables-entry": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "get_all_tables, make_old_format, get_schema_tables_record, 1, 2, 0,"
+ ],
+ "mdb114-mon-is-schemata-dblist": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (make_db_list(thd, &db_names, &lookup_field_vals))"
+ ],
+ "mdb114-mon-is-dblist-find": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "return find_files(thd, files, 0, mysql_data_home, &null_clex_str);"
+ ],
+ "mdb114-mon-is-dblist-single": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (lookup_field_vals->db_value.str)"
+ ],
+ "mdb114-mon-is-findfiles-mydir": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (!(dirp = my_dir(path, MY_THREAD_SPECIFIC | (db ? 0 : MY_WANT_STAT))))"
+ ],
+ "mdb114-mon-is-findfiles-discover": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (ha_discover_table_names(thd, db, dirp, &tl, false))"
+ ],
+ "mdb114-mon-is-getall-dbloop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "for (size_t i=0; i < db_names.elements(); i++)"
+ ],
+ "mdb114-mon-is-getall-tnlist": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int res= make_table_name_list(thd, &table_names, lex,"
+ ],
+ "mdb114-mon-is-getall-tnloop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "for (size_t j=0; j < table_names.elements(); j++)"
+ ],
+ "mdb114-mon-is-tnlist-find": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "find_files_result res= find_files(thd, table_names, &dbnorm, path,"
+ ],
+ "mdb114-mon-is-lookup-eq": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (item_func->functype() == Item_func::EQ_FUNC ||"
+ ],
+ "mdb114-mon-is-lookup-dbval": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "thd->make_lex_string(&lookup_field_vals->db_value,"
+ ],
+ "mdb114-mon-param-const": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/item.h",
+  "bool const_item() const override",
+  4
+ ],
+ "mdb114-mon-is-open-method-readset": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (bitmap_is_set(tables->table->read_set, field->field_index))"
+ ],
+ "mdb114-mon-is-open-method-or": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "table_open_method|= (uint) def.open_method();"
+ ],
+ "mdb114-mon-is-col-row-format": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"ROW_FORMAT\",      Varchar(10), NULLABLE, \"Row_format\", OPEN_FULL_TABLE),"
+ ],
+ "mdb114-mon-is-col-table-rows": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"TABLE_ROWS\",      ULonglong(), NULLABLE, \"Rows\",       OPEN_FULL_TABLE),"
+ ],
+ "mdb114-mon-is-col-data-length": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"DATA_LENGTH\",     ULonglong(), NULLABLE, \"Data_length\",OPEN_FULL_TABLE),"
+ ],
+ "mdb114-mon-is-col-index-length": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"INDEX_LENGTH\",    ULonglong(), NULLABLE, \"Index_length\",OPEN_FULL_TABLE),"
+ ],
+ "mdb114-mon-is-col-data-free": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"DATA_FREE\",       ULonglong(), NULLABLE, \"Data_free\",  OPEN_FULL_TABLE),"
+ ],
+ "mdb114-mon-is-col-create-options": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"CREATE_OPTIONS\",  Varchar(2048),NULLABLE, \"Create_options\","
+ ],
+ "mdb114-mon-is-frm-branch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (!(table_open_method & ~OPEN_FRM_ONLY) &&"
+ ],
+ "mdb114-mon-is-by-open": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (fill_schema_table_by_open(thd, &tmp_mem_root, FALSE,"
+ ],
+ "mdb114-mon-is-by-open-ots": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "open_result= open_tables_only_view_structure(thd, table_list, can_deadlock);"
+ ],
+ "mdb114-mon-is-ots-hiprio": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "MYSQL_OPEN_FORCE_SHARED_HIGH_PRIO_MDL |",
+  2
+ ],
+ "mdb114-mon-is-mdl-release": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "thd->mdl_context.rollback_to_savepoint(open_tables_state_backup->mdl_system_tables_svp);"
+ ],
+ "mdb114-mon-tdc-open-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table_cache.cc",
+  "open_table_def(thd, share, flags | GTS_USE_DISCOVERY);"
+ ],
+ "mdb114-mon-open-table-new": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "error= open_table_from_share(thd, share, &table_list->alias,"
+ ],
+ "mdb114-mon-table-ha-open": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table.cc",
+  "int ha_err= outparam->file->ha_open(outparam, share->normalized_path.str,"
+ ],
+ "mdb114-mon-is-rec-file": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "handler *file= show_table->db_stat ? show_table->file : 0;"
+ ],
+ "mdb114-mon-is-rec-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (unlikely((info_error= file->info(HA_STATUS_VARIABLE |"
+ ],
+ "mdb114-mon-is-rec-info-extra": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "HA_STATUS_VARIABLE_EXTRA |"
+ ],
+ "mdb114-mon-is-rec-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "DBUG_RETURN(schema_table_store_record(thd, table));"
+ ],
+ "mdb114-mon-innodb-stats-meta": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (!is_analyze && !innobase_stats_on_metadata) {"
+ ],
+ "mdb114-mon-innodb-stats-fetch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "statistics_init(ib_table, false);"
+ ],
+ "mdb114-mon-innodb-stats-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "\" SHOW TABLE STATUS for tables that use transient statistics (off by default)\","
+ ],
+ "mdb114-mon-innodb-stats-init-skip": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "if (!recalc && dict_table_t::stat_initialized(stat));"
+ ],
+ "mdb114-mon-innodb-space-slock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "space->s_lock();"
+ ],
+ "ex021-col-trx-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_trx.go",
+  "QueryContext(ctx, innodbTrxQuery)"
+ ],
+ "ex021-col-trx-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.innodb_trx\":"
+ ],
+ "ex021-col-trx-count": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_trx.go",
+  "BuildFQName(namespace, informationSchema, \"innodb_trx_transactions\")"
+ ],
+ "ex021-col-trx-age": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_trx.go",
+  "BuildFQName(namespace, informationSchema, \"innodb_trx_oldest_transaction_age_seconds\")"
+ ],
+ "ex021-col-trx-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_trx.go",
+  "for rows.Next()"
+ ],
+ "mdb114-mon-trx-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = fill_innodb_trx_from_cache;"
+ ],
+ "mdb114-mon-sql-fill-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (table_list->schema_table->fill_table(thd, table_list, cond))"
+ ],
+ "mdb114-mon-trx-common-fill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (!trx_i_s_common_fill_table(thd, tables)) {"
+ ],
+ "mdb114-mon-trx-acl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL))"
+ ],
+ "mdb114-mon-trx-possibly-fetch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (trx_i_s_possibly_fetch_data_into_cache())"
+ ],
+ "mdb114-mon-trx-cache-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "cache.rw_lock.wr_lock(SRW_LOCK_CALL);"
+ ],
+ "mdb114-mon-trx-can-update": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (can_cache_be_updated(&cache))"
+ ],
+ "mdb114-mon-trx-idle": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "#define CACHE_MIN_IDLE_TIME_NS"
+ ],
+ "mdb114-mon-trx-can-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "return my_interval_timer() - cache->last_read > CACHE_MIN_IDLE_TIME_NS;"
+ ],
+ "mdb114-mon-trx-lock-sys": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "LockMutexGuard g{SRW_LOCK_CALL};"
+ ],
+ "mdb114-mon-lock-mutex-guard": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/lock0lock.h",
+  "{ lock_sys.wr_lock(SRW_LOCK_ARGS(file, line)); }"
+ ],
+ "mdb114-mon-trx-for-each": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "trx_sys.trx_list.for_each([cache](trx_t &trx) {"
+ ],
+ "mdb114-mon-trx-list-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/trx0sys.h",
+  "mysql_mutex_lock(&mutex);",
+  5
+ ],
+ "mdb114-mon-trx-list-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/trx0sys.h",
+  "for (auto &trx : trx_list)"
+ ],
+ "mdb114-mon-trx-skip-not-started": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (!cache->is_truncated && trx.state != TRX_STATE_NOT_STARTED &&"
+ ],
+ "mdb114-mon-trx-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "trx.mutex_lock();"
+ ],
+ "mdb114-mon-trx-query-copy": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (size_t stmt_len = thd_query_safe(trx->mysql_thd, query,"
+ ],
+ "mdb114-mon-thd-query-trylock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "if (!mysql_mutex_trylock(&thd->LOCK_thd_data))"
+ ],
+ "mdb114-mon-trx-relevant-locks": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (add_trx_relevant_locks_to_cache(cache, trx, &requested_lock_row))"
+ ],
+ "mdb114-mon-trx-wait-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "if (const lock_t *wait_lock = trx->lock.wait_lock) {"
+ ],
+ "mdb114-mon-trx-queue-iter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0i_s.cc",
+  "for (curr_lock = lock_queue_iterator_get_prev(&iter);"
+ ],
+ "mdb114-mon-trx-reader-guard": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "cache() { trx_i_s_cache_start_read(); }"
+ ],
+ "mdb114-mon-trx-rows-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "for (i = 0; i < rows_num; i++) {"
+ ],
+ "mdb114-mon-trx-row-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "OK(schema_table_store_record(thd, tables->table));"
+ ],
+ "mdb114-mon-lock-guard-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.rd_lock(SRW_LOCK_CALL);"
+ ],
+ "mdb114-mon-lock-rec-lock-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_rec_lock("
+ ],
+ "mdb114-mon-lock-rec-lock-guard": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "LockGuard g{lock_sys.rec_hash, id};"
+ ],
+ "mdb114-mon-trx-create-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0trx.cc",
+  "trx_t *trx_create()"
+ ],
+ "mdb114-mon-trx-register": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0trx.cc",
+  "trx_sys.register_trx(trx);"
+ ],
+ "mdb114-mon-trx-list-push": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/trx0sys.h",
+  "trx_list.push_front(trx);"
+ ],
+ "mdb114-mon-trx-free-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0trx.cc",
+  "void trx_t::free() noexcept"
+ ],
+ "mdb114-mon-trx-deregister": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/trx/trx0trx.cc",
+  "trx_sys.deregister_trx(this);"
+ ],
+ "mdb114-mon-trx-list-remove-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/trx0sys.h",
+  "mysql_mutex_lock(&mutex);",
+  3
+ ],
+ "mdb114-mon-clone-oldest-view": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/read/read0read.cc",
+  "trx_list.for_each([view](const trx_t &trx) {"
+ ],
+ "mdb114-mon-pfs-enabled-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "PARSED_EARLY READ_ONLY GLOBAL_VAR(pfs_param.m_enabled),"
+ ],
+ "mdb114-mon-pfs-enabled-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "CMD_LINE(OPT_ARG), DEFAULT(FALSE));"
+ ],
+ "mdb114-mon-pfs-off-comment": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_autosize.cc",
+  "The Performance Schema is disabled. Set the instrument sizings to zero to"
+ ],
+ "mdb114-mon-pfs-off-digest-zero": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_autosize.cc",
+  "SYSVAR_AUTOSIZE(param->m_digest_sizing, 0);"
+ ],
+ "mdb114-mon-pfs-digest-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"performance_schema_digests_size\","
+ ],
+ "mdb114-mon-pfs-digest-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_digest.cc",
+  "digest_max= param->m_digest_sizing;"
+ ],
+ "mdb114-mon-pfs-digest-zero": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_digest.cc",
+  "if (digest_max == 0)"
+ ],
+ "mdb114-mon-pfs-digest-alloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_digest.cc",
+  "PFS_MALLOC_ARRAY(& builtin_memory_digest,"
+ ],
+ "mdb114-mon-pfs-rnd-next-check": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/ha_perfschema.cc",
+  "if (!PFS_ENABLED())",
+  4
+ ],
+ "mdb114-mon-pfs-rnd-next-eof": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/ha_perfschema.cc",
+  "DBUG_RETURN(HA_ERR_END_OF_FILE);"
+ ],
+ "mdb114-mon-trx-fill-sig": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "static int fill_innodb_trx_from_cache(THD *thd, TABLE_LIST *tables, Item*)"
+ ],
+ "mdb114-mon-gv-yacc-cmd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_yacc.yy",
+  "lex->sql_command= SQLCOM_SHOW_VARIABLES;"
+ ],
+ "mdb114-mon-gv-yacc-schema": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_yacc.yy",
+  "SCH_SESSION_VARIABLES)"
+ ],
+ "mdb114-mon-gv-sch-entry": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "fill_variables, make_old_format",
+  2
+ ],
+ "mdb114-mon-gv-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int fill_variables(THD *thd, TABLE_LIST *tables, COND *cond)"
+ ],
+ "mdb114-mon-gv-fill-global-scope": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if ((sorted_vars && lex->option_type == OPT_GLOBAL) ||"
+ ],
+ "mdb114-mon-gv-hash-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_prlock_rdlock(&LOCK_system_variables_hash);"
+ ],
+ "mdb114-mon-gv-enum-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "res= show_status_array(thd, wild, enumerate_sys_vars(thd, sorted_vars, scope),"
+ ],
+ "mdb114-mon-gv-hash-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_prlock_unlock(&LOCK_system_variables_hash);"
+ ],
+ "mdb114-mon-gv-enum-count": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "int count= system_variable_hash.records, i;"
+ ],
+ "mdb114-mon-gv-enum-alloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "SHOW_VAR *result= (SHOW_VAR*) thd->alloc(size);"
+ ],
+ "mdb114-mon-gv-enum-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "for (i= 0; i < count; i++)"
+ ],
+ "mdb114-mon-gv-enum-scope": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "if (scope == OPT_GLOBAL && var->check_type(scope))"
+ ],
+ "mdb114-mon-gv-enum-sort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "my_qsort(result, show-result, sizeof(SHOW_VAR),"
+ ],
+ "mdb114-mon-gv-sys-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_mutex_lock(&LOCK_global_system_variables);"
+ ],
+ "mdb114-mon-gv-getone-valueptr": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "value.as_uchar= var->value_ptr(thd, value_type, &null_clex_str);"
+ ],
+ "mdb114-mon-gv-sys-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_mutex_unlock(&LOCK_global_system_variables);"
+ ],
+ "mdb114-mon-gv-find-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_plugin.cc",
+  "mysql_prlock_rdlock(&LOCK_system_variables_hash);",
+  1
+ ],
+ "mdb114-mon-gv-plugin-init-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_plugin.cc",
+  "mysql_prlock_wrlock(&LOCK_system_variables_hash);",
+  1
+ ],
+ "mdb114-mon-gv-plugin-init-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_plugin.cc",
+  "static int plugin_initialize(MEM_ROOT *tmp_root, struct st_plugin_int *plugin,"
+ ],
+ "mdb114-mon-gv-thd-init-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "mysql_mutex_lock(&LOCK_global_system_variables);"
+ ],
+ "mdb114-mon-gv-thd-init-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "void THD::init()"
+ ],
+ "mdb114-mon-gv-item-val-int": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/item_func.cc",
+  "cached_llval= var->val_int(&null_value, thd, var_type, &component);"
+ ],
+ "mdb114-mon-gv-val-int-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "AutoWLock lock(&PLock_global_system_variables);",
+  1
+ ],
+ "mdb114-mon-gv-plock-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/set_var.cc",
+  "static PolyLock_mutex PLock_global_system_variables(&LOCK_global_system_variables);"
+ ],
+ "mdb114-mon-ss-yacc-all": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_yacc.yy",
+  "Sql_cmd_show_slave_status(true)"
+ ],
+ "mdb114-mon-ss-exec-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "bool Sql_cmd_show_slave_status::execute(THD *thd)"
+ ],
+ "mdb114-mon-ss-exec-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "if (check_global_access(thd, PRIV_STMT_SHOW_SLAVE_STATUS))"
+ ],
+ "mdb114-mon-ss-active-mi-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&LOCK_active_mi);",
+  3
+ ],
+ "mdb114-mon-ss-show-all-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "res= show_all_master_info(thd);"
+ ],
+ "mdb114-mon-ss-active-mi-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_unlock(&LOCK_active_mi);",
+  3
+ ],
+ "mdb114-mon-ss-all-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "bool show_all_master_info(THD* thd)"
+ ],
+ "mdb114-mon-ss-all-gtid": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "if (rpl_append_gtid_state(&gtid_pos, true))"
+ ],
+ "mdb114-mon-ss-append-gtid-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "rpl_append_gtid_state(String *dest, bool use_binlog)"
+ ],
+ "mdb114-mon-ss-append-gtid-binlog": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (use_binlog && opt_bin_log &&",
+  1
+ ],
+ "mdb114-mon-ss-append-gtid-tostring": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "err= rpl_global_gtid_slave_state->tostring(dest, gtid_list, num_gtids);"
+ ],
+ "mdb114-mon-ss-recent-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "mysql_mutex_lock(&LOCK_binlog_state);",
+  14
+ ],
+ "mdb114-mon-ss-recent-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "for (i= 0; i < alloc_size; ++i)"
+ ],
+ "mdb114-mon-ss-recent-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "mysql_mutex_unlock(&LOCK_binlog_state);",
+  14
+ ],
+ "mdb114-mon-ss-binlog-update-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "mysql_mutex_lock(&LOCK_binlog_state);",
+  4
+ ],
+ "mdb114-mon-ss-binlog-update-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "rpl_binlog_state::update(const struct rpl_gtid *gtid, bool strict)"
+ ],
+ "mdb114-mon-ss-iterate-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "mysql_mutex_lock(&LOCK_slave_state);",
+  9
+ ],
+ "mdb114-mon-ss-iterate-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "for (i= 0; i < hash.records; ++i)",
+  3
+ ],
+ "mdb114-mon-ss-iterate-sort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "if (sort && rpl_slave_state_tostring_helper(&gtid_sort_array, cb, data))"
+ ],
+ "mdb114-mon-ss-iterate-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "if (locked) mysql_mutex_unlock(&LOCK_slave_state);"
+ ],
+ "mdb114-mon-ss-slave-state-update-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "mysql_mutex_lock(&LOCK_slave_state);",
+  3
+ ],
+ "mdb114-mon-ss-slave-state-update-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_gtid.cc",
+  "rpl_slave_state::update(uint32 domain_id, uint32 server_id, uint64 sub_id,"
+ ],
+ "mdb114-mon-ss-all-elements": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "!(elements= master_info_index->master_info_hash.records))"
+ ],
+ "mdb114-mon-ss-all-qsort": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "my_qsort(tmp, elements, sizeof(Master_info*), (qsort_cmp) cmp_mi_by_name);"
+ ],
+ "mdb114-mon-ss-all-send": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "if (send_show_master_info_data(thd, tmp[i], 1, &gtid_pos))"
+ ],
+ "mdb114-mon-ss-send-hostguard": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "if (mi->host[0])"
+ ],
+ "mdb114-mon-ss-send-rli-run": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->rli.run_lock);"
+ ],
+ "mdb114-mon-ss-send-mi-run": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->run_lock);",
+  1
+ ],
+ "mdb114-mon-ss-send-mi-data": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->data_lock);",
+  4
+ ],
+ "mdb114-mon-ss-send-rli-data": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->rli.data_lock);"
+ ],
+ "mdb114-mon-ss-send-mi-err": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->err_lock);"
+ ],
+ "mdb114-mon-ss-send-rli-err": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->rli.err_lock);"
+ ],
+ "mdb114-mon-ss-send-unlock-last": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_unlock(&mi->data_lock);",
+  4
+ ],
+ "mdb114-mon-ss-send-net-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "if (my_net_write(&thd->net, (uchar*) thd->packet.ptr(), packet->length()))"
+ ],
+ "mdb114-mon-ss-get-mi-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_mi.cc",
+  "mysql_mutex_lock(&LOCK_active_mi);",
+  2
+ ],
+ "mdb114-mon-ss-get-mi-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/rpl_mi.cc",
+  "Master_info *get_master_info(const LEX_CSTRING *connection_name,"
+ ],
+ "mdb114-mon-ss-slave-running-get": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "get_master_info(&thd->variables.default_master_connection,",
+  1
+ ],
+ "mdb114-mon-ss-slave-running-reg": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/mysqld.cc",
+  "{\"Slave_running\",            (char*) &show_slave_running,     SHOW_SIMPLE_FUNC},"
+ ],
+ "mdb114-mon-ss-queue-event-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "mysql_mutex_lock(&mi->data_lock);",
+  5
+ ],
+ "mdb114-mon-ss-queue-event-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/slave.cc",
+  "static int queue_event(Master_info* mi, const uchar *buf, ulong event_len)"
+ ],
+ "mdb114-mon-sh-yacc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_yacc.yy",
+  "Lex->sql_command = SQLCOM_SHOW_SLAVE_HOSTS;"
+ ],
+ "mdb114-mon-sh-parse-case": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "case SQLCOM_SHOW_SLAVE_HOSTS:"
+ ],
+ "mdb114-mon-sh-parse-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (check_global_access(thd, PRIV_STMT_SHOW_SLAVE_HOSTS))"
+ ],
+ "mdb114-mon-sh-parse-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "res = show_slave_hosts(thd);"
+ ],
+ "mdb114-mon-sh-priv-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/privilege.h",
+  "constexpr privilege_t PRIV_STMT_SHOW_SLAVE_HOSTS= REPL_MASTER_ADMIN_ACL;"
+ ],
+ "mdb114-mon-sh-priv-comment": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_acl.cc",
+  "- requires REPLICATION MASTER ADMIN privilege since 10.5.2"
+ ],
+ "mdb114-mon-sh-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "bool show_slave_hosts(THD* thd)"
+ ],
+ "mdb114-mon-sh-iterate": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "if (server_threads.iterate(show_slave_hosts_callback, protocol))"
+ ],
+ "mdb114-mon-sh-cb-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "static my_bool show_slave_hosts_callback(THD *thd, Protocol *protocol)"
+ ],
+ "mdb114-mon-sh-cb-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "mysql_mutex_lock(&thd->LOCK_thd_data);"
+ ],
+ "mdb114-mon-sh-cb-slave-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "if (auto si= thd->slave_info)"
+ ],
+ "mdb114-mon-sh-cb-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "res= protocol->write();"
+ ],
+ "mdb114-mon-sh-cb-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "mysql_mutex_unlock(&thd->LOCK_thd_data);"
+ ],
+ "mdb114-mon-sh-register-set": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "slave_info= si;"
+ ],
+ "mdb114-mon-sh-register-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "int THD::register_slave(uchar *packet, size_t packet_length)"
+ ],
+ "mdb114-mon-sh-register-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "mysql_mutex_lock(&LOCK_thd_data);",
+  2
+ ],
+ "mdb114-mon-sh-isdump-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/repl_failsafe.cc",
+  "mysql_mutex_lock(&LOCK_thd_data);",
+  3
+ ],
+ "mdb114-mon-sh-set-query-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "mysql_mutex_lock(&LOCK_thd_data);",
+  4
+ ],
+ "mdb114-mon-sh-set-query-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.h",
+  "void set_query(const CSET_STRING &string_arg)"
+ ],
+ "mdb114-mon-sh-alloc-query-set": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->set_query(query, packet_length);"
+ ],
+ "mdb114-mon-sh-com-query-alloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (unlikely(alloc_query(thd, packet, packet_length)))"
+ ],
+ "mdb114-mon-bs-getsysvar-cache": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/item_func.cc",
+  "if (cache_present && thd->query_id == used_query_id)",
+  1
+ ],
+ "mdb114-mon-bs-yacc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_yacc.yy",
+  "Lex->sql_command = SQLCOM_SHOW_BINLOGS;"
+ ],
+ "mdb114-mon-bs-parse-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (check_global_access(thd, PRIV_STMT_SHOW_BINARY_LOGS))"
+ ],
+ "mdb114-mon-bs-parse-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "res = show_binlogs(thd);"
+ ],
+ "mdb114-mon-bs-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "bool show_binlogs(THD* thd)"
+ ],
+ "mdb114-mon-bs-is-open": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (!mysql_bin_log.is_open())",
+  8
+ ],
+ "mdb114-mon-bs-log-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "mysql_mutex_lock(mysql_bin_log.get_log_lock());"
+ ],
+ "mdb114-mon-bs-index-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "mysql_bin_log.lock_index();",
+  2
+ ],
+ "mdb114-mon-bs-raw-current": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "mysql_bin_log.raw_get_current_log(&cur);"
+ ],
+ "mdb114-mon-bs-log-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "mysql_mutex_unlock(mysql_bin_log.get_log_lock());"
+ ],
+ "mdb114-mon-bs-getlist-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if ((!(list= get_binlog_list(&mem_root, false, true))))"
+ ],
+ "mdb114-mon-bs-getlist-reinit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "reinit_io_cache(index_file, READ_CACHE, (my_off_t) 0, 0, 0);"
+ ],
+ "mdb114-mon-bs-getlist-read": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (my_b_read(index_file, (uchar*) buff, (size_t) index_file->end_of_file))"
+ ],
+ "mdb114-mon-bs-getlist-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "mysql_bin_log.unlock_index();",
+  2
+ ],
+ "mdb114-mon-bs-getlist-split": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "(end_pos= strchr(fname, '\\n')) && (end_pos - fname) > 1;"
+ ],
+ "mdb114-mon-bs-loop-sizes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "for (binlog_file_entry *cur_link= list; cur_link; cur_link= cur_link->next)",
+  1
+ ],
+ "mdb114-mon-bs-active-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "cur_link->size= cur.pos;  /* The active log, use the active position */"
+ ],
+ "mdb114-mon-bs-stat": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (mysql_file_stat(key_file_binlog, fname, &stat_info, MYF(0)))"
+ ],
+ "mdb114-mon-bs-retry": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (retry_count++ < BINLOG_INDEX_RETRY_COUNT)"
+ ],
+ "mdb114-mon-bs-retry-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "#define BINLOG_INDEX_RETRY_COUNT 5"
+ ],
+ "mdb114-mon-bs-reset-count": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (mysql_bin_log.get_reset_master_count() > expected_reset_masters)"
+ ],
+ "mdb114-mon-bs-loop-write": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_repl.cc",
+  "if (protocol->write())",
+  2
+ ],
+ "mdb114-mon-bs-log-lock-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.h",
+  "inline mysql_mutex_t* get_log_lock() { return &LOCK_log; }"
+ ],
+ "mdb114-mon-bs-lock-index-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.h",
+  "inline void lock_index() { mysql_mutex_lock(&LOCK_index);}"
+ ],
+ "mdb114-mon-bs-write-loglock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "mysql_mutex_lock(&LOCK_log);",
+  11
+ ],
+ "mdb114-mon-bs-write-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "bool MYSQL_BIN_LOG::write(Log_event *event_info, my_bool *with_annotate)"
+ ],
+ "mdb114-mon-bs-rotate-loglock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "mysql_mutex_lock(&LOCK_log);",
+  13
+ ],
+ "mdb114-mon-bs-rotate-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "int MYSQL_BIN_LOG::rotate_and_purge(bool force_rotate,"
+ ],
+ "mdb114-mon-bs-purge-index": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "mysql_mutex_lock(&LOCK_index);",
+  5
+ ],
+ "mdb114-mon-bs-purge-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "int MYSQL_BIN_LOG::purge_logs(THD *thd,"
+ ],
+ "mdb114-mon-bs-purge-need-mutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/log.cc",
+  "if (need_mutex)",
+  1
+ ],
+ "mdb114-mon-pl-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int fill_schema_processlist(THD* thd, TABLE_LIST* tables, COND* cond)"
+ ],
+ "mdb114-mon-pl-fill-iterate": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "server_threads.iterate(processlist_callback, &arg))"
+ ],
+ "mdb114-mon-pl-sch-entry": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "fill_schema_processlist, make_old_format, 0, -1, -1, 0, 0},"
+ ],
+ "mdb114-mon-pl-get-result-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "DBUG_ENTER(\"get_schema_tables_result\");"
+ ],
+ "mdb114-mon-pl-cb-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "static my_bool processlist_callback(THD *tmp, processlist_callback_arg *arg)"
+ ],
+ "mdb114-mon-pl-cb-visible": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (!thd_visible_in_processlist(arg->thd->security_ctx, tmp))"
+ ],
+ "mdb114-mon-pl-visible-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "static bool thd_visible_in_processlist(const Security_context *caller, THD *thd)"
+ ],
+ "mdb114-mon-pl-visible-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (caller->master_access & PRIV_STMT_SHOW_PROCESSLIST)"
+ ],
+ "mdb114-mon-pl-priv-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/privilege.h",
+  "constexpr privilege_t PRIV_STMT_SHOW_PROCESSLIST= PROCESS_ACL;"
+ ],
+ "mdb114-mon-pl-cb-trylock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if ((got_thd_data= !trylock_short(&tmp->LOCK_thd_data)))",
+  2
+ ],
+ "mdb114-mon-pl-trylock-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "static bool trylock_short(mysql_mutex_t *mutex)"
+ ],
+ "mdb114-mon-pl-trylock-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "for (i= 0 ; i < 100 ; i++)"
+ ],
+ "mdb114-mon-pl-cb-busy": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "(char *) (!got_thd_data ? \"Busy\" :"
+ ],
+ "mdb114-mon-pl-cb-info": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "arg->table->field[7]->store(tmp->query(),"
+ ],
+ "mdb114-mon-pl-cb-info-binary": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "arg->table->field[17]->store(tmp->query(),"
+ ],
+ "mdb114-mon-pl-info-width": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_const.h",
+  "#define PROCESS_LIST_INFO_WIDTH 65535"
+ ],
+ "mdb114-mon-pl-cb-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "mysql_mutex_unlock(&tmp->LOCK_thd_data);",
+  2
+ ],
+ "mdb114-mon-pl-cb-state": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if ((val= thread_state_info(tmp)))"
+ ],
+ "mdb114-mon-pl-cb-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (schema_table_store_record(arg->thd, arg->table))"
+ ],
+ "mdb114-mon-pl-store-convert": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "create_internal_tmp_table_from_heap(thd, table,"
+ ],
+ "mdb114-mon-sz-optimize-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (optimize_for_get_all_tables(thd, table_list, cond))"
+ ],
+ "mdb114-mon-sz-partial-make": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "plan->partial_cond= make_cond_for_info_schema(thd, cond, tables);"
+ ],
+ "mdb114-mon-sz-usesonly-field": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "else if (item->type() == Item::FIELD_ITEM)"
+ ],
+ "mdb114-mon-sz-getall-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int get_all_tables(THD *thd, TABLE_LIST *tables, COND *cond)"
+ ],
+ "mdb114-mon-sz-getall-dblist": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (make_db_list(thd, &db_names, &plan->lookup_field_vals))"
+ ],
+ "mdb114-mon-sz-getall-partial": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (!partial_cond || partial_cond->val_bool())"
+ ],
+ "mdb114-mon-ai-columns-entry": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "get_all_tables, make_columns_old_format, get_schema_column_record, 1, 2, 0,"
+ ],
+ "mdb114-mon-ai-columns-entry-flags": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "OPTIMIZE_I_S_TABLE|OPEN_VIEW_FULL},"
+ ],
+ "mdb114-mon-ai-lookup-const": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "item_func->arguments()[1]->const_item())"
+ ],
+ "mdb114-mon-ai-usesonly-other-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (table->table != item_field->field->table ||"
+ ],
+ "mdb114-mon-ai-getall-from-frm": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (!fill_schema_table_from_frm(thd, &tmp_mem_root,"
+ ],
+ "mdb114-mon-ai-frm-mdl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (try_acquire_high_prio_shared_mdl_lock(thd, &table_list, can_deadlock))"
+ ],
+ "mdb114-mon-ai-frm-share": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "share= tdc_acquire_share(thd, &table_list, GTS_TABLE | GTS_VIEW);"
+ ],
+ "mdb114-mon-ai-frm-open-from-share": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "EXTRA_RECORD | OPEN_FRM_FILE_ONLY,"
+ ],
+ "mdb114-mon-ai-frm-viewfull": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "else if (schema_table->i_s_requested_object & OPEN_VIEW_FULL)"
+ ],
+ "mdb114-mon-ai-frm-rollback": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "thd->mdl_context.rollback_to_savepoint(open_tables_state_backup->mdl_system_tables_svp);",
+  2
+ ],
+ "mdb114-mon-ai-table-nohandler": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/table.cc",
+  "if (!(prgflag & OPEN_FRM_FILE_ONLY))"
+ ],
+ "mdb114-mon-ai-colrec-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "int get_schema_column_record(THD *thd, TABLE_LIST *tables,"
+ ],
+ "mdb114-mon-ai-colrec-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "for (; (field= *ptr) ; ptr++)"
+ ],
+ "mdb114-mon-ai-colrec-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (schema_table_store_record(thd, table))",
+  3
+ ],
+ "mdb114-mon-ai-col-extra": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"EXTRA\",                   Varchar(80), NOT_NULL, \"Extra\", OPEN_FRM_ONLY),"
+ ],
+ "mdb114-mon-ai-col-data-type": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"DATA_TYPE\",               Name(),      NOT_NULL,          OPEN_FRM_ONLY),"
+ ],
+ "mdb114-mon-ai-col-column-type": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"COLUMN_TYPE\",         Longtext(65535), NOT_NULL, \"Type\",  OPEN_FRM_ONLY),"
+ ],
+ "mdb114-mon-ai-col-column-name": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"COLUMN_NAME\",             Name(),      NOT_NULL, \"Field\", OPEN_FRM_ONLY),"
+ ],
+ "mdb114-mon-ai-tables-col-auto": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "Column(\"AUTO_INCREMENT\",  ULonglong(), NULLABLE, \"Auto_increment\","
+ ],
+ "mdb114-mon-mu-parse-select": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "case SQLCOM_SELECT:"
+ ],
+ "mdb114-mon-mu-execute-select": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "res= execute_sqlcom_select(thd, all_tables);",
+  1
+ ],
+ "mdb114-mon-mu-open-and-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (!(res= open_and_lock_tables(thd, all_tables, TRUE, 0)))"
+ ],
+ "mdb114-mon-mu-gp-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "CREATE TABLE IF NOT EXISTS global_priv (Host char(255) binary DEFAULT"
+ ],
+ "mdb114-mon-mu-view-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "CREATE DEFINER='mariadb.sys'@'localhost' SQL SECURITY DEFINER VIEW IF NOT EXISTS user AS SELECT"
+ ],
+ "mdb114-mon-mu-view-select-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "IF(JSON_VALUE(Priv, '$.access') &         1, 'Y', 'N') AS Select_priv,"
+ ],
+ "mdb114-mon-mu-view-last-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "AS Create_tablespace_priv,"
+ ],
+ "mdb114-mon-mu-view-max-user-connections": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "AS max_user_connections,"
+ ],
+ "mdb114-mon-mu-view-is-role": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "AS is_role,"
+ ],
+ "mdb114-mon-mu-view-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/mariadb_system_tables.sql",
+  "FROM global_priv;"
+ ],
+ "mdb114-mon-mu-open-table-mdl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "if (open_table_get_mdl_lock(thd, ot_ctx, &table_list->mdl_request,"
+ ],
+ "mdb114-mon-mu-open-table-make-view": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "if (mysql_make_view(thd, share, table_list, false))"
+ ],
+ "mdb114-mon-us-var-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"userstat\","
+ ],
+ "mdb114-mon-us-var-default-false": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "CMD_LINE(OPT_ARG), DEFAULT(FALSE));",
+  19
+ ],
+ "mdb114-mon-us-var-ptr": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "GLOBAL_VAR(opt_userstat_running),"
+ ],
+ "mdb114-mon-us-show-array-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "(!cond || cond->val_bool()))"
+ ],
+ "mdb114-mon-us-cmd-flag": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if ((thd->userstat_running= opt_userstat_running))"
+ ],
+ "mdb114-mon-us-update-all-stats": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "thd->update_all_stats();"
+ ],
+ "mdb114-mon-us-update-all-stats-guard": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "if (!userstat_running)"
+ ],
+ "mdb114-mon-us-update-user-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_class.cc",
+  "update_global_user_stats(this, TRUE, my_time(0));"
+ ],
+ "mdb114-mon-us-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/user_stats.cc",
+  "static int user_stats_fill(THD* thd, TABLE_LIST* tables, COND* cond)"
+ ],
+ "mdb114-mon-us-fill-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/user_stats.cc",
+  "if (check_global_access(thd, PROCESS_ACL, true))"
+ ],
+ "mdb114-mon-us-fill-send": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/user_stats.cc",
+  "return send_user_stats(thd, &global_user_stats,  tables->table);"
+ ],
+ "mdb114-mon-us-send-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "static int send_user_stats(THD* thd, HASH *all_user_stats, TABLE *table)"
+ ],
+ "mdb114-mon-us-send-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "mysql_mutex_lock(&LOCK_global_user_client_stats);",
+  1
+ ],
+ "mdb114-mon-us-send-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "for (uint i= 0; i < all_user_stats->records; i++)"
+ ],
+ "mdb114-mon-us-send-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "if (schema_table_store_record(thd, table))"
+ ],
+ "mdb114-mon-us-send-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "mysql_mutex_unlock(&LOCK_global_user_client_stats);",
+  2
+ ],
+ "mdb114-mon-us-fields-first": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/user_stats.cc",
+  "Column(\"USER\",Varchar(USERNAME_CHAR_LENGTH),NOT_NULL, \"User\"),"
+ ],
+ "mdb114-mon-us-fields-last": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/user_stats.cc",
+  "Column(\"MAX_STATEMENT_TIME_EXCEEDED\",SLonglong(),NOT_NULL, \"Max_statement_time_exceeded\"),"
+ ],
+ "mdb114-mon-us-hash-decl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "HASH global_user_stats, global_client_stats, global_table_stats;"
+ ],
+ "mdb114-mon-us-update-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "mysql_mutex_lock(&LOCK_global_user_client_stats);",
+  3
+ ],
+ "mdb114-mon-us-update-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "void update_global_user_stats(THD *thd, bool create_user, time_t now)"
+ ],
+ "mdb114-mon-us-update-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "mysql_mutex_unlock(&LOCK_global_user_client_stats);",
+  3
+ ],
+ "mdb114-mon-us-incr-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "mysql_mutex_lock(&LOCK_global_user_client_stats);",
+  1
+ ],
+ "mdb114-mon-us-incr-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "static bool increment_connection_count(THD* thd)"
+ ],
+ "mdb114-mon-us-incr-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_connect.cc",
+  "if (increment_connection_count(thd))"
+ ],
+ "mdb114-mon-uc-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "static int client_stats_fill(THD* thd, TABLE_LIST* tables, COND* cond)"
+ ],
+ "mdb114-mon-uc-fill-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "if (check_global_access(thd, PROCESS_ACL, true))"
+ ],
+ "mdb114-mon-uc-fill-send": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "return send_user_stats(thd, &global_client_stats, tables->table);"
+ ],
+ "mdb114-mon-uc-fields-first": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "Column(\"CLIENT\",Varchar(LIST_PROCESS_HOST_LEN), NOT_NULL, \"Client\"),"
+ ],
+ "mdb114-mon-uc-fields-last": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/client_stats.cc",
+  "Column(\"MAX_STATEMENT_TIME_EXCEEDED\", SLonglong(), NOT_NULL, \"Max_statement_time_exceeded\"),"
+ ],
+ "mdb114-mon-ut-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "static int table_stats_fill(THD *thd, TABLE_LIST *tables, COND *cond)"
+ ],
+ "mdb114-mon-ut-fill-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "mysql_mutex_lock(&LOCK_global_table_stats);",
+  1
+ ],
+ "mdb114-mon-ut-fill-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "for (uint i= 0; i < global_table_stats.records; i++)"
+ ],
+ "mdb114-mon-ut-fill-check-access": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "if (check_access(thd, SELECT_ACL, tmp_table.db.str,"
+ ],
+ "mdb114-mon-ut-fill-check-grant": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "check_grant(thd, SELECT_ACL, &tmp_table, 1, 1, 1))"
+ ],
+ "mdb114-mon-ut-fill-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "if (schema_table_store_record(thd, table))"
+ ],
+ "mdb114-mon-ut-fill-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "mysql_mutex_unlock(&LOCK_global_table_stats);",
+  2
+ ],
+ "mdb114-mon-ut-fields-init": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/userstat/table_stats.cc",
+  "schema->fill_table= table_stats_fill;"
+ ],
+ "mdb114-mon-ut-update-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "void handler::update_global_table_stats()"
+ ],
+ "mdb114-mon-ut-update-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "mysql_mutex_lock(&LOCK_global_table_stats);",
+  1
+ ],
+ "mdb114-mon-ut-update-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "mysql_mutex_unlock(&LOCK_global_table_stats);",
+  1
+ ],
+ "mdb114-mon-ut-update-caller": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "file->update_global_table_stats();"
+ ],
+ "mdb114-mon-ut-update-gate": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/handler.cc",
+  "if (!table->in_use->userstat_running)",
+  1
+ ],
+ "mdb114-mon-ut-close-thread-table": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_base.cc",
+  "void close_thread_table(THD *thd, TABLE **table_ptr)"
+ ],
+ "mdb114-mon-qr-stats-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/plugin.cc",
+  "static MYSQL_SYSVAR_BOOL(stats, opt_query_response_time_stats,"
+ ],
+ "mdb114-mon-qr-stats-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/plugin.cc",
+  "NULL, NULL, FALSE);"
+ ],
+ "mdb114-mon-qr-plugin-is": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/plugin.cc",
+  "\"QUERY_RESPONSE_TIME\","
+ ],
+ "mdb114-mon-qr-plugin-audit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/plugin.cc",
+  "\"QUERY_RESPONSE_TIME_AUDIT\","
+ ],
+ "mdb114-mon-qr-init-fill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/plugin.cc",
+  "i_s_query_response_time->fill_table= query_response_time_fill;"
+ ],
+ "mdb114-mon-qr-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "int fill(THD* thd, TABLE_LIST *tables, COND *cond)"
+ ],
+ "mdb114-mon-qr-fill-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "for(uint i= 0, count= bound_count() + 1 /* with overflow */; count > i; ++i)"
+ ],
+ "mdb114-mon-qr-fill-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "if (schema_table_store_record(thd, table))"
+ ],
+ "mdb114-mon-qr-counter-count": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "Atomic_counter<uint32_t> m_count[OVERALL_POWER_COUNT + 1];"
+ ],
+ "mdb114-mon-qr-counter-total": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "Atomic_counter<uint64_t> m_total[OVERALL_POWER_COUNT + 1];"
+ ],
+ "mdb114-mon-qr-neg-count": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "m_negative_count -= 1;"
+ ],
+ "mdb114-mon-qr-pos-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "while(value < m_max_dec_value)"
+ ],
+ "mdb114-mon-qr-bound-count": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "m_bound_count= m_negative_count + m_positive_count;"
+ ],
+ "mdb114-mon-qr-max-dec": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.cc",
+  "m_max_dec_value= MILLION;"
+ ],
+ "mdb114-mon-qr-default-base": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "plugin/query_response_time/query_response_time.h",
+  "#define QRT_DEFAULT_BASE 10"
+ ],
+ "ex021-col-gv-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"global_variables\":"
+ ],
+ "ex021-col-gv-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "globalVariablesQuery = `SHOW GLOBAL VARIABLES`"
+ ],
+ "ex021-col-gv-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "db.QueryContext(ctx, globalVariablesQuery)"
+ ],
+ "ex021-col-gv-parse-number": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "floatVal, ok := parseStatus(val); ok"
+ ],
+ "ex021-col-gv-parse-status": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/collector.go",
+  "case \"yes\", \"on\":"
+ ],
+ "ex021-col-gv-gauge": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "newDesc(globalVariables, key, help),"
+ ],
+ "ex021-col-gv-version-info": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "\"MySQL version and distribution.\""
+ ],
+ "ex021-col-gv-galera-name": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "if textItems[\"wsrep_cluster_name\"] != \"\""
+ ],
+ "ex021-col-gv-gcache": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "if textItems[\"wsrep_provider_options\"] != \"\""
+ ],
+ "ex021-col-gv-isolation": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/global_variables.go",
+  "if textItems[\"transaction_isolation\"] != \"\" ||"
+ ],
+ "ex021-col-ss-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"slave_status\":"
+ ],
+ "ex021-col-ss-try-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "slaveStatusRows, err = db.QueryContext(ctx, query)"
+ ],
+ "ex021-col-ss-mariadb-break": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "} else { // MariaDB"
+ ],
+ "ex021-col-ss-col-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "for i, col := range slaveCols {"
+ ],
+ "ex021-col-ss-col-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "\"Generic metric from SHOW SLAVE STATUS.\","
+ ],
+ "ex021-col-ss-col-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "[]string{\"master_host\", \"master_uuid\", \"channel_name\", \"connection_name\"},"
+ ],
+ "ex021-col-ss-gtid-slave": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "parseMariaDBGtid(ch, \"Gtid_Slave_Pos\""
+ ],
+ "ex021-col-ss-gtid-split": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "for gtid := range strings.SplitSeq(value, \",\") {"
+ ],
+ "ex021-col-ss-gtid-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_status.go",
+  "\"connection_name\", \"domain_id\", \"server_id\"},"
+ ],
+ "ex021-col-sh-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"slave_hosts\":"
+ ],
+ "ex021-col-sh-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "slaveHostsQuery   = \"SHOW SLAVE HOSTS\""
+ ],
+ "ex021-col-sh-query-replicas": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "showReplicasQuery = \"SHOW REPLICAS\""
+ ],
+ "ex021-col-sh-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "if slaveHostsRows, err = db.QueryContext(ctx, slaveHostsQuery); err != nil {"
+ ],
+ "ex021-col-sh-only-1064": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "if !ok || mysqlErr.Number != 1064 {"
+ ],
+ "ex021-col-sh-desc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "\"Information about running slaves\","
+ ],
+ "ex021-col-sh-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "[]string{\"server_id\", \"slave_host\", \"port\", \"master_id\", \"slave_uuid\"}, nil,"
+ ],
+ "ex021-col-sh-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "for slaveHostsRows.Next() {"
+ ],
+ "ex021-col-sh-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/slave_hosts.go",
+  "SlaveHostsInfo,"
+ ],
+ "ex021-col-bs-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"binlog_size\":"
+ ],
+ "ex021-col-bs-logbin-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "logbinQuery = `SELECT @@log_bin`"
+ ],
+ "ex021-col-bs-binlog-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "binlogQuery = `SHOW BINARY LOGS`"
+ ],
+ "ex021-col-bs-exec-logbin": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "err := db.QueryRowContext(ctx, logbinQuery).Scan(&logBin)"
+ ],
+ "ex021-col-bs-log-bin-off": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "if logBin == 0 {"
+ ],
+ "ex021-col-bs-exec-binlog": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "masterLogRows, err := db.QueryContext(ctx, binlogQuery)"
+ ],
+ "ex021-col-bs-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "for masterLogRows.Next() {"
+ ],
+ "ex021-col-bs-sum-size": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "size += filesize"
+ ],
+ "ex021-col-bs-metric-size": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "binlogSizeDesc, prometheus.GaugeValue, float64(size),"
+ ],
+ "ex021-col-bs-metric-files": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "binlogFilesDesc, prometheus.GaugeValue, float64(count),"
+ ],
+ "ex021-col-bs-metric-number": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/binlog.go",
+  "binlogFileNumberDesc, prometheus.GaugeValue, value,"
+ ],
+ "ex021-col-pl-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.processlist\":"
+ ],
+ "ex021-col-pl-by-user-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultInfoSchemaProcesslistProcessesByUser = true"
+ ],
+ "ex021-col-pl-by-host-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultInfoSchemaProcesslistProcessesByHost = true"
+ ],
+ "ex021-col-pl-min-time-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultInfoSchemaProcesslistMinTime         = 0"
+ ],
+ "ex021-col-pl-query-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "WHERE ID != connection_id()"
+ ],
+ "ex021-col-pl-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "processlistRows, err := db.QueryContext(ctx, processQuery)"
+ ],
+ "ex021-col-pl-cmd-state-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "for _, command := range slices.Sorted(maps.Keys(stateCounts)) {"
+ ],
+ "ex021-col-pl-metric-threads": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "ch <- prometheus.MustNewConstMetric(processlistCountDesc,"
+ ],
+ "ex021-col-pl-metric-seconds": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "ch <- prometheus.MustNewConstMetric(processlistTimeDesc,"
+ ],
+ "ex021-col-pl-by-host": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "if s.ProcessesByHost {"
+ ],
+ "ex021-col-pl-by-user": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_processlist.go",
+  "if s.ProcessesByUser {"
+ ],
+ "ex021-col-sz-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.schema_size\":"
+ ],
+ "ex021-col-sz-query-from": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "FROM information_schema.tables"
+ ],
+ "ex021-col-sz-query-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "WHERE TABLE_SCHEMA NOT IN ('mysql', 'performance_schema', 'information_schema', 'sys')"
+ ],
+ "ex021-col-sz-query-group": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "GROUP BY TABLE_SCHEMA"
+ ],
+ "ex021-col-sz-query-sum": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "SUM(IFNULL(DATA_LENGTH, 0) + IFNULL(INDEX_LENGTH, 0)) AS SIZE"
+ ],
+ "ex021-col-sz-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "rows, err := instance.getDB().QueryContext(ctx, schemaSizeQuery)"
+ ],
+ "ex021-col-sz-desc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "[]string{\"schema\"}, nil,"
+ ],
+ "ex021-col-sz-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schema_size.go",
+  "ch <- prometheus.MustNewConstMetric(infoSchemaSchemaSizeDesc, prometheus.GaugeValue, size, schema)"
+ ],
+ "ex021-col-ai-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"auto_increment.columns\":"
+ ],
+ "ex021-col-ai-query-columns": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "FROM information_schema.columns c"
+ ],
+ "ex021-col-ai-query-join": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "STRAIGHT_JOIN information_schema.tables t ON (BINARY c.table_schema=t.table_schema AND BINARY c.table_name=t.table_name)"
+ ],
+ "ex021-col-ai-query-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "WHERE c.extra = 'auto_increment' AND t.auto_increment IS NOT NULL"
+ ],
+ "ex021-col-ai-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "autoIncrementRows, err := db.QueryContext(ctx, infoSchemaAutoIncrementQuery)"
+ ],
+ "ex021-col-ai-desc-value": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"auto_increment_column\"),"
+ ],
+ "ex021-col-ai-desc-max": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"auto_increment_column_max\"),"
+ ],
+ "ex021-col-ai-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "[]string{\"schema\", \"table\", \"column\"}, nil,",
+  1
+ ],
+ "ex021-col-ai-metric-value": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "globalInfoSchemaAutoIncrementDesc, prometheus.GaugeValue, value,"
+ ],
+ "ex021-col-ai-metric-max": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "globalInfoSchemaAutoIncrementMaxDesc, prometheus.GaugeValue, max,"
+ ],
+ "ex021-col-ai-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_auto_increment.go",
+  "for autoIncrementRows.Next() {"
+ ],
+ "ex021-col-mu-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"mysql.user\":"
+ ],
+ "ex021-col-mu-query-select": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "Select_priv,",
+  1
+ ],
+ "ex021-col-mu-query-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "max_user_connections",
+  1
+ ],
+ "ex021-col-mu-query-from": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "FROM mysql.user"
+ ],
+ "ex021-col-mu-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "userRows, err = db.QueryContext(ctx, userQuery)"
+ ],
+ "ex021-col-mu-privileges-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultMysqlUserPrivileges = false"
+ ],
+ "ex021-col-mu-privileges-if": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "if s.Privileges {"
+ ],
+ "ex021-col-mu-privileges-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "prometheus.BuildFQName(namespace, mysqlSubsystem, strings.ToLower(col)),"
+ ],
+ "ex021-col-mu-metric-questions": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "userMaxQuestionsDesc, prometheus.GaugeValue, float64(max_questions), user, host)"
+ ],
+ "ex021-col-mu-metric-updates": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "userMaxUpdatesDesc, prometheus.GaugeValue, float64(max_updates), user, host)"
+ ],
+ "ex021-col-mu-metric-connections": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "userMaxConnectionsDesc, prometheus.GaugeValue, float64(max_connections), user, host)"
+ ],
+ "ex021-col-mu-metric-user-connections": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "userMaxUserConnectionsDesc, prometheus.GaugeValue, float64(max_user_connections), user, host)"
+ ],
+ "ex021-col-mu-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/mysql_user.go",
+  "labelNames = []string{\"mysql_user\", \"hostmask\"}"
+ ],
+ "ex021-col-us-check-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/collector.go",
+  "userstatCheckQuery = `SHOW GLOBAL VARIABLES WHERE Variable_Name='userstat'"
+ ],
+ "ex021-col-us-check-query-or": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/collector.go",
+  "OR Variable_Name='userstat_running'`"
+ ],
+ "ex021-col-us-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.userstats\":"
+ ],
+ "ex021-col-us-check-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "err := db.QueryRowContext(ctx, userstatCheckQuery).Scan(&varName, &varVal)"
+ ],
+ "ex021-col-us-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "const userStatQuery = `SELECT * FROM information_schema.user_statistics`"
+ ],
+ "ex021-col-us-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "db.QueryContext(ctx, userStatQuery)"
+ ],
+ "ex021-col-us-metric-mapped": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "float64(userStatData[idx]), user)",
+  1
+ ],
+ "ex021-col-us-metric-unmapped": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "float64(userStatData[idx]), user)",
+  2
+ ],
+ "ex021-col-us-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "for informationSchemaUserStatisticsRows.Next() {"
+ ],
+ "ex021-col-us-col-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "for idx, columnName := range columnNames[1:] {"
+ ],
+ "ex021-col-us-off-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "if varVal == \"OFF\" {"
+ ],
+ "ex021-col-us-no-row-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "logger.Debug(\"Detailed user stats are not available.\")"
+ ],
+ "ex021-col-us-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_userstats.go",
+  "[]string{\"user\"}, nil)},",
+  1
+ ],
+ "ex021-col-uc-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.clientstats\":"
+ ],
+ "ex021-col-uc-check-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "err := db.QueryRowContext(ctx, userstatCheckQuery).Scan(&varName, &varVal)"
+ ],
+ "ex021-col-uc-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "const clientStatQuery = `SELECT * FROM information_schema.client_statistics`"
+ ],
+ "ex021-col-uc-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "db.QueryContext(ctx, clientStatQuery)"
+ ],
+ "ex021-col-uc-metric-mapped": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "float64(clientStatData[idx]), client)",
+  1
+ ],
+ "ex021-col-uc-metric-unmapped": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "float64(clientStatData[idx]), client)",
+  2
+ ],
+ "ex021-col-uc-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "for informationSchemaClientStatisticsRows.Next() {"
+ ],
+ "ex021-col-uc-col-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "for idx, columnName := range columnNames[1:] {"
+ ],
+ "ex021-col-uc-off-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "if varVal == \"OFF\" {"
+ ],
+ "ex021-col-uc-no-row-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "logger.Debug(\"Detailed client stats are not available.\")"
+ ],
+ "ex021-col-uc-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_clientstats.go",
+  "[]string{\"client\"}, nil)},",
+  1
+ ],
+ "ex021-col-ut-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.tablestats\":"
+ ],
+ "ex021-col-ut-check-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "err := db.QueryRowContext(ctx, userstatCheckQuery).Scan(&varName, &varVal)"
+ ],
+ "ex021-col-ut-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "const tableStatQuery = `"
+ ],
+ "ex021-col-ut-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "db.QueryContext(ctx, tableStatQuery)"
+ ],
+ "ex021-col-ut-metric-read": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "infoSchemaTableStatsRowsReadDesc, prometheus.CounterValue, float64(rowsRead),"
+ ],
+ "ex021-col-ut-metric-xidx": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "infoSchemaTableStatsRowsChangedXIndexesDesc, prometheus.CounterValue, float64(rowsChangedXIndexes),"
+ ],
+ "ex021-col-ut-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "for informationSchemaTableStatisticsRows.Next() {"
+ ],
+ "ex021-col-ut-off-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "if varVal == \"OFF\" {"
+ ],
+ "ex021-col-ut-no-row-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "logger.Debug(\"Detailed table stats are not available.\")"
+ ],
+ "ex021-col-ut-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_tablestats.go",
+  "[]string{\"schema\", \"table\"}, nil,",
+  1
+ ],
+ "ex021-col-ua-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.schemastats\":"
+ ],
+ "ex021-col-ua-check-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "err := db.QueryRowContext(ctx, userstatCheckQuery).Scan(&varName, &varVal)"
+ ],
+ "ex021-col-ua-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "const schemaStatQuery = `"
+ ],
+ "ex021-col-ua-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "db.QueryContext(ctx, schemaStatQuery)"
+ ],
+ "ex021-col-ua-metric-read": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "infoSchemaStatsRowsReadDesc, prometheus.CounterValue, float64(rowsRead),"
+ ],
+ "ex021-col-ua-metric-xidx": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "infoSchemaStatsRowsChangedXIndexesDesc, prometheus.CounterValue, float64(rowsChangedXIndexes),"
+ ],
+ "ex021-col-ua-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "for informationSchemaTableStatisticsRows.Next() {"
+ ],
+ "ex021-col-ua-off-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "if varVal == \"OFF\" {"
+ ],
+ "ex021-col-ua-no-row-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "logger.Debug(\"Detailed schema stats are not available.\")"
+ ],
+ "ex021-col-ua-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_schemastats.go",
+  "[]string{\"schema\"}, nil,",
+  1
+ ],
+ "ex021-col-qr-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.query_response_time\":"
+ ],
+ "ex021-col-qr-check-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "const queryResponseCheckQuery = `SELECT @@query_response_time_stats`"
+ ],
+ "ex021-col-qr-check-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "err := db.QueryRowContext(ctx, queryResponseCheckQuery).Scan(&queryStats)"
+ ],
+ "ex021-col-qr-check-err": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "logger.Debug(\"Query response time distribution is not available.\")"
+ ],
+ "ex021-col-qr-check-off": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "if queryStats == 0 {"
+ ],
+ "ex021-col-qr-queries": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "\"SELECT TIME, COUNT, TOTAL FROM INFORMATION_SCHEMA.QUERY_RESPONSE_TIME\","
+ ],
+ "ex021-col-qr-queries-read": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "\"SELECT TIME, COUNT, TOTAL FROM INFORMATION_SCHEMA.QUERY_RESPONSE_TIME_READ\","
+ ],
+ "ex021-col-qr-queries-write": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "\"SELECT TIME, COUNT, TOTAL FROM INFORMATION_SCHEMA.QUERY_RESPONSE_TIME_WRITE\","
+ ],
+ "ex021-col-qr-query-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "for i, query := range queryResponseTimeQueries {"
+ ],
+ "ex021-col-qr-first-err": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "if i == 0 && err != nil {"
+ ],
+ "ex021-col-qr-first-cmt": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "// The first query should not fail if query_response_time_stats is ON,"
+ ],
+ "ex021-col-qr-histogram": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "infoSchemaQueryResponseTimeCountDescs[i], histogramCnt, histogramSum, countBuckets,"
+ ],
+ "ex021-col-qr-zero-skip": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "if length == 0 {"
+ ],
+ "ex021-col-qr-bucket": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "countBuckets[length] = histogramCnt"
+ ],
+ "ex021-col-qr-desc-all": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"query_response_time_seconds\"),"
+ ],
+ "ex021-col-qr-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_query_response_time.go",
+  "for queryDistributionRows.Next() {"
+ ],
+ "ex021-col-hb-default-db": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultHeartbeatDatabase = \"heartbeat\""
+ ],
+ "ex021-col-hb-default-table": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultHeartbeatTable    = \"heartbeat\""
+ ],
+ "ex021-col-hb-default-utc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultHeartbeatUTC      = false"
+ ],
+ "ex021-col-hb-now-expr": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "return \"UTC_TIMESTAMP(6)\""
+ ],
+ "ex021-col-hb-now-expr-local": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "return \"NOW(6)\""
+ ],
+ "ex021-col-hb-format": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "query := fmt.Sprintf(heartbeatQuery, s.nowExpr(), s.Database, s.Table)"
+ ],
+ "ex021-col-hb-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "heartbeatRows, err := db.QueryContext(ctx, query)"
+ ],
+ "ex021-col-hb-err-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "if err != nil {",
+  1
+ ],
+ "ex021-col-hb-create": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "// CREATE TABLE heartbeat ("
+ ],
+ "ex021-col-hb-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "for heartbeatRows.Next() {"
+ ],
+ "ex021-col-hb-metric-now": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "HeartbeatNowDesc,"
+ ],
+ "ex021-col-hb-metric-stored": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "HeartbeatStoredDesc,"
+ ],
+ "ex021-col-hb-desc-stored": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "prometheus.BuildFQName(namespace, heartbeat, \"stored_timestamp_seconds\"),"
+ ],
+ "ex021-col-hb-desc-now": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/heartbeat.go",
+  "prometheus.BuildFQName(namespace, heartbeat, \"now_timestamp_seconds\"),"
+ ],
+ "ex021-col-rh-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.replica_host\":"
+ ],
+ "ex021-col-rh-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "FROM information_schema.replica_host_status"
+ ],
+ "ex021-col-rh-query-select": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "SELECT SERVER_ID"
+ ],
+ "ex021-col-rh-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "replicaHostRows, err := db.QueryContext(ctx, replicaHostQuery)"
+ ],
+ "ex021-col-rh-err-1109": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "if mysqlErr.Number == 1109 {"
+ ],
+ "ex021-col-rh-err-1109-debug": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "logger.Debug(\"information_schema.replica_host_status is not available.\")"
+ ],
+ "ex021-col-rh-err-other": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "return err",
+  1
+ ],
+ "ex021-col-rh-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "for replicaHostRows.Next() {"
+ ],
+ "ex021-col-rh-desc-cpu": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"replica_host_cpu_percent\"),"
+ ],
+ "ex021-col-rh-desc-latency": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"replica_host_replica_latency_seconds\"),"
+ ],
+ "ex021-col-rh-desc-lag": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"replica_host_lag_seconds\"),"
+ ],
+ "ex021-col-rh-desc-speed": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"replica_host_log_stream_speed\"),"
+ ],
+ "ex021-col-rh-desc-replay": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "prometheus.BuildFQName(namespace, informationSchema, \"replica_host_replay_latency_seconds\"),"
+ ],
+ "ex021-col-rh-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_replica_host.go",
+  "[]string{\"server_id\", \"role\"}, nil,",
+  1
+ ],
+ "ex021-col-tk-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"engine_tokudb_status\":"
+ ],
+ "ex021-col-tk-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "engineTokudbStatusQuery = `SHOW ENGINE TOKUDB STATUS`"
+ ],
+ "ex021-col-tk-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "tokudbRows, err := db.QueryContext(ctx, engineTokudbStatusQuery)"
+ ],
+ "ex021-col-tk-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "for tokudbRows.Next() {"
+ ],
+ "ex021-col-tk-scan": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "if err := tokudbRows.Scan(&temp, &key, &val); err != nil {"
+ ],
+ "ex021-col-tk-parse": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "if floatVal, ok := parseStatus(val); ok {"
+ ],
+ "ex021-col-tk-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "newDesc(tokudb, sanitizeTokudbMetric(key), \"Generic metric from SHOW ENGINE TOKUDB STATUS.\"),"
+ ],
+ "ex021-col-tk-err-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_tokudb.go",
+  "return err",
+  1
+ ],
+ "ex021-col-rd-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.rocksdb_perf_context\":"
+ ],
+ "ex021-col-rd-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "FROM information_schema.ROCKSDB_PERF_CONTEXT"
+ ],
+ "ex021-col-rd-query-select": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "ifnull(PARTITION_NAME, ''),"
+ ],
+ "ex021-col-rd-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "informationSchemaInnodbCmpMemRows, err := db.QueryContext(ctx, rocksdbPerfContextQuery)"
+ ],
+ "ex021-col-rd-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "for informationSchemaInnodbCmpMemRows.Next() {"
+ ],
+ "ex021-col-rd-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "var informationSchemaRocksDBLabels = []string{\"schema\", \"table\", \"part\"}"
+ ],
+ "ex021-col-rd-map-filter": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "if v, ok := informationSchemaRocksDBPerfContextMetrics[stat]; ok {"
+ ],
+ "ex021-col-rd-send": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "ch <- prometheus.MustNewConstMetric(v.desc, v.vtype, value, schema, table, part)"
+ ],
+ "ex021-col-rd-err-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_rocksdb_perf_context.go",
+  "return err",
+  1
+ ],
+ "ex021-col-gm-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.replication_group_members\":"
+ ],
+ "ex021-col-gm-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "SELECT * FROM performance_schema.replication_group_members"
+ ],
+ "ex021-col-gm-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "perfReplicationGroupMembersRows, err := db.QueryContext(ctx, perfReplicationGroupMembersQuery)"
+ ],
+ "ex021-col-gm-err-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "return err",
+  1
+ ],
+ "ex021-col-gm-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "for perfReplicationGroupMembersRows.Next() {"
+ ],
+ "ex021-col-gm-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "labelNames[i] = strings.ToLower(columnName)"
+ ],
+ "ex021-col-gm-send": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "prometheus.GaugeValue, 1, values...)"
+ ],
+ "ex021-col-gm-desc": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_members.go",
+  "prometheus.BuildFQName(namespace, performanceSchema, \"replication_group_member_info\"),"
+ ],
+ "ex021-col-gms-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.replication_group_member_stats\":"
+ ],
+ "ex021-col-gms-query": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "SELECT * FROM performance_schema.replication_group_member_stats WHERE MEMBER_ID=@@server_uuid"
+ ],
+ "ex021-col-gms-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "rows, err := db.QueryContext(ctx, perfReplicationGroupMemberStatsQuery)"
+ ],
+ "ex021-col-gms-err-return": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "return err",
+  1
+ ],
+ "ex021-col-gms-row-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "for rows.Next() {"
+ ],
+ "ex021-col-gms-col-loop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "for i, columnName := range columnNames {"
+ ],
+ "ex021-col-gms-map-filter": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "if metric, ok := perfReplicationGroupMemberStats[columnName]; ok {"
+ ],
+ "ex021-col-gms-send": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "ch <- prometheus.MustNewConstMetric(metric.desc, metric.vtype, value)"
+ ],
+ "ex021-col-gms-first-col": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "\"COUNT_TRANSACTIONS_IN_QUEUE\": {prometheus.GaugeValue,"
+ ],
+ "ex021-col-gms-last-col": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_group_member_stats.go",
+  "\"COUNT_TRANSACTIONS_LOCAL_ROLLBACK\": {prometheus.CounterValue,"
+ ],
+ "mdb114-mon-lookup-and": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_show.cc",
+  "if (((Item_cond*) cond)->functype() == Item_func::COND_AND_FUNC)",
+  1
+ ],
+ "mdb114-mon-im-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_metrics_fill_table;"
+ ],
+ "mdb114-mon-im-cond-unused": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Item*\t\t)\t/*!< in: condition (not used) */",
+  1
+ ],
+ "mdb114-mon-im-acl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  4
+ ],
+ "mdb114-mon-im-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "for (count = 0; count < NUM_MONITOR; count++) {"
+ ],
+ "mdb114-mon-im-skip": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if ((monitor_info->monitor_type & MONITOR_MODULE)"
+ ],
+ "mdb114-mon-im-existing-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "&& MONITOR_IS_ON(count)) {"
+ ],
+ "mdb114-mon-im-existing-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "srv_mon_process_existing_counter((monitor_id_t) count,"
+ ],
+ "mdb114-mon-im-store-row": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "OK(schema_table_store_record(thd, table_to_fill));",
+  1
+ ],
+ "mdb114-mon-im-col-enabled": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"ENABLED\", SLong(1), NOT_NULL),"
+ ],
+ "mdb114-mon-im-nummon": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/srv0mon.h",
+  "NUM_MONITOR",
+  1
+ ],
+ "mdb114-mon-im-default-on-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "& MONITOR_DEFAULT_ON) {"
+ ],
+ "mdb114-mon-im-default-on-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_mon_default_on();"
+ ],
+ "mdb114-mon-im-avg-flags": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "MONITOR_EXISTING | MONITOR_DISPLAY_CURRENT | MONITOR_DEFAULT_ON),",
+  3
+ ],
+ "mdb114-mon-im-avg-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "mysql_mutex_lock(&lock_sys.wait_mutex);"
+ ],
+ "mdb114-mon-im-avg-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "mysql_mutex_unlock(&lock_sys.wait_mutex);"
+ ],
+ "mdb114-mon-im-dblwr-w-flags": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "MONITOR_EXISTING | MONITOR_DEFAULT_ON),",
+  26
+ ],
+ "mdb114-mon-im-dblwr-p-flags": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "MONITOR_EXISTING | MONITOR_DEFAULT_ON),",
+  27
+ ],
+ "mdb114-mon-im-dblwr-w-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "buf_dblwr.lock();",
+  1
+ ],
+ "mdb114-mon-im-dblwr-w-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "buf_dblwr.unlock();",
+  1
+ ],
+ "mdb114-mon-im-dblwr-p-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0mon.cc",
+  "buf_dblwr.lock();",
+  2
+ ],
+ "mdb114-mon-im-dblwr-done": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0dblwr.cc",
+  "mysql_mutex_lock(&mutex);",
+  1
+ ],
+ "mdb114-mon-cmp-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_cmp_fill;"
+ ],
+ "mdb114-mon-cmp-name": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "\"INNODB_CMP\","
+ ],
+ "mdb114-mon-cmp-cond-ignored": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Item*\t\t,\t/*!< in: condition (ignored) */",
+  1
+ ],
+ "mdb114-mon-cmp-acl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  1
+ ],
+ "mdb114-mon-cmp-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "for (uint i = 0; i < PAGE_ZIP_SSIZE_MAX; i++) {"
+ ],
+ "mdb114-mon-cmp-nomutex": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "/* The cumulated counts are not protected by any"
+ ],
+ "mdb114-mon-cmp-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (schema_table_store_record(thd, table)) {",
+  1
+ ],
+ "mdb114-mon-cmp-ssize": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/page0types.h",
+  "(UNIV_ZIP_SIZE_SHIFT_MAX - UNIV_ZIP_SIZE_SHIFT_MIN + 1)"
+ ],
+ "mdb114-mon-cmp-shift-min": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/univ.i",
+  "#define UNIV_ZIP_SIZE_SHIFT_MIN\t\t10U"
+ ],
+ "mdb114-mon-cmp-shift-max": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/univ.i",
+  "#define UNIV_ZIP_SIZE_SHIFT_MAX\t\t14U"
+ ],
+ "mdb114-mon-cm-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_cmpmem_fill;"
+ ],
+ "mdb114-mon-cm-name": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "\"INNODB_CMPMEM\","
+ ],
+ "mdb114-mon-cm-acl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL)) {",
+  3
+ ],
+ "mdb114-mon-cm-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "mysql_mutex_lock(&buf_pool.mutex);",
+  1
+ ],
+ "mdb114-mon-cm-loop1": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "for (uint x = 0; x <= BUF_BUDDY_SIZES; x++) {",
+  1
+ ],
+ "mdb114-mon-cm-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "mysql_mutex_unlock(&buf_pool.mutex);",
+  1
+ ],
+ "mdb114-mon-cm-loop2": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "for (uint x = 0; x <= BUF_BUDDY_SIZES; x++) {",
+  2
+ ],
+ "mdb114-mon-cm-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (schema_table_store_record(thd, table)) {",
+  2
+ ],
+ "mdb114-mon-cm-sizes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/buf0types.h",
+  "#define BUF_BUDDY_SIZES\t\t(srv_page_size_shift - BUF_BUDDY_LOW_SHIFT)"
+ ],
+ "mdb114-mon-ts-fill-fn": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "schema->fill_table = i_s_sys_tablespaces_fill_table;"
+ ],
+ "mdb114-mon-ts-name": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "\"INNODB_SYS_TABLESPACES\","
+ ],
+ "mdb114-mon-ts-acl": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (check_global_access(thd, PROCESS_ACL))",
+  18
+ ],
+ "mdb114-mon-ts-col-space": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"SPACE\", ULong(), NOT_NULL),",
+  4
+ ],
+ "mdb114-mon-ts-col-name": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"NAME\", Varchar(MAX_FULL_NAME_LEN + 1), NOT_NULL),",
+  2
+ ],
+ "mdb114-mon-ts-col-rowfmt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"ROW_FORMAT\", Varchar(22), NULLABLE),"
+ ],
+ "mdb114-mon-ts-col-filesize": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"FILE_SIZE\", ULonglong(), NOT_NULL),"
+ ],
+ "mdb114-mon-ts-col-alloc": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "Column(\"ALLOCATED_SIZE\", ULonglong(), NOT_NULL),"
+ ],
+ "mdb114-mon-ts-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "mysql_mutex_lock(&fil_system.mutex);",
+  1
+ ],
+ "mdb114-mon-ts-freeze": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "fil_system.freeze_space_list++;",
+  1
+ ],
+ "mdb114-mon-ts-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "for (fil_space_t &space : fil_system.space_list)"
+ ],
+ "mdb114-mon-ts-filter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "if (!space.is_temporary() && !space.is_being_imported() &&"
+ ],
+ "mdb114-mon-ts-reacquire": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "space.reacquire();",
+  1
+ ],
+ "mdb114-mon-ts-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "mysql_mutex_unlock(&fil_system.mutex);",
+  1
+ ],
+ "mdb114-mon-ts-slock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "space.s_lock();",
+  1
+ ],
+ "mdb114-mon-ts-row-fill": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "err= i_s_sys_tablespaces_fill(thd, space, tables->table);"
+ ],
+ "mdb114-mon-ts-relock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "mysql_mutex_lock(&fil_system.mutex);",
+  2
+ ],
+ "mdb114-mon-ts-temp-row": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "err= i_s_sys_tablespaces_fill(thd, *fil_system.temp_space,"
+ ],
+ "mdb114-mon-ts-getsize": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "os_file_size_t file= os_file_get_size(filepath);"
+ ],
+ "mdb114-mon-ts-fsblock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "fs_block_size= os_file_get_fs_block_size(filepath);"
+ ],
+ "mdb114-mon-ts-stat-size": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/os/os0file.cc",
+  "int\tret = stat(filename, &s);"
+ ],
+ "mdb114-mon-ts-status-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/os/os0file.cc",
+  "if (os_file_get_status(path, &info, false, false) == DB_SUCCESS)"
+ ],
+ "mdb114-mon-ts-stat-status": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/os/os0file.cc",
+  "int\tret = stat(path, statinfo);"
+ ],
+ "mdb114-mon-ts-store": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/i_s.cc",
+  "OK(schema_table_store_record(thd, t));"
+ ],
+ "mdb114-mon-ts-spacelist": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/fil0fil.h",
+  "ilist<fil_space_t, space_list_tag_t> space_list;"
+ ],
+ "mdb114-mon-ts-space-get": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/fil/fil0fil.cc",
+  "mysql_mutex_lock(&fil_system.mutex);",
+  1
+ ],
+ "mdb114-mon-ts-freeze-effect": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/fil0fil.h",
+  "if (freeze_space_list || space_list_last_opened == space)"
+ ],
+ "mdb114-mon-st-sqlcmd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "res = ha_show_status(thd, lex->create_info.db_type, HA_ENGINE_STATUS);"
+ ],
+ "mdb114-mon-st-hton": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "innobase_hton->show_status = innobase_show_status;"
+ ],
+ "mdb114-mon-st-dispatch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "return(innodb_show_status(hton, thd, stat_print) != 0);"
+ ],
+ "mdb114-mon-st-file-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "mysql_mutex_lock(&srv_monitor_file_mutex);"
+ ],
+ "mdb114-mon-st-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "srv_printf_innodb_monitor(srv_monitor_file, FALSE,"
+ ],
+ "mdb114-mon-st-fread": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "flen = fread(str, 1, flen, srv_monitor_file);"
+ ],
+ "mdb114-mon-st-maxsize": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "const long\t\tMAX_STATUS_SIZE = 1048576;"
+ ],
+ "mdb114-mon-st-monitor-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_lock(&srv_innodb_monitor_mutex);",
+  2
+ ],
+ "mdb114-mon-st-monitor-unlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "mysql_mutex_unlock(&srv_innodb_monitor_mutex);",
+  3
+ ],
+ "mdb114-mon-st-summary-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "ret = lock_print_info_summary(file, nowait);"
+ ],
+ "mdb114-mon-st-all-trx-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "lock_print_info_all_transactions(file);"
+ ],
+ "mdb114-mon-st-aio": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "os_aio_print(file);"
+ ],
+ "mdb114-mon-st-ahi-if": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "if (btr_search_enabled) {"
+ ],
+ "mdb114-mon-st-ahi-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "for (ulint i = 0; i < btr_ahi_parts; ++i) {"
+ ],
+ "mdb114-mon-st-ahi-rdlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "part->latch.rd_lock(SRW_LOCK_CALL);",
+  1
+ ],
+ "mdb114-mon-st-log-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "log_print(file);"
+ ],
+ "mdb114-mon-st-buf-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "buf_print_io(file);"
+ ],
+ "mdb114-mon-st-views": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/srv/srv0srv.cc",
+  "fprintf(file, ULINTPF \" read views open inside InnoDB\\n\","
+ ],
+ "mdb114-mon-st-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.wr_lock(SRW_LOCK_CALL);",
+  8
+ ],
+ "mdb114-mon-st-nowait-try": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "} else if (!lock_sys.wr_lock_try()) {"
+ ],
+ "mdb114-mon-st-foreach": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "trx_sys.trx_list.for_each(lock_print_info(file, my_hrtime_coarse()));"
+ ],
+ "mdb114-mon-st-wrunlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_sys.wr_unlock();",
+  9
+ ],
+ "mdb114-mon-st-lockmon-cond": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "if (trx.will_lock && srv_print_innodb_lock_monitor)"
+ ],
+ "mdb114-mon-st-ten-locks": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "if (++i == 10) {"
+ ],
+ "mdb114-mon-st-waitlock-print": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "lock_rec_print(file, wait_lock, mtr);"
+ ],
+ "mdb114-mon-st-lockmon-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "NULL, innodb_status_output_update, FALSE);",
+  2
+ ],
+ "mdb114-mon-st-lockmon-var": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "static MYSQL_SYSVAR_BOOL(status_output_locks,"
+ ],
+ "mdb114-mon-st-log-wrlock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "log_sys.latch.wr_lock();",
+  5
+ ],
+ "mdb114-mon-st-log-flushlist": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/log/log0log.cc",
+  "mysql_mutex_lock(&buf_pool.flush_list_mutex);",
+  4
+ ],
+ "mdb114-mon-st-bp-info-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "mysql_mutex_lock(&mutex);",
+  12
+ ],
+ "mdb114-mon-st-bp-info-flush": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/buf/buf0buf.cc",
+  "mysql_mutex_lock(&flush_list_mutex);",
+  8
+ ],
+ "mdb114-mon-st-try-get": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "const buf_block_t* block = buf_page_try_get(page_id, &mtr);"
+ ],
+ "mdb114-mon-st-eof": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/handler/ha_innodb.cc",
+  "os_file_set_eof(srv_monitor_file);"
+ ],
+ "mdb114-mon-pfs-enabled-macro": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/ha_perfschema.cc",
+  "#define PFS_ENABLED() (pfs_initialized && (pfs_enabled ||"
+ ],
+ "mdb114-mon-pfs-rnd-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/ha_perfschema.cc",
+  "int result= m_table->rnd_next();"
+ ],
+ "mdb114-mon-pfs-no-index": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/ha_perfschema.h",
+  "None, there are no indexes."
+ ],
+ "mdb114-mon-pfs-off-share": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_autosize.cc",
+  "SYSVAR_AUTOSIZE(param->m_table_share_sizing, 0);"
+ ],
+ "mdb114-mon-pfs-off-table-handles": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_autosize.cc",
+  "SYSVAR_AUTOSIZE(param->m_table_sizing, 0);"
+ ],
+ "mdb114-mon-sd-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-sd-null-array": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (statements_digest_stat_array == NULL)",
+  1
+ ],
+ "mdb114-mon-sd-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "m_pos.m_index < digest_max;"
+ ],
+ "mdb114-mon-sd-populated": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (digest_stat->m_lock.is_populated())",
+  1
+ ],
+ "mdb114-mon-sd-first-seen": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (digest_stat->m_first_seen != 0)",
+  1
+ ],
+ "mdb114-mon-sd-make-row-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "m_row.m_digest.make_row(digest_stat);"
+ ],
+ "mdb114-mon-sd-read-all": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_digest.cc",
+  "if (read_all || bitmap_is_set(table->read_set, f->field_index))"
+ ],
+ "mdb114-mon-sd-digest-text": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_helper.cc",
+  "compute_digest_text(&pfs->m_digest_storage, &m_digest_text);"
+ ],
+ "mdb114-mon-sd-var-readonly": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "PARSED_EARLY READ_ONLY GLOBAL_VAR(pfs_param.m_digest_sizing),"
+ ],
+ "mdb114-mon-sd-var-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_AUTOSCALE_VALUE), BLOCK_SIZE(1));",
+  24
+ ],
+ "mdb114-mon-sd-hints": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_autosize.cc",
+  "if ((param->m_hints.m_max_connections <= MAX_CONNECTIONS_DEFAULT) &&"
+ ],
+ "mdb114-mon-sd-autosize": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_autosize.cc",
+  "SYSVAR_AUTOSIZE(p->m_digest_sizing,"
+ ],
+ "mdb114-mon-tw-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-tw-iter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "PFS_table_share_iterator it="
+ ],
+ "mdb114-mon-tw-scan": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "pfs= it.scan_next(& m_pos.m_index);"
+ ],
+ "mdb114-mon-tw-enabled": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "if (pfs->m_enabled)",
+  1
+ ],
+ "mdb114-mon-tw-make": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "make_row(pfs);",
+  1
+ ],
+ "mdb114-mon-tw-optimistic": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "share->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "mdb114-mon-tw-visit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_table.cc",
+  "PFS_object_iterator::visit_tables(share, & visitor);"
+ ],
+ "mdb114-mon-tw-visit-apply": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "global_table_container.apply(proc);",
+  1
+ ],
+ "mdb114-mon-tw-visit-match": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (pfs->m_share == m_share)",
+  1
+ ],
+ "mdb114-mon-tw-apply-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_buffer_container.h",
+  "for (i=0 ; i < PFS_PAGE_COUNT; i++)",
+  3
+ ],
+ "mdb114-mon-tw-apply-pop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_buffer_container.h",
+  "if (pfs->m_lock.is_populated())",
+  5
+ ],
+ "mdb114-mon-tw-ctr-shares": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_table_share, 4 * 1024, 4 *"
+ ],
+ "mdb114-mon-tw-ctr-handles": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_buffer_container.h",
+  "typedef PFS_buffer_scalable_container<PFS_table, 1024, 1024>"
+ ],
+ "mdb114-mon-tw-unbounded": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_buffer_container.h",
+  "/* max_size = -1 means unbounded allocation */"
+ ],
+ "mdb114-mon-tw-var-instances": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"performance_schema_max_table_instances\","
+ ],
+ "mdb114-mon-tw-var-handles": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "\"performance_schema_max_table_handles\","
+ ],
+ "mdb114-mon-tw-share-create": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_instr_class.cc",
+  "pfs= global_table_share_container.allocate(& dirty_state, NULL);"
+ ],
+ "mdb114-mon-tw-share-release": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_instr_class.cc",
+  "pfs->dec_refcount();"
+ ],
+ "mdb114-mon-tw-share-drop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_instr_class.cc",
+  "pfs->m_lock.allocated_to_free();"
+ ],
+ "mdb114-mon-tw-drop-call": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_table.cc",
+  "PSI_CALL_drop_table_share(flags & FN_IS_TMP, db->str,"
+ ],
+ "mdb114-mon-ix-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-ix-get": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "table_share= global_table_share_container.get(m_pos.m_index_1, &"
+ ],
+ "mdb114-mon-ix-keycount": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "uint safe_key_count= sanitize_index_count(table_share->m_key_count);",
+  1
+ ],
+ "mdb114-mon-ix-row": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "if (m_pos.m_index_2 < safe_key_count)",
+  1
+ ],
+ "mdb114-mon-ix-null-row": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "m_pos.m_index_2= MAX_INDEXES;"
+ ],
+ "mdb114-mon-ix-visit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "PFS_object_iterator::visit_table_indexes(pfs_share, index, & visitor);"
+ ],
+ "mdb114-mon-ix-visit-apply": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "global_table_container.apply(proc);",
+  2
+ ],
+ "mdb114-mon-tl-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-tl-iter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "PFS_table_share_iterator it="
+ ],
+ "mdb114-mon-tl-make": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "make_row(pfs);",
+  1
+ ],
+ "mdb114-mon-tl-visit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tlws_by_table.cc",
+  "PFS_object_iterator::visit_tables(share, & visitor);"
+ ],
+ "mdb114-mon-ew-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "int table_ews_global_by_event_name::rnd_next(void)"
+ ],
+ "mdb114-mon-ew-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-ew-mutex-make": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "make_mutex_row(mutex_class);",
+  1
+ ],
+ "mdb114-mon-ew-mutex-visit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "PFS_instance_iterator::visit_mutex_instances(klass, & visitor);"
+ ],
+ "mdb114-mon-ew-file-visit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_ews_global_by_event_name.cc",
+  "PFS_instance_iterator::visit_file_instances(klass, & visitor);"
+ ],
+ "mdb114-mon-ew-singleton": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (klass->is_singleton())",
+  1
+ ],
+ "mdb114-mon-ew-mutex-iter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_mutex_iterator it= global_mutex_container.iterate();",
+  2
+ ],
+ "mdb114-mon-ew-mutex-match": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (pfs->m_class == klass)",
+  1
+ ],
+ "mdb114-mon-ew-var-mutex-classes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_MAX_MUTEX_CLASS), BLOCK_SIZE(1));"
+ ],
+ "mdb114-mon-ew-max-mutex-class": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_MAX_MUTEX_CLASS 210"
+ ],
+ "mdb114-mon-ew-var-mutex-inst": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "PARSED_EARLY READ_ONLY GLOBAL_VAR(pfs_param.m_mutex_sizing),"
+ ],
+ "mdb114-mon-fe-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "file_class= find_file_class(m_pos.m_index);",
+  1
+ ],
+ "mdb114-mon-fe-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-fe-visit": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_file_summary_by_event_name.cc",
+  "PFS_instance_iterator::visit_file_instances(file_class, &visitor);"
+ ],
+ "mdb114-mon-fe-file-iter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_file_iterator it= global_file_container.iterate();",
+  2
+ ],
+ "mdb114-mon-fe-file-match": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (pfs->m_class == klass)",
+  4
+ ],
+ "mdb114-mon-fe-var-file-classes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_MAX_FILE_CLASS), BLOCK_SIZE(1));"
+ ],
+ "mdb114-mon-fe-max-file-class": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_server.h",
+  "#define PFS_MAX_FILE_CLASS 80"
+ ],
+ "mdb114-mon-fi-iter": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "PFS_file_iterator it= global_file_container.iterate(m_pos.m_index);"
+ ],
+ "mdb114-mon-fi-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-fi-optimistic": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_file_summary_by_instance.cc",
+  "pfs->m_lock.begin_optimistic_lock(&lock);"
+ ],
+ "mdb114-mon-fi-var-file-inst": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "PARSED_EARLY READ_ONLY GLOBAL_VAR(pfs_param.m_file_sizing),"
+ ],
+ "mdb114-mon-fi-close-release": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs.cc",
+  "release_file(file);",
+  1
+ ],
+ "mdb114-mon-fi-delete-destroy": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs.cc",
+  "destroy_file(thread, file);",
+  2
+ ],
+ "mdb114-mon-fi-temp-destroy": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs.cc",
+  "destroy_file(thread, file);",
+  1
+ ],
+ "mdb114-mon-me-init": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "if (! pfs_initialized)",
+  1
+ ],
+ "mdb114-mon-me-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-me-global": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "if (klass->is_global())"
+ ],
+ "mdb114-mon-me-nonglobal": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "PFS_connection_iterator::visit_global(true,  /* hosts */"
+ ],
+ "mdb114-mon-me-hosts": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_host_iterator it= global_host_container.iterate();"
+ ],
+ "mdb114-mon-me-accounts": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_account_iterator it= global_account_container.iterate();",
+  1
+ ],
+ "mdb114-mon-me-threads": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "PFS_thread_iterator it= global_thread_container.iterate();",
+  1
+ ],
+ "mdb114-mon-me-is-global": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_instr_class.h",
+  "return m_flags & PSI_FLAG_GLOBAL;",
+  2
+ ],
+ "mdb114-mon-me-var-classes": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "DEFAULT(PFS_MAX_MEMORY_CLASS), BLOCK_SIZE(1));"
+ ],
+ "mdb114-mon-aw-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "int table_replication_applier_status_by_worker::rnd_next(void)"
+ ],
+ "mdb114-mon-aw-lock": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "mysql_mutex_lock(&pool->LOCK_rpl_thread_pool);",
+  1
+ ],
+ "mdb114-mon-aw-bkp-branch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "if (bkp_pool->inited && bkp_pool->count && bkp_pool->is_valid)"
+ ],
+ "mdb114-mon-aw-pool-branch": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "if (pool->inited && pool->count)"
+ ],
+ "mdb114-mon-aw-col-channel": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "\"CHANNEL_NAME VARCHAR(256) collate utf8_general_ci not null comment"
+ ],
+ "mdb114-mon-aw-col-thread": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_replication_applier_status_by_worker.cc",
+  "\"THREAD_ID BIGINT UNSIGNED comment 'Thread_Id as displayed in the"
+ ],
+ "mdb114-mon-aw-default": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sys_vars.cc",
+  "VALID_RANGE(0,16383), DEFAULT(0), BLOCK_SIZE(1), NO_MUTEX_GUARD,",
+  1
+ ],
+ "mdb114-mon-sus-cmake-if": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/CMakeLists.txt",
+  "IF(TARGET perfschema)"
+ ],
+ "mdb114-mon-sus-cmake": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/CMakeLists.txt",
+  "${CMAKE_CURRENT_SOURCE_DIR}/views/p_s/x_user_summary_57.sql"
+ ],
+ "mdb114-mon-sus-alg": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "mdb114-mon-sus-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "FROM performance_schema.accounts"
+ ],
+ "mdb114-mon-sus-join-stmt": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "LEFT JOIN sys.x$user_summary_by_statement_latency AS stmt ON"
+ ],
+ "mdb114-mon-sus-join-io": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "LEFT JOIN sys.x$user_summary_by_file_io AS io ON IF(accounts.user IS"
+ ],
+ "mdb114-mon-sus-join-mem": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "LEFT JOIN sys.x$memory_by_user_by_current_bytes mem ON"
+ ],
+ "mdb114-mon-sus-group": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "GROUP BY IF(accounts.user IS NULL, 'background', accounts.user)"
+ ],
+ "mdb114-mon-sus-mem-col": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_57.sql",
+  "SUM(mem.total_allocated) AS total_memory_allocated"
+ ],
+ "mdb114-mon-sus-stmt-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_statement_latency.sql",
+  "FROM performance_schema.events_statements_summary_by_user_by_event_nam"
+ ],
+ "mdb114-mon-sus-stmt-alg": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_statement_latency.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "mdb114-mon-sus-io-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_file_io.sql",
+  "FROM performance_schema.events_waits_summary_by_user_by_event_name"
+ ],
+ "mdb114-mon-sus-io-where": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_file_io.sql",
+  "WHERE event_name LIKE 'wait/io/file/%'"
+ ],
+ "mdb114-mon-sus-io-alg": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_user_summary_by_file_io.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "mdb114-mon-sus-mem-from": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_memory_by_user_by_current_bytes.sql",
+  "FROM performance_schema.memory_summary_by_user_by_event_name"
+ ],
+ "mdb114-mon-sus-mem-alg": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "scripts/sys_schema/views/p_s/x_memory_by_user_by_current_bytes.sql",
+  "ALGORITHM = TEMPTABLE"
+ ],
+ "mdb114-mon-sus-esmu-rnd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_user_by_event_name.cc",
+  "int table_esms_by_user_by_event_name::rnd_next(void)"
+ ],
+ "mdb114-mon-sus-esmu-loop": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_user_by_event_name.cc",
+  "user= global_user_container.get(m_pos.m_index_1, & has_more_user);"
+ ],
+ "mdb114-mon-sus-esmu-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_esms_by_user_by_event_name.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-im-dblwr-lock-def": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/include/buf0dblwr.h",
+  "void lock() noexcept { mysql_mutex_lock(&mutex); }"
+ ],
+ "mdb114-mon-st-priv": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "sql/sql_parse.cc",
+  "if (check_global_access(thd, PRIV_STMT_SHOW_ENGINE_STATUS))"
+ ],
+ "mdb114-mon-st-purge-skip": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/lock/lock0lock.cc",
+  "if (UNIV_UNLIKELY(&trx == purge_trx))"
+ ],
+ "mdb114-mon-ts-status-posix": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/innobase/os/os0file.cc",
+  "ret = os_file_get_status_posix("
+ ],
+ "mdb114-mon-fe-singleton": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/pfs_visitor.cc",
+  "if (klass->is_singleton())",
+  4
+ ],
+ "mdb114-mon-me-no-thd": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_mems_global_by_event_name.cc",
+  "false, /* THDs */",
+  2
+ ],
+ "mdb114-mon-sus-ewsu-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_ews_by_user_by_event_name.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-sus-mems-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_mems_by_user_by_event_name.cc",
+  "false, /* m_perpetual */"
+ ],
+ "mdb114-mon-sus-accounts-perpetual": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_accounts.cc",
+  "false, /* m_perpetual */"
+ ],
+ "ex021-col-im-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.innodb_metrics\":                       false,"
+ ],
+ "ex021-col-im-colq": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "const infoSchemaInnodbMetricsEnabledColumnQuery = `"
+ ],
+ "ex021-col-im-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "const infoSchemaInnodbMetricsQuery = `"
+ ],
+ "ex021-col-im-exec1": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "err := db.QueryRowContext(ctx,"
+ ],
+ "ex021-col-im-switch": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "switch enabledColumnName {"
+ ],
+ "ex021-col-im-exec2": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "innodbMetricsRows, err := db.QueryContext(ctx, query)"
+ ],
+ "ex021-col-im-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "for innodbMetricsRows.Next() {"
+ ],
+ "ex021-col-im-total-skip": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "case \"total\":"
+ ],
+ "ex021-col-im-generic": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "metricName := \"innodb_metrics_\" + subsystem + \"_\" + name"
+ ],
+ "ex021-col-cmp-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.innodb_cmp\":                           true,"
+ ],
+ "ex021-col-cmp-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmp.go",
+  "const innodbCmpQuery = `"
+ ],
+ "ex021-col-cmp-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmp.go",
+  "informationSchemaInnodbCmpRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-cmp-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmp.go",
+  "for informationSchemaInnodbCmpRows.Next() {"
+ ],
+ "ex021-col-cmp-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmp.go",
+  "ch <- prometheus.MustNewConstMetric(infoSchemaInnodbCmpCompressOps,"
+ ],
+ "ex021-col-cmp-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmp.go",
+  "ch <- prometheus.MustNewConstMetric(infoSchemaInnodbCmpUncompressTime,"
+ ],
+ "ex021-col-cm-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.innodb_cmpmem\":                        true,"
+ ],
+ "ex021-col-cm-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmpmem.go",
+  "const innodbCmpMemQuery = `"
+ ],
+ "ex021-col-cm-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmpmem.go",
+  "informationSchemaInnodbCmpMemRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-cm-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmpmem.go",
+  "for informationSchemaInnodbCmpMemRows.Next() {"
+ ],
+ "ex021-col-cm-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmpmem.go",
+  "ch <- prometheus.MustNewConstMetric(infoSchemaInnodbCmpMemPagesRead,"
+ ],
+ "ex021-col-cm-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_cmpmem.go",
+  "ch <- prometheus.MustNewConstMetric(infoSchemaInnodbCmpMemRelocationTi"
+ ],
+ "ex021-col-ts-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"info_schema.innodb_tablespaces\":                   false,"
+ ],
+ "ex021-col-ts-nameq": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "const innodbTablespacesTablenameQuery = `"
+ ],
+ "ex021-col-ts-mdbq": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "const innodbTablespacesQueryMariaDB = `"
+ ],
+ "ex021-col-ts-mdb-comment": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "// SPACE_TYPE has been removed in MariaDB 10.5"
+ ],
+ "ex021-col-ts-exec1": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "err := db.QueryRowContext(ctx,"
+ ],
+ "ex021-col-ts-branch": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "if instance.flavor == FlavorMariaDB &&",
+  1
+ ],
+ "ex021-col-ts-exec2": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "tablespacesRows, err := db.QueryContext(ctx, query)"
+ ],
+ "ex021-col-ts-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "for tablespacesRows.Next() {"
+ ],
+ "ex021-col-ts-m1": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-ts-m3": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  3
+ ],
+ "ex021-col-st-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"engine_innodb_status\":                             false,"
+ ],
+ "ex021-col-st-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "engineInnodbStatusQuery = `SHOW ENGINE INNODB STATUS`"
+ ],
+ "ex021-col-st-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "rows, err := db.QueryContext(ctx, engineInnodbStatusQuery)"
+ ],
+ "ex021-col-st-re-views": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "viewsRe   = regexp.MustCompile(`(\\d+) read views open inside InnoDB`)"
+ ],
+ "ex021-col-st-re-queries": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "queriesRe = regexp.MustCompile(`(\\d+) queries inside InnoDB, (\\d+)"
+ ],
+ "ex021-col-st-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "if rows.Next() {"
+ ],
+ "ex021-col-st-views-metric": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/engine_innodb.go",
+  "newDesc(innodb, \"read_views_open_inside_innodb\", \"Read views open"
+ ],
+ "ex021-col-sd-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.eventsstatements\":                     false,"
+ ],
+ "ex021-col-sd-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "const perfEventsStatementsQuery = `"
+ ],
+ "ex021-col-sd-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "perfSchemaEventsStatementsRows, err := db.QueryContext(ctx, perfQuery)"
+ ],
+ "ex021-col-sd-fmt": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "perfQuery = fmt.Sprintf("
+ ],
+ "ex021-col-sd-limit": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultPerfSchemaEventsStatementsLimit           = 250"
+ ],
+ "ex021-col-sd-timelimit": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultPerfSchemaEventsStatementsTimeLimit       = 86400"
+ ],
+ "ex021-col-sd-textlimit": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultPerfSchemaEventsStatementsDigestTextLimit = 120"
+ ],
+ "ex021-col-sd-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "for perfSchemaEventsStatementsRows.Next() {"
+ ],
+ "ex021-col-sd-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-sd-summary": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "ch <- prometheus.MustNewConstSummary(performanceSchemaEventsStatements"
+ ],
+ "ex021-col-pss-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.eventsstatementssum\":                  false,"
+ ],
+ "ex021-col-pss-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements_sum.go",
+  "const perfEventsStatementsSumQuery = `"
+ ],
+ "ex021-col-pss-from": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements_sum.go",
+  "FROM performance_schema.events_statements_summary_by_digest;"
+ ],
+ "ex021-col-pss-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements_sum.go",
+  "perfEventsStatementsSumRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-pss-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements_sum.go",
+  "for perfEventsStatementsSumRows.Next() {"
+ ],
+ "ex021-col-pss-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements_sum.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-pss-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements_sum.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  21
+ ],
+ "ex021-col-tw-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.tableiowaits\":                         false,"
+ ],
+ "ex021-col-tw-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_io_waits.go",
+  "const perfTableIOWaitsQuery = `"
+ ],
+ "ex021-col-tw-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_io_waits.go",
+  "WHERE OBJECT_SCHEMA NOT IN ('mysql', 'performance_schema')"
+ ],
+ "ex021-col-tw-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_io_waits.go",
+  "perfSchemaTableWaitsRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-tw-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_io_waits.go",
+  "for perfSchemaTableWaitsRows.Next() {"
+ ],
+ "ex021-col-tw-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_io_waits.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-tw-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_io_waits.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  8
+ ],
+ "ex021-col-ix-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.indexiowaits\":                         false,"
+ ],
+ "ex021-col-ix-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_index_io_waits.go",
+  "const perfIndexIOWaitsQuery = `"
+ ],
+ "ex021-col-ix-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_index_io_waits.go",
+  "WHERE OBJECT_SCHEMA NOT IN ('mysql', 'performance_schema')"
+ ],
+ "ex021-col-ix-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_index_io_waits.go",
+  "perfSchemaIndexWaitsRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-ix-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_index_io_waits.go",
+  "for perfSchemaIndexWaitsRows.Next() {"
+ ],
+ "ex021-col-ix-none": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_index_io_waits.go",
+  "if indexName == \"NONE\" {",
+  1
+ ],
+ "ex021-col-tl-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.tablelocks\":                           false,"
+ ],
+ "ex021-col-tl-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_lock_waits.go",
+  "const perfTableLockWaitsQuery = `"
+ ],
+ "ex021-col-tl-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_lock_waits.go",
+  "WHERE OBJECT_SCHEMA NOT IN ('mysql', 'performance_schema',"
+ ],
+ "ex021-col-tl-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_lock_waits.go",
+  "perfSchemaTableLockWaitsRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-tl-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_lock_waits.go",
+  "for perfSchemaTableLockWaitsRows.Next() {"
+ ],
+ "ex021-col-tl-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_lock_waits.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-tl-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_table_lock_waits.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  20
+ ],
+ "ex021-col-ew-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.eventswaits\":                          false,"
+ ],
+ "ex021-col-ew-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_waits.go",
+  "const perfEventsWaitsQuery = `"
+ ],
+ "ex021-col-ew-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_waits.go",
+  "perfSchemaEventsWaitsRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-ew-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_waits.go",
+  "for perfSchemaEventsWaitsRows.Next() {"
+ ],
+ "ex021-col-ew-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_waits.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-ew-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_waits.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  2
+ ],
+ "ex021-col-fe-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.file_events\":                          false,"
+ ],
+ "ex021-col-fe-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_events.go",
+  "const perfFileEventsQuery = `"
+ ],
+ "ex021-col-fe-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_events.go",
+  "perfSchemaFileEventsRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-fe-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_events.go",
+  "for perfSchemaFileEventsRows.Next() {"
+ ],
+ "ex021-col-fe-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_events.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  1
+ ],
+ "ex021-col-fe-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_events.go",
+  "ch <- prometheus.MustNewConstMetric(",
+  8
+ ],
+ "ex021-col-fi-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.file_instances\":                       false,"
+ ],
+ "ex021-col-fi-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_instances.go",
+  "const perfFileInstancesQuery = `"
+ ],
+ "ex021-col-fi-regexp": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_instances.go",
+  "where FILE_NAME REGEXP ?"
+ ],
+ "ex021-col-fi-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_instances.go",
+  "perfSchemaFileInstancesRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-fi-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_file_instances.go",
+  "for perfSchemaFileInstancesRows.Next() {"
+ ],
+ "ex021-col-fi-filter-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "DefaultPerfSchemaFileInstancesFilter       = \".*\""
+ ],
+ "ex021-col-me-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.memory_events\":                        false,"
+ ],
+ "ex021-col-me-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "const perfMemoryEventsQuery = `"
+ ],
+ "ex021-col-me-where": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "where COUNT_ALLOC > 0;"
+ ],
+ "ex021-col-me-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "perfSchemaMemoryEventsRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-me-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_memory_events.go",
+  "for perfSchemaMemoryEventsRows.Next() {"
+ ],
+ "ex021-col-aw-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"perf_schema.replication_applier_status_by_worker\": false,"
+ ],
+ "ex021-col-aw-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "const perfReplicationApplierStatsByWorkerQuery = `"
+ ],
+ "ex021-col-aw-worker-id": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "WORKER_ID,"
+ ],
+ "ex021-col-aw-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "perfReplicationApplierStatsByWorkerRows, err := db.QueryContext(ctx,"
+ ],
+ "ex021-col-aw-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "for perfReplicationApplierStatsByWorkerRows.Next() {"
+ ],
+ "ex021-col-aw-version": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "return 8.0"
+ ],
+ "ex021-col-aw-labels": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_replication_applier_status_by_worker.go",
+  "prometheus.GaugeValue, lastAppliedTransactionOriginalCommitSeconds,"
+ ],
+ "ex021-col-sus-default": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "config/config.go",
+  "\"sys.user_summary\":                                 false,"
+ ],
+ "ex021-col-sus-q": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/sys_user_summary.go",
+  "const sysUserSummaryQuery = `"
+ ],
+ "ex021-col-sus-exec": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/sys_user_summary.go",
+  "userSummaryRows, err := db.QueryContext(ctx, sysUserSummaryQuery)"
+ ],
+ "ex021-col-sus-rowloop": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/sys_user_summary.go",
+  "for userSummaryRows.Next() {"
+ ],
+ "ex021-col-sus-first": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/sys_user_summary.go",
+  "ch <- prometheus.MustNewConstMetric(sysUserSummaryStatements,"
+ ],
+ "ex021-col-sus-last": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/sys_user_summary.go",
+  "ch <- prometheus.MustNewConstMetric(sysUserSummaryTotalMemoryAllocated"
+ ],
+ "ex021-col-im-bufio": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "match := bufferPageRE.FindStringSubmatch(name)"
+ ],
+ "ex021-col-im-bufpool": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_metrics.go",
+  "match := bufferRE.FindStringSubmatch(name)"
+ ],
+ "ex021-col-ts-scan-branch": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/info_schema_innodb_sys_tablespaces.go",
+  "if instance.flavor == FlavorMariaDB &&",
+  2
+ ],
+ "ex021-col-sd-mysql-flag": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "func (s ScrapePerfEventsStatements) Scrape(ctx context.Context,"
+ ],
+ "ex021-col-sd-mysql-branch": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "perfQuery = perfEventsStatementsQueryMySQL"
+ ],
+ "ex021-col-sd-scan-base": [
+  "prometheus/mysqld_exporter",
+  "v0.21.0",
+  "collector/perf_schema_events_statements.go",
+  "&noIndexUsed,",
+  2
+ ],
+ "mdb114-mon-ix-row-nodata": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "if (! visitor.m_stat.m_has_data)"
+ ],
+ "mdb114-mon-ix-row-nostat": [
+  "MariaDB/server",
+  "mariadb-11.4.13",
+  "storage/perfschema/table_tiws_by_index_usage.cc",
+  "if (pfs_index == NULL)"
  ]
 }

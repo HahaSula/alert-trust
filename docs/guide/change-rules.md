@@ -242,7 +242,7 @@
 | rule 讀的是 recording rule | 要調上游 recording rule 所在 group 的 `interval`，不是 `scrape_interval` | [檢查 rule 檔](../tools/rule-review.md) |
 | Prometheus 版本未知，想用 `query_offset` | 標成「需要 Prometheus ≥ 2.53（版本未知）」；2.51 把 `offset` 寫在每個 selector，實驗確認有效[^exp-prom-silent] | [視窗契約](../contracts.md#range-window) |
 | 量到的 d 超過 τ | 這是矛盾：可能是逾時截斷前的值，或設定和實際不符；不要拿來算，先問清楚 | [偵測時間估算](../tools/rule-review.md#notify-estimate) |
-| d 接近或超過 S | 先試 exporter 端縮短期限、快取，或把慢的 collector 拆成另一個 job | [平常 < 5 秒、偶爾超過時](../tools/baseline.md) |
+| d 接近或超過 S | 先試 exporter 端縮短期限、快取，或把慢的 collector 拆成另一個 job | [平常 < 5 秒、偶爾超過時](../tools/baseline.md#occasional-slow)；mysqld_exporter 的例子：[怎麼拆 job](../architecture/mariadb-monitoring.md#split-job) |
 
 ## 做完的檢核
 

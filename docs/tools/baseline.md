@@ -108,7 +108,7 @@
 - 例子 D 已接近 lookback 上限，也超過社群建議的 2m；`(1+k)·I + d = 330s` 超過 5m，沒有 range 的 rule 不適合放在這個 job 上。
 - `for` 至少要涵蓋 R_min，否則 alert 在視窗還沒填滿前就判斷。
 
-### 平常 < 5 秒、偶爾超過時
+### 平常 < 5 秒、偶爾超過時 {#occasional-slow}
 
 1. 先看「偶爾」有多長：例如 d_max = 8s，預設 τ = 10s 夠用，不必改。
 2. d_max 超過 τ 但仍 < S：把這個 job 的 τ 調高（例如 S = 30s 時 τ = 15–20s），exporter 的期限跟著調。
@@ -118,7 +118,7 @@
 |---|---|---|
 | exporter 端縮短期限或拆 collector | 慢的部分自己失敗（`up` 仍是 1，只少那組 metric） | 那組 metric 在尖峰時缺值，要有 presence 規則 |
 | exporter 端快取（例如 query-exporter 自己排程） | scrape 只讀快取，d 變小 | 資料年齡多一個排程週期 |
-| 慢的 collector 拆成另一個 job，給較長的 S 和 τ | 其他 metric 保持原本的 S | 讀這個 job 的 rule 要用這個 job 的 I 算視窗（`fit_contracts.py --job-interval`） |
+| 慢的 collector 拆成另一個 job，給較長的 S 和 τ（mysqld_exporter 的例子：[怎麼拆 job](../architecture/mariadb-monitoring.md#split-job)） | 其他 metric 保持原本的 S | 讀這個 job 的 rule 要用這個 job 的 I 算視窗（`fit_contracts.py --job-interval`） |
 | 加 `query_offset ≥ d_max` | 視窗不必多涵蓋 d | 這個 group 每條 rule 都晚 O 判斷 [^p255-query-offset] |
 | 拉長整台的 S | 最簡單 | 所有 rule 的視窗與偵測時間一起變長 |
 

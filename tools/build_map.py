@@ -65,6 +65,7 @@ HEADER = ("# 產生的檔案，不要手改：由 tools/build_map.py（tools/bui
           "# Skill 讀這份決定元件屬於哪個 plugin、每段有哪些項目；tools/validate.py 會檢查它是否過期。\n"
           "# 卡片 id → 頁面 docs/components/<id>.md；每段的錨點見 sections[].anchor，訊號的錨點就是訊號 id。\n"
           "# cards.<id>.map：元件地圖（有 map 的卡），parts 的 anchor 是 architecture 頁的錨點，沒有 anchor 的在 #part-<id>。\n"
+          "# cards.<id>.monitor_queries：每個 collector 的 SQL 在資料庫裡依序讀哪些元件（steps 是 part id），work_by／series_by 是工作量與 series 數跟什麼成正比。\n"
           "# systems.<id>：系統地圖（catalog/systems，幾張卡畫在同一張圖），parts 的 card 是成員卡、anchor 在那張卡的 architecture 頁；圖在 page 的 #part-<id>。\n")
 
 
@@ -105,6 +106,10 @@ def card_entry(card: dict) -> dict:
         # the component map as data (tools/component_map.py index): parts with their signal ids and how many
         # silent failures / blind spots, flows (from, to, evidence), cases (steps as the parts in order, signals)
         e["map"] = CM.index(card)
+    if card.get("monitor_queries"):
+        # what each exporter collector reads in the database (tools/component_map.py monitor_index): what the work
+        # and the series grow with, the result on the map's basis version, the parts read in order
+        e["monitor_queries"] = CM.monitor_index(card)
     return e
 
 

@@ -4,8 +4,9 @@
 The data is the optional `map` field of a card plus `part` on signals, silent_failures and blind_spots, or the
 signals listed on the parts (map.parts[].signals) (format and checks: tools/catalog.py check_component_map,
 docs/contributing.md#component-map).
-hooks/refs.py replaces four markers, each on a line of its own. The first three sit on the card's map page
-(map.page, default the card's `architecture` page), the last on map.queries_page (default map.page):
+hooks/refs.py replaces five markers, each on a line of its own. The first three sit on the card's map page
+(map.page, default the card's `architecture` page), component-map-queries on map.queries_page and
+component-map-monitor on map.monitor_page (both default map.page):
 
   <!-- component-map: <card id> -->          the map (inline SVG, nodes are plain links) and the table of flows;
                                              with map.views one section per view: its own picture and flow table
@@ -13,8 +14,13 @@ hooks/refs.py replaces four markers, each on a line of its own. The first three 
                                              the parts have `text`, one block per part grouped by row instead
   <!-- component-map-cases: <card id> -->    each case: the map with its steps numbered, the steps, outcome, signals
   <!-- component-map-queries: <card id> -->  each bad_queries entry with steps: definition, picture, steps, spreads
+  <!-- component-map-monitor: <card id> -->  monitor_queries: the table grouped by work.by (#mq-table), the map with
+                                             how many entries read each part (#mq-map), one section per entry
+                                             (#mq-<id>: picture with numbered steps, sends / work / series / holds /
+                                             on_basis, steps). These pictures draw no lines.
 
-  python3 tools/component_map.py <card id> [--case <case id> | --view <view id> | --query <query id>]
+  python3 tools/component_map.py <card id> [--case <case id> | --view <view id> | --query <query id> |
+                                            --monitor <monitor_queries id, or "all" for the overview>]
       print the SVG (for checking the layout)
 
 Cards with map.views get the second drawing (ViewLayout): the boxes sit at the same place in every picture of the
@@ -41,13 +47,13 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 
-MARKER = re.compile(r"^<!-- (component-map|component-map-parts|component-map-cases|component-map-queries): ([a-z0-9_-]+) -->$",
-                    re.M)
+MARKER = re.compile(r"^<!-- (component-map|component-map-parts|component-map-cases|component-map-queries|"
+                    r"component-map-monitor): ([a-z0-9_-]+) -->$", re.M)
 EXTERNAL = "external"
 # anchors the markers add to the page on a card without views and without part text (besides #part-<id> and
 # #case-<id>); see marker_anchors for the other cards
 MAP_ANCHORS = {"component-map": ["map-flows"], "component-map-parts": ["map-parts"], "component-map-cases": [],
-               "component-map-queries": []}
+               "component-map-queries": [], "component-map-monitor": ["mq-table", "mq-map"]}
 
 # ---------- layout constants (SVG user units; the figure scales to the column width) ----------
 W = 960            # viewBox width
@@ -202,6 +208,16 @@ def map_page(card: dict) -> str:
 def queries_page(card: dict) -> str:
     """The page of component-map-queries: map.queries_page, else map_page."""
     return card["map"].get("queries_page") or map_page(card)
+
+
+def monitor_page(card: dict) -> str:
+    """The page of component-map-monitor: map.monitor_page, else map_page."""
+    return card["map"].get("monitor_page") or map_page(card)
+
+
+def monitor_cases(card: dict) -> list[dict]:
+    """monitor_queries entries (the ones component-map-monitor prints)."""
+    return [q for q in card.get("monitor_queries") or [] if isinstance(q, dict) and q.get("id")]
 
 
 def query_cases(card: dict) -> list[dict]:
@@ -1030,6 +1046,9 @@ LEGEND = {
     "spread": "框線：被波及的元件，見下方的表",
     "dim-query": "淡色：這種查詢沒有碰到的元件",
     "ext": "虛線框：行程外，不可點",
+    "mq-step": "強調色＋數字：這個監控查詢依序讀到的元件，數字是步驟",
+    "mq-all": "強調色＋數字：有監控查詢讀到的元件，數字是讀到它的項目數",
+    "dim-mq": "淡色：沒有監控查詢讀到的元件",
 }
 
 
@@ -1054,6 +1073,8 @@ def figure_flows(card: dict, view: str | None = None, query: dict | None = None)
     flows = card["map"].get("flows") or []
     if view:
         return [f for f in flows if f.get("view") == view]
+    if query and query.get("_monitor"):
+        return []   # monitor pictures draw no lines, so they never change the card's gap heights
     if query:
         steps, spread = query_parts(card, query)
         keep = set(steps) | set(spread)
@@ -1064,6 +1085,8 @@ def figure_flows(card: dict, view: str | None = None, query: dict | None = None)
 def _badges(card: dict, query: dict | None) -> dict[str, str]:
     if not query:
         return {}
+    if "_badges" in query:
+        return dict(query["_badges"])
     return {pid: "·".join(str(k) for k in ns) for pid, ns in query_parts(card, query)[0].items()}
 
 
@@ -1181,7 +1204,7 @@ def svg_view(card: dict, view: str | None = None, query: dict | None = None, uid
                    f'<rect class="{cls}" x="{n.x:.1f}" y="{n.y:.1f}" width="{n.w:.1f}" height="{NH}" rx="6"/>'
                    + _box_text(card, n, p, asg[n.key]))
         if n.key in steps:
-            label = "·".join(str(k) for k in steps[n.key])
+            label = L.badges.get(n.key) or "·".join(str(k) for k in steps[n.key])
             bw = L.badge_w(n.key)
             bx, byy = n.x + n.w - bw / 2 - 4, n.y + 2
             if bw == BADGE_R * 2:
@@ -1191,15 +1214,18 @@ def svg_view(card: dict, view: str | None = None, query: dict | None = None, uid
                            f'height="{BADGE_R * 2}" rx="{BADGE_R}"/>')
             out.append(f'<text class="cm-badge-t" x="{bx:.1f}" y="{byy + 4:.1f}" text-anchor="middle">{esc(label)}</text>')
         out.append("</a>")
-    items = [("handoff", LEGEND["handoff"]), ("blocks", LEGEND["blocks"])]
+    items = [] if query and query.get("_monitor") else [("handoff", LEGEND["handoff"]), ("blocks", LEGEND["blocks"])]
     if any(f.get("evidence") == "inferred" for f in L.flows):
         items.append(("dashed", LEGEND["dashed"]))
-    if query:
+    if query and query.get("_monitor"):
+        items.append(("step", LEGEND["mq-all" if "_badges" in query else "mq-step"]))
+    elif query:
         items.append(("step", LEGEND["step"]))
         if spread:
             items.append(("spread", LEGEND["spread"]))
     if any(k not in lit for k in L.nodes):
-        items.append(("dim", LEGEND["dim-query" if query else "dim-view"]))
+        items.append(("dim", LEGEND["dim-mq" if query and query.get("_monitor") else
+                              "dim-query" if query else "dim-view"]))
     if any(is_external(pmap[k]) for k in L.nodes):
         items.append(("ext", LEGEND["ext"]))
     leg, bottom = _legend(items, L.legend_y, uid)
@@ -1524,6 +1550,157 @@ def render_queries(card: dict, page_uri: str) -> str:
     return "\n".join(out)
 
 
+# ---------- component-map-monitor: monitor_queries ----------
+def monitor_name(q: dict) -> str:
+    return "、".join(q.get("collectors") or [q["id"]])
+
+
+def monitor_figure_query(q: dict) -> dict:
+    """A monitor_queries entry in the shape svg_view takes for a query: numbered steps, no spreads, no lines."""
+    return {"id": f"mq-{q['id']}", "case": monitor_name(q), "steps": list(q.get("steps") or []), "_monitor": True}
+
+
+def monitor_reads(card: dict) -> dict[str, list[tuple[dict, list[int]]]]:
+    """{part id: [(entry, [step numbers]), ...]} in map part order: which monitor_queries entries read each part."""
+    out: dict[str, list] = {p["id"]: [] for p in parts(card)}
+    for q in monitor_cases(card):
+        for pid, ns in query_parts(card, {"steps": q.get("steps") or []})[0].items():
+            if pid in out:
+                out[pid].append((q, ns))
+    return {pid: v for pid, v in out.items() if v}
+
+
+def monitor_overview_query(card: dict) -> dict:
+    """The overview picture: every part some entry reads, its badge the number of entries."""
+    reads = monitor_reads(card)
+    return {"id": "mq-all", "case": "監控查詢讀到的元件", "steps": [{"part": pid} for pid in reads],
+            "_badges": {pid: str(len(v)) for pid, v in reads.items()}, "_monitor": True}
+
+
+def monitor_groups(card: dict) -> list[tuple[str, list[dict]]]:
+    """(work.by key, entries) grouped by the first value of work.by, in the order of catalog.MONITOR_BY (fixed last)."""
+    order = [k for k in C.MONITOR_BY if k != "fixed"] + ["fixed"]
+    groups: dict[str, list] = {k: [] for k in order}
+    for q in monitor_cases(card):
+        by = (q.get("work") or {}).get("by") or ["fixed"]
+        groups.setdefault(by[0], []).append(q)
+    return [(k, v) for k, v in groups.items() if v]
+
+
+def by_text(by: list[str]) -> str:
+    return "、".join(C.MONITOR_BY.get(b, b) for b in by or [])
+
+
+def with_by(by: list[str]) -> str:
+    """「跟…」: a space after 跟 when the label starts with a Latin word."""
+    text = by_text(by)
+    return f"跟{' ' if text[:1].isascii() else ''}{text}"
+
+
+def hold_names(card: dict, q: dict) -> str:
+    names = part_names(card)
+    seen = list(dict.fromkeys(h.get("part") for h in q.get("holds") or []))
+    return "、".join(names.get(p, p) for p in seen) or "沒有"
+
+
+def monitor_table_md(card: dict) -> list[str]:
+    """分類總表: one small table per work.by group; the 建議 column only when some entry has placement."""
+    show_place = any(q.get("placement") for q in monitor_cases(card))
+    head = "| collector | 預設 | 送什麼 | 工作量跟什麼成正比 | 拿的鎖 | series 數跟什麼成正比 | 在基準版本上 |"
+    sep = "|---|---|---|---|---|---|---|"
+    if show_place:
+        head, sep = head + " 建議 |", sep + "---|"
+    out = ["### 分類總表 {#mq-table}", ""]
+    for key, items in monitor_groups(card):
+        title = "工作量固定" if key == "fixed" else f"工作量{with_by([key])}成正比"
+        out += [f"#### {title} {{#mq-by-{key}}}", "", head, sep]
+        for q in items:
+            coll = "、".join(f"[`{c}`](#mq-{q['id']})" for c in q.get("collectors") or [])
+            row = [coll, "開" if q.get("default") else "關", cell(q["sends"]["text"]), by_text(q["work"].get("by")),
+                   hold_names(card, q), by_text(q["series"].get("by")),
+                   C.MONITOR_STATES.get(q["on_basis"].get("state"), "")]
+            if show_place:
+                row.append(C.MONITOR_PLACEMENTS.get(q.get("placement"), "") if q.get("placement") else "")
+            out.append("| " + " | ".join(row) + " |")
+        out.append("")
+    return out
+
+
+def monitor_map_md(card: dict, page_uri: str) -> list[str]:
+    """總圖: the map with the number of entries that read each part, then 方框 → 讀它的 collector."""
+    link = page_link(page_uri, map_page(card))
+    out = ["### 總圖 {#mq-map}", "", figure_view(card, query=monitor_overview_query(card), link=link), "",
+           "| 方框 | 讀它的 collector |", "|---|---|"]
+    for pid, v in monitor_reads(card).items():
+        out.append(f"| {part_ref(card, pid, page_uri)} | "
+                   + "、".join(f"[{monitor_name(q)}](#mq-{q['id']}) 第 {'、'.join(str(n) for n in ns)} 步" for q, ns in v)
+                   + " |")
+    return out + [""]
+
+
+def monitor_item_md(card: dict, q: dict, page_uri: str) -> list[str]:
+    """One entry: picture, the labelled lines (each sentence with its chip and footnotes), then the steps."""
+    link = page_link(page_uri, map_page(card))
+    title = "、".join(f"`{c}`" for c in q.get("collectors") or [q["id"]])
+    out = [f"### {title} {{#mq-{q['id']}}}", ""]
+    if q.get("steps"):
+        out += [figure_view(card, query=monitor_figure_query(q), link=link), ""]
+
+    def line(label: str, x: dict, lead: str = "") -> list[str]:
+        sub = [f"    - {s}" for s in also_lines(card, x, page_uri)]
+        return [f"- **{label}：**{lead}{sentence(x)} {basis(card, x, page_uri)}"] + sub
+
+    out.append(f"- **預設：**{'開（不帶旗標就會跑）' if q.get('default') else '關（要加旗標才會跑）'}")
+    out += line("送什麼", q["sends"])
+    out += line("工作量", q["work"], f"{with_by(q['work'].get('by'))}成正比。" if q["work"].get("by") != ["fixed"]
+                else "固定。")
+    out += line("series 數", q["series"], f"{with_by(q['series'].get('by'))}成正比。"
+                if q["series"].get("by") != ["fixed"] else "固定。")
+    if q.get("holds"):
+        out.append("- **拿的鎖：**")
+        for h in q["holds"]:
+            out.append(f"    - {part_ref(card, h['part'], page_uri)}：{sentence(h)} {basis(card, h, page_uri)}")
+    else:
+        out.append("- **拿的鎖：**沒有")
+    b = q["on_basis"]
+    version = card["map"].get("basis") if has_map(card) else None
+    out += line(f"在 {version} 上" if version else "在基準版本上", b, f"{C.MONITOR_STATES.get(b.get('state'), '')}。")
+    if q.get("placement"):
+        out.append(f"- **建議：**{C.MONITOR_PLACEMENTS[q['placement']]}。{' '.join(str(q['placement_why']).split())}")
+    out.append("")
+    if q.get("steps"):
+        out += query_md(card, {"steps": q["steps"]}, page_uri)
+    if q.get("order_note"):
+        out += [f"<small>順序：{' '.join(q['order_note'].split())}</small>", ""]
+    return out
+
+
+def render_monitor(card: dict, page_uri: str) -> str:
+    """component-map-monitor: 分類總表 (#mq-table), 總圖 (#mq-map), one section per entry (#mq-<id>)."""
+    out = []
+    if card["map"].get("basis"):
+        out += [f"依據的版本：{card['map']['basis']}。", ""]
+    out += monitor_table_md(card) + monitor_map_md(card, page_uri)
+    for q in monitor_cases(card):
+        out += monitor_item_md(card, q, page_uri)
+    return "\n".join(out)
+
+
+def monitor_index(card: dict) -> list[dict]:
+    """monitor_queries in catalog/map.yaml (tools/build_map.py): what a skill reads instead of the page."""
+    out = []
+    for q in monitor_cases(card):
+        e = {"id": q["id"], "collectors": list(q.get("collectors") or []), "default": q.get("default"),
+             "work_by": list((q.get("work") or {}).get("by") or []),
+             "series_by": list((q.get("series") or {}).get("by") or []),
+             "on_basis": (q.get("on_basis") or {}).get("state")}
+        if q.get("placement"):
+            e["placement"] = q["placement"]
+        e["steps"] = [st.get("part") for st in q.get("steps") or []]
+        out.append(e)
+    return out
+
+
 def view_end(card: dict, names: dict, pid: str) -> str:
     """One end in a view's flow table: a link to #part-<id>; an external end of a system map adds （行程外）."""
     ext = is_system(card) and any(is_external(p) and p["id"] == pid for p in parts(card))
@@ -1547,7 +1724,7 @@ def render_views(card: dict, page_uri: str) -> str:
 
 
 def _part_block(card: dict, p: dict, page_uri: str, asg: dict, qrefs: dict, view_title: dict,
-                flows: bool = True) -> list[str]:
+                flows: bool = True, mrefs: dict | None = None) -> list[str]:
     """One part: a title line (name, full name, scope, evidence), its text, then a labelled list. A part only
     other versions have passes flows=False (its flows are listed after it) and has no signals."""
     pid = p["id"]
@@ -1590,6 +1767,8 @@ def _part_block(card: dict, p: dict, page_uri: str, asg: dict, qrefs: dict, view
         lines.append("- **線：**" + "；".join(bits))
     if qrefs.get(pid):
         lines.append("- **出現在哪些查詢：**" + "；".join(qrefs[pid]))
+    if (mrefs or {}).get(pid):
+        lines.append("- **讀這裡的監控查詢：**" + "；".join(mrefs[pid]))
     return out + lines + [""] if lines else out
 
 
@@ -1615,13 +1794,16 @@ def render_parts_text(card: dict, page_uri: str) -> str:
         for pid in vias:
             if pid in pmap:
                 qrefs.setdefault(pid, []).append(f"{at} 經由這裡波及別處")
+    mlink = page_link(page_uri, monitor_page(card))
+    mrefs = {pid: [f"[{monitor_name(q)}]({mlink}#mq-{q['id']}) 第 {'、'.join(str(n) for n in ns)} 步" for q, ns in v]
+             for pid, v in monitor_reads(card).items()}
     out = []
     for row in card["map"]["rows"]:
         out += [f"### {row['title']} {{#row-{row['id']}}}", ""]
         for i, pid in enumerate(row_parts(row)):
             if i:
                 out += ["---", ""]
-            out += _part_block(card, pmap[pid], page_uri, asg, qrefs, view_title)
+            out += _part_block(card, pmap[pid], page_uri, asg, qrefs, view_title, mrefs=mrefs)
     ov = card["map"].get("other_versions") or {}
     if ov.get("parts") or ov.get("flows"):
         names = dict(part_names(card), **{p["id"]: p["name"] for p in ov.get("parts") or []})
@@ -1691,7 +1873,7 @@ def render_system_parts(card: dict, page_uri: str) -> str:
 
 
 def expand(markdown: str, page_uri: str, cards: dict[str, dict], root: str = C.ROOT) -> str:
-    """Replace the four markers. An unknown card or a card without `map` raises (validate reports it first)."""
+    """Replace the five markers. An unknown card or a card without `map` raises (validate reports it first)."""
     def repl(m):
         kind, cid = m.group(1), m.group(2)
         card = cards.get(cid)
@@ -1709,6 +1891,8 @@ def expand(markdown: str, page_uri: str, cards: dict[str, dict], root: str = C.R
             return render_parts_text(card, page_uri) if parts_have_text(card) else render_parts(card, page_uri)
         if kind == "component-map-queries":
             return render_queries(card, page_uri)
+        if kind == "component-map-monitor":
+            return render_monitor(card, page_uri)
         return render_cases(card, page_uri, root)
     return MARKER.sub(repl, markdown)
 
@@ -1717,7 +1901,8 @@ def marker_anchors(text: str, cards: dict[str, dict]) -> set[str]:
     """Anchors the markers on a page will add (for the link checkers, which read the raw Markdown).
     component-map: #map-flows, or #view-<id> per view; component-map-parts: #map-parts and #part-<id>, or with
     part text #row-<id>, #part-<id> and #map-other-versions (the page's own heading carries the section anchor);
-    component-map-cases: #case-<id>; component-map-queries: #query-<id>."""
+    component-map-cases: #case-<id>; component-map-queries: #query-<id>; component-map-monitor: #mq-table, #mq-map,
+    #mq-by-<work.by> per group and #mq-<id>."""
     ids: set[str] = set()
     for m in MARKER.finditer(text):
         kind, card = m.group(1), cards.get(m.group(2))
@@ -1744,14 +1929,17 @@ def marker_anchors(text: str, cards: dict[str, dict]) -> set[str]:
                 ids |= set(MAP_ANCHORS[kind])
         elif kind == "component-map-cases":
             ids |= {f"case-{c['id']}" for c in card["map"].get("cases") or []}
+        elif kind == "component-map-monitor":
+            ids |= set(MAP_ANCHORS[kind]) | {f"mq-{q['id']}" for q in monitor_cases(card)} | \
+                {f"mq-by-{k}" for k, _ in monitor_groups(card)}
         else:
             ids |= {f"query-{q['id']}" for q in query_cases(card)}
     return ids
 
 
 def marker_problems(page: str, text: str, cards: dict[str, dict]) -> list[str]:
-    """A marker must name a card with `map` and sit on its page: component-map-queries on map.queries_page, the
-    others on map.page (both default to the card's architecture page)."""
+    """A marker must name a card with `map` and sit on its page: component-map-queries on map.queries_page,
+    component-map-monitor on map.monitor_page, the others on map.page (all default to the card's architecture page)."""
     out = []
     for m in MARKER.finditer(text):
         kind, cid = m.group(1), m.group(2)
@@ -1763,6 +1951,9 @@ def marker_problems(page: str, text: str, cards: dict[str, dict]) -> list[str]:
         elif kind == "component-map-queries":
             if queries_page(card) != page:
                 out.append(f"<!-- {kind}: {cid} --> 要放在卡片的 map.queries_page（{queries_page(card)}）")
+        elif kind == "component-map-monitor":
+            if monitor_page(card) != page:
+                out.append(f"<!-- {kind}: {cid} --> 要放在卡片的 map.monitor_page（{monitor_page(card)}）")
         elif map_page(card) != page:
             if card["map"].get("page"):
                 out.append(f"<!-- {kind}: {cid} --> 要放在卡片的 map.page（{map_page(card)}）")
@@ -1778,11 +1969,15 @@ def main() -> int:
     ap.add_argument("--case")
     ap.add_argument("--view")
     ap.add_argument("--query")
+    ap.add_argument("--monitor", help='a monitor_queries id, or "all" for the overview')
     a = ap.parse_args()
     cards = marker_cards(C.load_components(), C.load_systems())
     card = cards[a.card]
     case = next(c for c in card["map"]["cases"] if c["id"] == a.case) if a.case else None
     query = next(q for q in query_cases(card) if q["id"] == a.query) if a.query else None
+    if a.monitor:
+        query = monitor_overview_query(card) if a.monitor == "all" else \
+            monitor_figure_query(next(q for q in monitor_cases(card) if q["id"] == a.monitor))
     print(svg(card, case, view=a.view, query=query))
     return 0
 

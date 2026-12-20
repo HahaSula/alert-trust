@@ -182,6 +182,33 @@
 
 輸出：`component-map` 每個 view 一張圖與線的表（行程外的端點後面加「（行程外）」）；`component-map-parts` 依列分節（`#row-<id>`），每列一張表（段落｜行程｜訊號｜靜默失效｜盲區，每段有 `#part-<id>`），表後列出沒有訊號的段、任何一張圖都沒有線的段、成員卡裡沒有掛到任何一段的靜默失效與盲區。`catalog/map.yaml` 的 `systems.<id>` 是同一份資料的文字版。檢查在 `tools/catalog.py` 的 `check_system_map`；`python3 tools/component_map.py <系統 id> --view <view id>` 印出一張圖的 SVG。
 
+## 監控查詢 {#monitor-queries}
+
+元件卡可以加選填的最上層欄位 `monitor_queries`：exporter 每個 collector 送的 SQL 在資料庫裡依序讀哪些元件、工作量與 series 數跟什麼成正比、拿哪些別的工作也要的鎖、在 `map.basis` 版本上的結果。一筆是一個 collector，或送同一類 SQL、讀同一處的幾個 collector。目前 MariaDB 卡有三筆（[監控查詢讀哪裡](architecture/mariadb-monitoring.md)）。
+
+| 欄位 | 內容 |
+|---|---|
+| `id` | kebab-case，卡片裡不重複；頁面錨點是 `#mq-<id>` |
+| `collectors: [名稱, ...]` | exporter 的 collector 名稱；一個名稱只能出現在一筆 |
+| `default` | `true` 或 `false`：不加旗標時這個 collector 會不會跑 |
+| `sends: {text, evidence, refs}` | 一次 scrape 送什麼 SQL、送幾條、一條對應什麼 |
+| `work: {by, text, evidence, refs, missing?, also?}` | 資料庫回答它的工作量跟什麼成正比 |
+| `series: {by, text, evidence, refs, missing?, also?}` | 送出的 series 數跟什麼成正比 |
+| `by` | 非空清單，值是 `fixed`（固定）、`connections`（連線數）、`tables`（表的數量）、`transactions`（交易數）、`accounts`（帳號數）、`buffers`（performance_schema 緩衝的大小）、`files`（檔案數）、`channels`（複寫通道或 worker 數）、`statements`（不同語句的種類數）、`schemas`（schema 數）；`fixed` 不能和別的值一起 |
+| `holds: [{part, text, evidence, refs}]` | 途中拿的、別的工作也要拿的鎖；沒有寫 `[]`。`part` 是 `map.parts` 的 id，而且要是這一筆的某一步 |
+| `steps` | 依序讀到的元件，格式與檢查同 `bad_queries[].steps`（另外 `tested` 要有 `tested_by`）。`on_basis.state` 是 `fails` 或 `absent` 時可以沒有 |
+| `order_note` | 選填：步驟的順序有多確定 |
+| `on_basis: {state, text, evidence, refs, also?}` | 在 `map.basis` 版本上的結果。`state`：`ok`（有資料）、`empty`（成功但沒有列，`text` 寫哪個設定打開後才有列）、`fails`（語句失敗）、`absent`（預設安裝沒有那個引擎或 plugin） |
+| `placement`、`placement_why` | 選填，兩個一起寫：`main`（留在主要的 job）、`slow`（移到間隔較長的 job）、`on-demand`（平常不開，要查時才開），與一句理由 |
+
+每一句照證據的規則：`inferred` 要有 `missing`，`tested` 要有 `tested_by`；只寫讀過的原始碼行撐得住的話。`map.monitor_page`（選填，預設是 `map.page`）那一頁要有獨立一行的 `<!-- component-map-monitor: <卡片 id> -->`，換成：
+
+- 分類總表（`#mq-table`）：依 `work.by` 的第一個值分組（`#mq-by-<值>`，順序同上表，`fixed` 最後），每筆一列：collector、預設、送什麼、工作量、拿的鎖、series 數、在基準版本上；有任何一筆寫了 `placement` 才多一欄「建議」。
+- 總圖（`#mq-map`）：方框位置和元件地圖相同，每個方框標上讀到它的筆數，沒讀到的淡化，不畫線；下面是方框 → collector 的表。
+- 每筆一節（`#mq-<id>`）：標上步驟編號的圖（不畫線）、送什麼、工作量、series 數、拿的鎖、在基準版本上、步驟、順序。
+
+`component-map-parts` 的每個元件會多一行「讀這裡的監控查詢」，連到那一筆的那一步。`catalog/map.yaml` 的 `cards.<id>.monitor_queries` 是文字版（`id`、`collectors`、`default`、`work_by`、`series_by`、`on_basis`、`placement`、`steps` 的元件 id）。檢查在 `tools/catalog.py` 的 `check_monitor_queries`；`python3 tools/component_map.py <卡片 id> --monitor <id 或 all>` 印出一張圖的 SVG。
+
 ## 新增一個監控元件或 target
 
 1. 在 `catalog/components/`（監控元件）或 `catalog/targets/`（exporter 加上它背後的服務）新增 `<id>.yaml`，格式照 `catalog/components/prometheus.yaml`。必填：`id`、`name`、`kind`、`family`、`status`、`stages`、`role`、`signals`。

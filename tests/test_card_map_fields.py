@@ -400,7 +400,7 @@ class MariaDBCard(unittest.TestCase):
 
     def test_shape(self):
         m = self.card["map"]
-        self.assertEqual(len(m["parts"]), 30)
+        self.assertEqual(len(m["parts"]), 31)
         self.assertEqual(len(m["flows"]), 55)
         self.assertEqual({v["id"]: sum(f["view"] == v["id"] for f in m["flows"]) for v in m["views"]},
                          {"read": 17, "work": 10, "memory": 6, "write": 16, "wait": 6})
